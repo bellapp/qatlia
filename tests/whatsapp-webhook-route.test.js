@@ -1990,3 +1990,77 @@ test('a newer message during the wait takes the answer over: no typed read, no a
     assert.equal(state.sent.length, 0);
   });
 });
+
+// --- N, 28/11/2026: the read ran out of time, then « صيفط ليا نفس التصويرة » -----
+
+const { readRetryJob } = loadTsModule('src/lib/whatsapp/photo-retry.ts');
+
+test('a photo: the read can start again in its own request, signed, on this deployment', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  state.photoOutcome = 'handled';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([imageMessage('wamid.rt1', WA_ID)])));
+    const call = state.photoCalls[0];
+    assert.equal(typeof call.scheduleRetry, 'function');
+    assert.notEqual(call.retry, true);
+    const posted = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      posted.push({ url: String(url), init });
+      return new Response('ok', { status: 200 });
+    };
+    try {
+      assert.equal(await call.scheduleRetry(), true);
+    } finally {
+      globalThis.fetch = original;
+    }
+    assert.equal(posted[0].url, 'https://qatlia.example/api/whatsapp/photo-retry');
+    const job = readRetryJob(posted[0].init.body, posted[0].init.headers['x-qatlia-photo-retry'], APP_SECRET, Date.now());
+    assert.deepEqual({ ...job, at: 0 }, { waId: WA_ID, wamid: 'wamid.rt1', mediaId: 'media-wamid.rt1', lang: 'ar', at: 0 });
+  });
+});
+
+// « اوا » 25 s after the photo was answered « غايوصلك المخطط فالميساج الجاي »,
+// five seconds after the read had failed: no plan came.
+test('a photo still being read: the assistant may stay silent, and never offers a free try', async () => {
+  resetState();
+  greetedFr();
+  state.readWait = 'running';
+  state.assistantResult = () => ({ reply: '', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.rw5', WA_ID, 'اوا')])));
+    const call = state.assistantCalls[0];
+    assert.equal(call.photoReading, true);
+    assert.equal(call.allowSilence, true);
+    assert.equal(call.freeTry, false);
+    assert.equal(state.sent.length, 0, 'an empty reply sends nothing, not the fallback');
+  });
+});
+
+test('a read that ended without a plan while the message waited: handled as still pending', async () => {
+  resetState();
+  greetedFr();
+  state.readWait = 'done';
+  state.latestRead = () => null;
+  state.assistantResult = () => ({ reply: '', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.rw6', WA_ID, 'Alors ?')])));
+    const call = state.assistantCalls[0];
+    assert.equal(call.photoReading, true);
+    assert.equal(call.allowSilence, true);
+    assert.equal(state.sent.length, 0);
+  });
+});
+
+test('no photo being read: an empty reply is not allowed, the fallback still goes', async () => {
+  resetState();
+  greetedFr();
+  state.readWait = 'none';
+  state.assistantResult = () => null;
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.rw7', WA_ID, 'Vous livrez à Fès ?')])));
+    assert.equal(state.assistantCalls[0].allowSilence, false);
+    assert.equal(state.sent.length, 1);
+  });
+});

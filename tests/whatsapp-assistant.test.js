@@ -396,3 +396,25 @@ test('a person showing a piece of furniture is asked to type its pieces here', (
   assert.match(prompt, /meuble/);
   assert.match(prompt, /un seul message/);
 });
+
+// N, 28/11/2026: « اوا » during the read was promised « غايوصلك المخطط
+// فالميساج الجاي »; the read failed and no plan came.
+test('a photo being read: no delay and no "next message" promised, a message with no question may get no answer', async () => {
+  const f = fakeFetch(() => llmResponse('{"reply":"","handoff":false}'));
+  const answer = await ask(f, { handoffMode: 'redirect', photoReading: true, allowSilence: true });
+  assert.deepEqual(answer, { reply: '', handoff: false });
+  const system = f.calls[0].body.messages[0].content;
+  assert.doesNotMatch(system.slice(buildSystemPrompt('redirect').length), /quelques secondes/);
+  assert.match(system, /reply vide/);
+  assert.match(system, /délai/);
+});
+
+test('without allowSilence an empty reply is still unusable', async () => {
+  const f = fakeFetch(() => llmResponse('{"reply":"","handoff":false}'));
+  assert.equal(await ask(f, { handoffMode: 'redirect' }), null);
+});
+
+test('allowSilence never hides a handoff: an empty reply that asks for a human is unusable', async () => {
+  const f = fakeFetch(() => llmResponse('{"reply":"","handoff":true}'));
+  assert.equal(await ask(f, { handoffMode: 'redirect', photoReading: true, allowSilence: true }), null);
+});

@@ -15,7 +15,7 @@ import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig, type WhatsAppConfig } from '@/lib/whatsapp/config';
 import { verifySignature } from '@/lib/whatsapp/signature';
 import { parseWebhook, type EchoEvent, type InboundEvent } from '@/lib/whatsapp/payload';
-import { COPY, EXAMPLE_FICHE_URL, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
+import { COPY, EXAMPLE_FICHE_URL, type Lang } from '@/lib/whatsapp/copy';
 import {
   HANDOFF_HOURS,
   decide,
@@ -32,10 +32,10 @@ import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } 
 import { handleTypedList } from '@/lib/whatsapp/typed-list';
 import { latestPhotoRead, photoReadRunning } from '@/lib/whatsapp/photo-store';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
-import { sendButtons, sendImage, sendPlanCard, sendText, type PlanCard } from '@/lib/whatsapp/send';
-import { handlePhoto, type PhotoMessageKind } from '@/lib/whatsapp/photo';
-import { pictureCheckMs, planCodeFromImageUrl } from '@/lib/whatsapp/plan-image';
-import { storePlanPicture } from '@/lib/whatsapp/plan-picture-store';
+import { sendImage } from '@/lib/whatsapp/send';
+import { handlePhoto } from '@/lib/whatsapp/photo';
+import { startPhotoRetry } from '@/lib/whatsapp/photo-retry';
+import { ADVISOR_LINK_KIND, deliver, deliverPicture, describeError } from '@/lib/whatsapp/deliver';
 import {
   SEND_FAILED_KIND,
   WhatsAppTablesMissingError,
@@ -62,11 +62,10 @@ const DAY_MS = 24 * HOUR_MS;
 const IMAGE_HINT_COOLDOWN_MINUTES = 10;
 
 /**
- * A message carrying the advisor's number (redirect mode). The assistant gives
- * it at most once per ADVISOR_LINK_WINDOW_HOURS: it gave it seven times in 13
+ * The advisor's number (redirect mode, ADVISOR_LINK_KIND) goes at most once
+ * per ADVISOR_LINK_WINDOW_HOURS: the assistant gave it seven times in 13
  * minutes to « بسم الله » (23/11/2026). An explicit ask (button 3) always gets it.
  */
-const ADVISOR_LINK_KIND = 'redirect';
 const ADVISOR_LINK_WINDOW_HOURS = 24;
 
 const ok = () => new Response('ok', { status: 200 });
@@ -126,39 +125,8 @@ async function advisorLinkSentLately(db: SupabaseClient, waId: string, now: Date
   }
 }
 
-function describeError(error: unknown): string {
-  return error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error';
-}
-
 function handoffDeadline(now: Date): Date {
   return new Date(now.getTime() + HANDOFF_HOURS * HOUR_MS);
-}
-
-/**
- * Sends one text (with reply buttons when given) and logs it. Returns false when the send failed;
- * the failure is then logged as a `send_failed` row, so a prospect left without an answer shows up
- * in the database (the platform logs are kept only for minutes).
- */
-async function deliver(
-  db: SupabaseClient,
-  config: WhatsAppConfig,
-  waId: string,
-  body: string,
-  kind: 'fixed' | 'assistant' | 'image_hint' | typeof ADVISOR_LINK_KIND | PhotoMessageKind,
-  buttons?: readonly MenuButton[],
-): Promise<boolean> {
-  const wamid = buttons ? await sendButtons(config, waId, body, buttons) : await sendText(config, waId, body);
-  if (wamid === null) {
-    try {
-      await recordOutbound(db, { waId, wamid: null, direction: 'bot', kind: SEND_FAILED_KIND, body });
-    } catch (error) {
-      // Recording is a diagnostic: it must not stop the caller from trying its plain-text fallback.
-      console.error('[whatsapp] could not record a failed send', describeError(error));
-    }
-    return false;
-  }
-  await recordOutbound(db, { waId, wamid, direction: 'bot', kind, body });
-  return true;
 }
 
 /**
@@ -172,64 +140,6 @@ async function deliverExample(db: SupabaseClient, config: WhatsAppConfig, waId: 
   } catch (error) {
     console.error('[whatsapp] could not send the example cut list', describeError(error));
   }
-}
-
-/**
- * The plan picture by link (src/app/(site)/w/[code]/plan.png). YCloud accepts the
- * message first and downloads the link afterwards, so a picture the site cannot
- * draw would leave the prospect with nothing: it is fetched here first. False
- * (not drawn, refused, or too late in the webhook's 60 s: pictureCheckMs) lets
- * the photo flow send its text answer instead.
- */
-async function deliverPicture(
-  db: SupabaseClient,
-  config: WhatsAppConfig,
-  waId: string,
-  link: string,
-  // The bare picture's caption: unused since a refused card lets the text go.
-  _caption: string,
-  kind: PhotoMessageKind,
-  startedAt: Date,
-  card: PlanCard,
-): Promise<boolean> {
-  const checkMs = pictureCheckMs(Date.now() - startedAt.getTime());
-  if (checkMs === null) {
-    console.log('[whatsapp] plan picture skipped: too late, the text answer goes');
-    return false;
-  }
-  let bytes: Uint8Array;
-  try {
-    const check = await fetch(link, { signal: AbortSignal.timeout(checkMs) });
-    const type = check.headers.get('content-type') ?? '';
-    bytes = new Uint8Array(await check.arrayBuffer());
-    if (!check.ok || !/^image\/(png|jpeg)/.test(type)) {
-      console.error(`[whatsapp] plan picture not drawn (${check.status})`);
-      return false;
-    }
-  } catch (error) {
-    console.error('[whatsapp] plan picture check failed', describeError(error));
-    return false;
-  }
-
-  // The bytes just drawn, kept as a file: WhatsApp fetches it at once, where a
-  // big list drawn on the fly made it give up (22/11/2026). Not stored: the
-  // card keeps the site's link.
-  const code = planCodeFromImageUrl(link);
-  const stored = code ? await storePlanPicture(db, code, bytes) : null;
-  const sent = stored ? { ...card, image: stored } : card;
-
-  // The picture with its button to the link (owner, 21/11/2026: « l'image cliquable »).
-  const cardWamid = await sendPlanCard(config, waId, sent);
-  if (cardWamid !== null) {
-    await recordOutbound(db, { waId, wamid: cardWamid, direction: 'bot', kind, body: card.body });
-    return true;
-  }
-  // Refused ("(#131053) Media upload error" when WhatsApp could not fetch the
-  // picture in time, 21/11/2026): the text answer goes. Not the bare picture:
-  // YCloud takes it at once, WhatsApp fails it later, and the text never went.
-  console.error('[whatsapp] plan card refused, the text answer goes');
-  await recordOutbound(db, { waId, wamid: null, direction: 'bot', kind: SEND_FAILED_KIND, body: card.body });
-  return false;
 }
 
 /** A message the business sent from the phone itself: log it, and in coexistence mode let the human lead. */
@@ -264,8 +174,10 @@ async function handlePhotoMessage(
   contact: { greetedAt: Date | null },
   lang: Lang,
   now: Date,
+  origin: string | null,
 ): Promise<void> {
   const { waId } = event;
+  const mediaId = event.mediaId;
   const outcome = await handlePhoto({
     db,
     config,
@@ -273,7 +185,14 @@ async function handlePhotoMessage(
     lang,
     now,
     deliver: (text, kind) => deliver(db, config, waId, text, kind),
-    deliverImage: (link, caption, kind, card) => deliverPicture(db, config, waId, link, caption, kind, now, card),
+    deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
+    // A read stopped on our side starts again with its own 60 s (src/lib/whatsapp/photo-retry.ts).
+    ...(origin && mediaId
+      ? {
+          scheduleRetry: () =>
+            startPhotoRetry(origin, config.appSecret, { waId, wamid: event.wamid, mediaId, lang, at: Date.now() }),
+        }
+      : {}),
   });
   if (outcome === 'silent') return;
   if (outcome === 'hint') {
@@ -284,12 +203,16 @@ async function handlePhotoMessage(
   if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
 }
 
-/** `overtakenInBatch`: a later message of this delivery, from the same contact, gets its own answer. */
+/**
+ * `overtakenInBatch`: a later message of this delivery, from the same contact, gets its own answer.
+ * `origin`: this deployment's address, where a photo read stopped on our side starts again.
+ */
 async function handleInbound(
   db: SupabaseClient,
   config: WhatsAppConfig,
   inboundEvent: InboundEvent,
   overtakenInBatch = false,
+  origin: string | null = null,
 ): Promise<void> {
   // Written through the site's WhatsApp button: stored and answered like a contact from the ad.
   const event = withSiteReferral(inboundEvent);
@@ -339,7 +262,7 @@ async function handleInbound(
   if (decision.action === 'silent') return;
 
   if (decision.action === 'photo') {
-    await handlePhotoMessage(db, config, event, contact, lang, now);
+    await handlePhotoMessage(db, config, event, contact, lang, now, origin);
     return;
   }
 
@@ -506,7 +429,6 @@ async function answerWithAssistant(
   // sheet was read (photoReadFor below) instead of asking for it again.
   const readWait = await waitForPhotoRead(db, waId, now);
   if (readWait !== 'none' && (await overtaken(db, waId, input.wamid))) return;
-  const photoReading = readWait === 'running';
 
   const history = await recentHistory(db, waId, HISTORY_MESSAGES, input.wamid);
 
@@ -519,7 +441,7 @@ async function answerWithAssistant(
 
   const typed = typedMeasurements(history, input.message);
   // A photo still being read holds the number's read: the typed read would only stay silent.
-  const readTimeoutMs = !photoReading && looksLikeMeasurements(typed) ? timeLeft() : null;
+  const readTimeoutMs = readWait !== 'running' && looksLikeMeasurements(typed) ? timeLeft() : null;
   if (readTimeoutMs !== null) {
     const outcome = await handleTypedList({
       db,
@@ -529,7 +451,7 @@ async function answerWithAssistant(
       lang,
       now,
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
-      deliverImage: (link, caption, kind, card) => deliverPicture(db, config, waId, link, caption, kind, now, card),
+      deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
       ...(readTimeoutMs !== undefined ? { readTimeoutMs } : {}),
     });
     if (outcome !== 'fallback') return;
@@ -538,7 +460,12 @@ async function answerWithAssistant(
   const redirect = config.handoffMode === 'redirect';
   const linkSent = redirect && (await advisorLinkSentLately(db, waId, now));
   const photoRead = await photoReadFor(db, waId, now);
-  const freeTry = await canHaveFreeRead(db, config, waId, now);
+  // A photo sent just before is still being read, or its read ended without a
+  // plan (read again, or the team sends it): its own answer is on the way (N,
+  // 28/11/2026: « اوا » was promised the plan « in the next message », five
+  // seconds after the read had failed). Only a real question gets an answer.
+  const photoPending = readWait === 'running' || (readWait === 'done' && photoRead === null);
+  const freeTry = !photoPending && (await canHaveFreeRead(db, config, waId, now));
   const timeoutMs = timeLeft();
   const answer =
     config.openrouterKey && timeoutMs !== null
@@ -550,7 +477,8 @@ async function answerWithAssistant(
           handoffMode: config.handoffMode,
           photoRead,
           advisorLinkSent: linkSent,
-          photoReading,
+          photoReading: photoPending,
+          allowSilence: photoPending,
           freeTry,
           ...(timeoutMs !== undefined ? { timeoutMs } : {}),
         })
@@ -567,6 +495,8 @@ async function answerWithAssistant(
     return;
   }
 
+  // Nothing to answer while the photo's own answer is on the way (allowSilence).
+  if (answer.reply === '') return;
   if (!(await deliver(db, config, waId, answer.reply, 'assistant'))) return;
   if (!answer.handoff) return;
   if (redirect) {
@@ -613,6 +543,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const events = parseWebhook(body, config.phoneNumberId);
   if (events.length === 0) return ok();
+  const origin = new URL(request.url).origin;
 
   const adminConfig = getSupabaseAdminConfig(process.env);
   if (!adminConfig) {
@@ -640,7 +571,7 @@ export async function POST(request: Request): Promise<Response> {
             later.waId === event.waId &&
             answersItself({ kind: later.kind, body: later.text }),
         );
-      await handleInbound(db, config, event, overtakenInBatch);
+      await handleInbound(db, config, event, overtakenInBatch, origin);
     } catch (error) {
       if (error instanceof WhatsAppTablesMissingError) {
         console.error('[whatsapp] migration 016 non appliquée');

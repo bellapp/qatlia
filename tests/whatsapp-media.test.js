@@ -133,3 +133,12 @@ test('both requests carry a deadline, so a stuck Meta call cannot eat the webhoo
   assert.equal(signals.length, 2);
   assert.ok(signals.every((signal) => signal instanceof AbortSignal));
 });
+
+// A sheet sent as a PDF document (Mostafa Barke, 28/11/2026) is downloaded like a photo.
+test('a PDF sheet comes back as a PDF data URL', async () => {
+  const { impl } = stubFetch({ lookup: okLookup({ mime_type: 'application/pdf' }), download: okDownload() });
+  const result = await fetchMediaDataUrl(CONFIG, 'MEDIA1', impl);
+  assert.equal(result.ok, true);
+  assert.equal(result.mimeType, 'application/pdf');
+  assert.match(result.dataUrl, /^data:application\/pdf;base64,/);
+});

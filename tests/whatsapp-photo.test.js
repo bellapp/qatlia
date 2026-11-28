@@ -222,13 +222,15 @@ test('the read gets what is left of 45 s, at most 40 s', async () => {
   assert.equal(state.readCalls[0].options.timeoutMs, 33_000);
 });
 
-test('a number already served gets its link and the atelier, once per 10 minutes', async () => {
+// 🤲, 28/11/2026: a photo 2 min 20 s after an "already read" answer got
+// nothing at all (the window was 10 minutes). Only photos sent together share one answer.
+test('a number already served gets its link and the atelier, once per minute', async () => {
   reset();
   state.reservation = { status: 'already', code: 'k7m2qx9dab' };
   assert.equal(await run(), 'handled');
   assert.deepEqual(state.delivered, [{ text: PHOTO_COPY.already('fr', photoLink('k7m2qx9dab')), kind: 'photo_already' }]);
   assert.equal(state.countCalls[0].kind, 'photo_already');
-  assert.equal(NOW.getTime() - state.countCalls[0].since.getTime(), 10 * 60 * 1000);
+  assert.equal(NOW.getTime() - state.countCalls[0].since.getTime(), 60 * 1000);
   assert.equal(state.readCalls.length, 0);
 
   state.alreadyCount = 1;
@@ -359,11 +361,17 @@ test('why a read failed, and after how long, is stored with it', async () => {
   assert.equal((await failureOf({ status: 'unreadable' })).reason, 'read unreadable');
 });
 
-test('the our-fault text does not ask for another photo', () => {
-  assert.doesNotMatch(PHOTO_COPY.ourFault.ar, /عاود صوّرها|مسطحة|دابا/);
-  assert.doesNotMatch(PHOTO_COPY.ourFault.fr, /reprenez/i);
-  assert.match(PHOTO_COPY.ourFault.ar, /من عندنا/);
-  assert.match(PHOTO_COPY.ourFault.fr, /de notre côté/);
+// N, 28/11/2026: the read ran out of time and he was asked « صيفط ليا نفس
+// التصويرة مرة أخرى »: a sheet already sent is never asked for again.
+test('the our-fault texts never ask for the photo again', () => {
+  for (const text of [PHOTO_COPY.ourFault, PHOTO_COPY.retrying]) {
+    assert.doesNotMatch(text.ar, /عاود صوّرها|مسطحة|دابا|مرة أخرى|صيفط ليا|عاود صيفط/);
+    assert.doesNotMatch(text.fr, /reprenez|renvoyez|même photo/i);
+  }
+  assert.match(PHOTO_COPY.retrying.ar, /غادي نعاود نقراها/);
+  assert.match(PHOTO_COPY.retrying.fr, /je la relis/);
+  assert.match(PHOTO_COPY.ourFault.ar, /الفريق ديالنا/);
+  assert.match(PHOTO_COPY.ourFault.fr, /notre équipe/i);
 });
 
 // 23/11/2026: a hand drawing of a kitchen and a photo of a fitted kitchen got
@@ -513,4 +521,119 @@ test('the failed-read text exists in both languages and asks for a new photo her
   // A failed read frees the number (failPhotoRead): the next photo is read again.
   assert.match(PHOTO_COPY.unreadable.fr, /renvoyez-la-moi ici/);
   assert.match(PHOTO_COPY.unreadable.ar, /صيفطها ليا هنا/);
+});
+
+// --- A read that stopped on our side is read again, in its own request ------
+
+/** Like run(), with a retry starter that records its calls and answers `started`. */
+function runWithRetry({ started = true, retry = false, over = {}, lang = 'fr', clock = () => 0 } = {}) {
+  state.retryCalls = 0;
+  return handlePhoto({
+    clock,
+    db: {},
+    config: CONFIG,
+    event: event(over),
+    lang,
+    now: NOW,
+    retry,
+    scheduleRetry: async () => {
+      state.retryCalls += 1;
+      // The number is freed before the retry starts: the retry reserves it again.
+      state.failedWhenRetried = [...state.failed];
+      return started;
+    },
+    deliver: async (text, kind) => {
+      state.delivered.push({ text, kind });
+      return true;
+    },
+  });
+}
+
+for (const read of [{ status: 'error', rateLimited: false, httpStatus: 0 }, { status: 'error', rateLimited: false, httpStatus: 502 }, { status: 'unavailable' }]) {
+  test(`a read ${read.status} ${read.httpStatus ?? ''} : the number is freed, the read starts again, the prospect is told so`, async () => {
+    reset();
+    state.read = read;
+    assert.equal(await runWithRetry(), 'handled');
+    assert.equal(state.retryCalls, 1);
+    assert.deepEqual(state.failedWhenRetried, ['r1']);
+    assert.deepEqual(state.delivered.map((d) => d.kind), ['photo_reading', 'photo_failed']);
+    assert.equal(state.delivered[1].text, PHOTO_COPY.retrying.fr);
+  });
+}
+
+test('a download that failed on our side is read again too', async () => {
+  reset();
+  state.media = { ok: false, reason: 'lookup_failed', status: 500 };
+  await runWithRetry({ lang: 'ar' });
+  assert.equal(state.retryCalls, 1);
+  assert.equal(state.delivered[1].text, PHOTO_COPY.retrying.ar);
+});
+
+test('a photo we cannot read (too large, unreadable) is not read again', async () => {
+  for (const setup of [
+    () => (state.media = { ok: false, reason: 'too_large' }),
+    () => (state.read = { status: 'unreadable' }),
+  ]) {
+    reset();
+    setup();
+    await runWithRetry();
+    assert.equal(state.retryCalls, 0);
+  }
+});
+
+test('the read again could not start : the team text, never "send it again"', async () => {
+  reset();
+  state.read = { status: 'error', rateLimited: false, httpStatus: 0 };
+  await runWithRetry({ started: false });
+  assert.deepEqual(state.delivered.map((d) => d.kind), ['photo_reading', 'photo_failed']);
+  assert.equal(state.delivered[1].text, PHOTO_COPY.ourFault.fr);
+});
+
+test('the read again : no "je lis", more time, and a second failure ends with the team text', async () => {
+  reset();
+  state.read = { status: 'error', rateLimited: false, httpStatus: 0 };
+  assert.equal(await runWithRetry({ retry: true }), 'handled');
+  assert.equal(state.readCalls[0].options.timeoutMs, 45_000);
+  assert.equal(state.retryCalls, 0, 'read again once only');
+  assert.deepEqual(state.delivered, [{ text: PHOTO_COPY.ourFault.fr, kind: 'photo_failed' }]);
+  assert.deepEqual(state.failed, ['r1']);
+});
+
+test('the read again that works : the plan only', async () => {
+  reset();
+  assert.equal(await runWithRetry({ retry: true }), 'handled');
+  assert.deepEqual(state.delivered.map((d) => d.kind), ['photo_result']);
+  assert.equal(state.completed.length, 1);
+});
+
+test('the read again, another photo of the number is read or was read : nothing more to say', async () => {
+  for (const reservation of [{ status: 'busy' }, { status: 'already', code: 'k7m2qx9dab' }]) {
+    reset();
+    state.reservation = reservation;
+    assert.equal(await runWithRetry({ retry: true }), 'silent');
+    assert.equal(state.delivered.length, 0);
+    assert.equal(state.claimCalls.length, 0, 'not marked as a waiting photo');
+  }
+});
+
+test('the read again, the number cannot be read any more today : the team text', async () => {
+  for (const status of ['too_many_failures', 'daily_cap', 'unavailable']) {
+    reset();
+    state.reservation = { status };
+    assert.equal(await runWithRetry({ retry: true }), 'handled');
+    assert.deepEqual(state.delivered, [{ text: PHOTO_COPY.ourFault.fr, kind: 'photo_failed' }]);
+  }
+});
+
+// Mostafa Barke, 28/11/2026: a document instead of a photo got « ما قدرتش نحل
+// هاد الرسالة ». A PDF is read like a photo; it is never asked what it shows.
+test('a PDF sheet is read, never classified as a drawing', async () => {
+  reset();
+  state.media = { ok: true, dataUrl: 'data:application/pdf;base64,JVBE', mimeType: 'application/pdf', bytes: 4 };
+  state.read = { status: 'unreadable' };
+  state.kind = 'drawing';
+  await run();
+  assert.equal(state.readCalls[0].dataUrl, 'data:application/pdf;base64,JVBE');
+  assert.equal(state.classifyCalls.length, 0);
+  answeredAsFailed();
 });

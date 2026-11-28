@@ -10,7 +10,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 const FIXTURE = require('./fixtures/vision-request.json');
 const IMAGE = `data:image/png;base64,${'a'.repeat(64)}`;
 
-const { readCutList, classifyPhoto, CLASSIFY_PROMPT } = loadTsModule('src/lib/vision/read-cut-list.ts');
+const { readCutList, classifyPhoto, CLASSIFY_PROMPT, ORIENTATION_INSTRUCTION } = loadTsModule('src/lib/vision/read-cut-list.ts');
 
 async function read(modelAnswer, options, { env = { OPENROUTER_API_KEY: 'or_real' }, status = 200, rawBody, fetchImpl } = {}) {
   const bodies = [];
@@ -120,7 +120,7 @@ Format du panneau : si la fiche indique le format du panneau à découper (ex : 
 
 test('the bot read sends exactly the request it sent before: the site prompt and the panel instruction', async () => {
   const { bodies } = await read(answer({ pieces: [{ height: 50, width: 40, quantity: 1 }] }), { readPanel: true });
-  assert.equal(bodies[0].messages[0].content, FIXTURE.system + PANEL_INSTRUCTION_BEFORE);
+  assert.equal(bodies[0].messages[0].content, FIXTURE.system + ORIENTATION_INSTRUCTION + PANEL_INSTRUCTION_BEFORE);
   assert.equal(bodies[0].messages[1].content[0].text, FIXTURE.user);
 });
 
@@ -225,4 +225,40 @@ test('running out of time while the answer is read is an error too, for the bot 
 
 test('any other network failure still throws, as the site route expects', async () => {
   await assert.rejects(() => read(null, undefined, { fetchImpl: async () => { throw new TypeError('fetch failed'); } }));
+});
+
+// A sheet sent to the bot as a PDF: the model gets it as a file, not as an image.
+test('a PDF goes to the model as a file', async () => {
+  const PDF = `data:application/pdf;base64,${'J'.repeat(16)}`;
+  const bodies = [];
+  const keys = ['OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'OPENROUTER_MODEL'];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  for (const k of keys) delete process.env[k];
+  process.env.OPENROUTER_API_KEY = 'or_real';
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    bodies.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ choices: [{ message: { content: answer({ pieces: [{ height: 1, width: 1, quantity: 1 }] }) } }] }), { status: 200 });
+  };
+  try {
+    await readCutList(PDF, { readPanel: true, timeoutMs: 1000 });
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+  const part = bodies[0].messages[1].content[1];
+  assert.equal(part.type, 'file');
+  assert.equal(part.file.file_data, PDF);
+  assert.match(part.file.filename, /\.pdf$/);
+});
+
+// N, 28/11/2026: a handwritten sheet photographed turned by 90° ran out of time.
+test('the bot asks the model to read a sheet photographed turned', async () => {
+  const { bodies } = await read(answer({ pieces: [{ height: 1, width: 1, quantity: 1 }] }), { readPanel: true });
+  assert.match(bodies[0].messages[0].content, /tournée/);
+  const { bodies: site } = await read(answer({ pieces: [{ height: 1, width: 1, quantity: 1 }] }));
+  assert.equal(site[0].messages[0].content, FIXTURE.system, "the site's request is unchanged");
 });

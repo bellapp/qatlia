@@ -134,11 +134,14 @@ CETTE PERSONNE : elle a déjà reçu le lien du conseiller. Ne le redonne pas et
 /**
  * A photo of this person is being read while the assistant answers their
  * message (Minuisr Aluminium, 23/11/2026: asked for his sheet one second
- * after his plan went out). Set by the webhook, never from what the person wrote.
+ * after his plan went out), or its read ended without a plan. Nothing about
+ * when the result comes (N, 28/11/2026: « اوا » was promised the plan « in the
+ * next message », and the read had failed). Set by the webhook, never from
+ * what the person wrote.
  */
 export const PHOTO_READING_NOTE = `
 
-CETTE PERSONNE : le bot est en train de lire la photo qu'elle vient d'envoyer ; le résultat lui arrive dans quelques secondes, dans un autre message. Ne lui demande pas sa fiche et ne dis pas que tu ne l'as pas reçue : réponds seulement à son message.`;
+CETTE PERSONNE : le bot est en train de lire la photo qu'elle vient d'envoyer, et le résultat lui arrive dans un autre message. Ne lui demande pas sa fiche et ne dis pas que tu ne l'as pas reçue. Ne promets aucun délai et ne dis pas que le plan arrive « dans le prochain message » : la lecture peut prendre plus de temps. Si son message ne pose aucune question (salut, « ok », « اوا », « ؟ », merci, impatience), réponds avec reply vide "" et handoff false ; sinon réponds seulement à sa question.`;
 
 /**
  * The number can still have its free read: a price answer ends on the same
@@ -185,6 +188,8 @@ export async function askAssistant(input: {
   advisorLinkSent?: boolean;
   /** A photo of this person is still being read (PHOTO_READING_NOTE). */
   photoReading?: boolean;
+  /** An empty reply means "nothing to answer" (a photo's own answer is on the way), not an unusable one. */
+  allowSilence?: boolean;
   /** The number can still have its free read (FREE_TRY_NOTE). */
   freeTry?: boolean;
   fetchImpl?: typeof fetch;
@@ -251,6 +256,10 @@ export async function askAssistant(input: {
 
     const parsed = parseAssistantJson(content) as { reply?: unknown; handoff?: unknown } | null;
     const reply = typeof parsed?.reply === 'string' ? parsed.reply.trim() : '';
+    // Silence is an answer only when allowed, and never one that asks for a human.
+    if (!reply && input.allowSilence && typeof parsed?.reply === 'string' && parsed?.handoff !== true) {
+      return { reply: '', handoff: false };
+    }
     if (!reply) return unusable();
 
     return { reply: reply.slice(0, MAX_REPLY_CHARS), handoff: parsed?.handoff === true };
