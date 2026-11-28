@@ -7,7 +7,7 @@
  */
 
 import type { HandoffMode } from '@/lib/whatsapp/config';
-import { COPY, MENU_BUTTONS, PRICING_TRY, exampleCaption, greeting, siteQuestion, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
+import { COPY, MENU_BUTTONS, PRICING_TRY, exampleCaption, greeting, inBothLangs, siteQuestion, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
 import type { InboundEvent } from '@/lib/whatsapp/payload';
 import { isSiteMessage, isSiteReferral, typedBeyondSiteMessage } from '@/lib/whatsapp/site-contact';
 
@@ -85,15 +85,38 @@ export function looksLikeMeasurements(text: string): boolean {
   return sizes.length >= 2 && SIZE_WORDS.test(text);
 }
 
-/** Arabic if any Arabic letter or darija in Latin letters, French if at least 3 Latin letters, otherwise unchanged. */
-export function detectLang(text: string | null, previous: Lang): Lang {
-  if (!text) return previous;
+/** Arabic if any Arabic letter or darija in Latin letters, French if at least 3 Latin letters, otherwise null. */
+function spokenLang(text: string | null): Lang | null {
+  if (!text) return null;
   if (ARABIC_LETTER.test(text)) return 'ar';
   if (isLatinDarija(text)) return 'ar';
   // The « x » of a size (180x60, 90 X 45 x 2) is not a letter of any language.
   const words = text.replace(/(\d)\s*[x×]\s*(?=\d)/gi, '$1 ');
   if ((words.match(LATIN_LETTERS) ?? []).length >= MIN_LATIN_LETTERS) return 'fr';
-  return previous;
+  return null;
+}
+
+/** Arabic if any Arabic letter or darija in Latin letters, French if at least 3 Latin letters, otherwise unchanged. */
+export function detectLang(text: string | null, previous: Lang): Lang {
+  return spokenLang(text) ?? previous;
+}
+
+/** The body the history gives a photo without a caption (src/lib/whatsapp/store.ts). */
+const PHOTO_PLACEHOLDER = '📷 photo';
+
+/**
+ * Whether something the contact wrote or said tells their language: Arabic
+ * letters (the Arabic ad text comes from an Arabic phone), or words typed
+ * beyond the ad's French, English or Spanish text. A tap, a size, a photo
+ * say nothing. `messages`: the conversation, oldest first (recentHistory).
+ */
+export function languageKnown(messages: ReadonlyArray<{ direction: string; body: string }>): boolean {
+  return messages.some(
+    (message) =>
+      message.direction === 'user' &&
+      message.body !== PHOTO_PLACEHOLDER &&
+      (ARABIC_LETTER.test(message.body) || spokenLang(typedBeyondPrefill(message.body)) !== null),
+  );
 }
 
 const SALUTATION_WORDS: ReadonlySet<string> = new Set([
@@ -225,6 +248,11 @@ export function decide(input: {
   handoffMode: HandoffMode;
   /** Voice notes are transcribed (WHATSAPP_VOICE_ENABLED and an OpenRouter key); off, they get mediaHandoff. */
   voiceEnabled?: boolean;
+  /**
+   * Nothing the contact wrote tells their language (languageKnown): Démo and
+   * Tarifs come in both languages, like the greeting, the contact's first.
+   */
+  bilingualMenu?: boolean;
 }): Decision {
   const { event, contact, now, assistantRepliesLast24h, handoffMode } = input;
   const lang = contact.lang;
@@ -253,8 +281,17 @@ export function decide(input: {
 
   // 3. Menu choices, even for a contact not greeted yet.
   const choice = menuChoice(event.text);
-  if (choice === 1) return reply(COPY.howItWorks[lang], true);
-  if (choice === 2) return { action: 'send', text: COPY.pricing[lang], markGreeted: true, handoff: false, freeTry: PRICING_TRY[lang] };
+  const both = input.bilingualMenu === true;
+  if (choice === 1) return reply(both ? inBothLangs(COPY.howItWorks, lang) : COPY.howItWorks[lang], true);
+  if (choice === 2) {
+    return {
+      action: 'send',
+      text: both ? inBothLangs(COPY.pricing, lang) : COPY.pricing[lang],
+      markGreeted: true,
+      handoff: false,
+      freeTry: both ? inBothLangs(PRICING_TRY, lang, '\n') : PRICING_TRY[lang],
+    };
+  }
   if (choice === 3) return toAdvisor(COPY.advisor[lang], true, COPY.advisorRedirect[lang]);
 
   // 3b. A photo is read as a cut list, even as the very first message: these

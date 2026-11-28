@@ -20,7 +20,9 @@ import {
   HANDOFF_HOURS,
   decide,
   detectLang,
+  languageKnown,
   looksLikeMeasurements,
+  menuChoice,
   resolveLang,
   typedBeyondPrefill,
   type Decision,
@@ -121,6 +123,23 @@ async function advisorLinkSentLately(db: SupabaseClient, waId: string, now: Date
     return (await countBotMessages(db, waId, ADVISOR_LINK_KIND, since)) > 0;
   } catch (error) {
     console.error('[whatsapp] advisor link lookup failed', describeError(error));
+    return false;
+  }
+}
+
+/**
+ * A tap on Démo or Tarifs from a contact whose language nothing says (the
+ * ad's French text follows the phone: alihfhug1468, 28/11/2026, got the
+ * prices in darija only): the answer comes in both languages, like the
+ * greeting. Only these taps read the history; a failing read keeps one language.
+ */
+async function menuInBothLangs(db: SupabaseClient, waId: string, event: InboundEvent): Promise<boolean> {
+  const choice = menuChoice(event.text);
+  if (choice !== 1 && choice !== 2) return false;
+  try {
+    return !languageKnown(await recentHistory(db, waId, HISTORY_MESSAGES, event.wamid));
+  } catch (error) {
+    console.error('[whatsapp] language lookup failed', describeError(error));
     return false;
   }
 }
@@ -237,6 +256,7 @@ async function handleInbound(
   if (!config.enabled) return;
 
   const assistantRepliesLast24h = await countAssistantReplies(db, waId, new Date(now.getTime() - DAY_MS));
+  const bilingualMenu = await menuInBothLangs(db, waId, event);
   const decideFor = (state: typeof contact): Decision =>
     decide({
       event,
@@ -246,6 +266,7 @@ async function handleInbound(
       handoffMode: config.handoffMode,
       // Without a key nothing can be heard: the old "write to me" reply.
       voiceEnabled: config.voiceEnabled && config.openrouterKey !== null,
+      bilingualMenu,
     });
   let decision = decideFor(contact);
 

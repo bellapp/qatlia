@@ -192,8 +192,25 @@ function pieceLines(pieces: ReadPiece[], lang: Lang): string {
  */
 const ltr = (lang: Lang, text: string) => (lang === 'ar' ? `⁦${text}⁩` : text);
 
+/**
+ * Most pieces bigger than the panel: the sizes were most likely millimetres
+ * read as centimetres (بابيتن, 28/11/2026: 4 pieces of 5). One line, one
+ * thing to do: correct them in the full plan (the link opens the atelier).
+ */
+const MM_HINT: Record<Lang, string> = {
+  ar: '📏 يمكن القياسات مكتوبين بالميليمتر: حل المخطط كامل وصلّحهم بالسنتيمتر.',
+  fr: '📏 Les mesures sont peut-être en millimètres : ouvrez le plan complet et corrigez-les en centimètres.',
+};
+
+const mostlyTooBig = (summary: PhotoSummary) => summary.unplaced > 0 && summary.unplaced * 2 > summary.pieceCount;
+
 /** The counts, the panel note and the warning, shared by the text answer and the picture's caption. */
 function resultLines(lang: Lang, summary: PhotoSummary): { head: string; panelNote: string[]; warning: string[] } {
+  const lines = resultLinesWithoutHint(lang, summary);
+  return mostlyTooBig(summary) ? { ...lines, warning: [...lines.warning, MM_HINT[lang]] } : lines;
+}
+
+function resultLinesWithoutHint(lang: Lang, summary: PhotoSummary): { head: string; panelNote: string[]; warning: string[] } {
   const panel = `${number(summary.sheet.height, lang)}×${number(summary.sheet.width, lang)}`;
   const standard = isDefaultPanel(summary.sheet);
 
