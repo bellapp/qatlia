@@ -201,12 +201,16 @@ test('the picture is tried only while the webhook has time left for the text ans
   assert.equal(pictureCheckMs(43500), null, 'under 2 s left: text');
   assert.equal(pictureCheckMs(60000), null);
   assert.equal(pictureCheckMs(Number.NaN), null);
-  const route = fs.readFileSync(path.join(ROOT, 'src/app/api/whatsapp/webhook/route.ts'), 'utf8');
-  assert.match(route, /pictureCheckMs\(Date\.now\(\) - startedAt\.getTime\(\)\)/);
-  assert.match(route, /deliverPicture\(db, config, waId, link, caption, kind, now, card\)/);
+  // The sending is shared by the webhook and the read again (src/lib/whatsapp/deliver.ts).
+  const sending = fs.readFileSync(path.join(ROOT, 'src/lib/whatsapp/deliver.ts'), 'utf8');
+  assert.match(sending, /pictureCheckMs\(Date\.now\(\) - startedAt\.getTime\(\)\)/);
+  for (const file of ['src/app/api/whatsapp/webhook/route.ts', 'src/app/api/whatsapp/photo-retry/route.ts']) {
+    const route = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.match(route, /deliverPicture\(db, config, waId, link, kind, now, card\)/, file);
+  }
   // The card, or the text answer: a bare picture can fail after YCloud took it.
-  assert.match(route, /sendPlanCard\(config, waId, sent\)/);
-  assert.doesNotMatch(route, /sendImage\(config, waId, link, caption\)/);
+  assert.match(sending, /sendPlanCard\(config, waId, sent\)/);
+  assert.doesNotMatch(sending, /sendImage\(/);
 });
 
 test('no panel, no layout', () => {

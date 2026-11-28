@@ -339,3 +339,26 @@ test('a message with neither a phone number nor a business-scoped id is still dr
   delete payload.entry[0].changes[0].value.messages[0].from_user_id;
   assert.deepEqual(parseWebhook(payload, PHONE_ID), []);
 });
+
+// Mostafa Barke, 28/11/2026: a sheet sent as a document got « ما قدرتش نحل
+// هاد الرسالة ». A picture or a PDF sent as a document is read like a photo.
+test('parseWebhook reads a picture or a PDF sent as a document like a photo', () => {
+  for (const mime_type of ['image/jpeg', 'image/png', 'application/pdf']) {
+    const [event] = parseWebhook(
+      messagesPayload({ type: 'document', document: { id: 'd2', mime_type, filename: 'fiche', caption: 'ma fiche' } }),
+      PHONE_ID,
+    );
+    assert.equal(event.kind, 'image', mime_type);
+    assert.equal(event.mediaId, 'd2');
+    assert.equal(event.text, 'ma fiche');
+  }
+});
+
+test('parseWebhook keeps any other document as a document, not downloaded', () => {
+  // A HEIC or GIF picture is not downloaded either (media.ts): never "je lis" then "retake it".
+  for (const mime_type of ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/heic', 'image/gif']) {
+    const [event] = parseWebhook(messagesPayload({ type: 'document', document: { id: 'd3', mime_type } }), PHONE_ID);
+    assert.equal(event.kind, 'document', mime_type);
+    assert.equal(event.mediaId, null);
+  }
+});

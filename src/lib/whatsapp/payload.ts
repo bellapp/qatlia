@@ -65,6 +65,11 @@ const messageSchema = z.object({
   type: z.string().optional(),
   text: z.object({ body: z.string() }).partial().optional(),
   image: z.object({ caption: z.string(), id: z.string(), mime_type: z.string() }).partial().optional(),
+  document: z
+    .object({ caption: z.string(), id: z.string(), mime_type: z.string(), filename: z.string() })
+    .partial()
+    .optional()
+    .catch(undefined),
   audio: z.object({ id: z.string() }).partial().optional().catch(undefined),
   interactive: z
     .object({ type: z.string(), button_reply: z.object({ id: z.string() }).partial() })
@@ -116,6 +121,13 @@ function buttonText(message: z.infer<typeof messageSchema>): string | null {
   return null;
 }
 
+/** The document types the photo reading downloads (src/lib/whatsapp/media.ts): a picture or a PDF. */
+const SHEET_DOCUMENT_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+
+function isSheetDocument(mimeType: string | undefined): boolean {
+  return SHEET_DOCUMENT_TYPES.has((mimeType ?? '').split(';')[0].trim().toLowerCase());
+}
+
 function parseInbound(
   raw: unknown,
   profileNames: Map<string, string>,
@@ -129,10 +141,15 @@ function parseInbound(
   const tapped = buttonText(message);
   let kind: InboundKind = KNOWN_KINDS.has(type) ? (type as InboundKind) : 'other';
   if (tapped !== null) kind = 'text';
+  // A sheet sent as a document (Mostafa Barke, 28/11/2026: « ما قدرتش نحل هاد
+  // الرسالة »): a picture or a PDF is read like a photo.
+  const sheetDocument = kind === 'document' && message.document?.id && isSheetDocument(message.document.mime_type);
+  if (sheetDocument) kind = 'image';
 
   let text: string | null = null;
   if (tapped !== null) text = tapped;
   else if (kind === 'text') text = message.text?.body ?? null;
+  else if (sheetDocument) text = message.document?.caption ?? null;
   else if (kind === 'image') text = message.image?.caption ?? null;
 
   return {
@@ -144,8 +161,9 @@ function parseInbound(
     text,
     referral: message.referral ?? null,
     // Photos are read as cut lists, voice notes transcribed: both are downloaded.
-    mediaId:
-      kind === 'image' && message.image?.id
+    mediaId: sheetDocument
+      ? message.document!.id!
+      : kind === 'image' && message.image?.id
         ? message.image.id
         : kind === 'audio' && message.audio?.id
           ? message.audio.id

@@ -291,7 +291,9 @@ export const PHOTO_COPY: {
    * to take the photo again). The pieces typed in one message get the plan.
    */
   notAList: Record<NotAListKind, Record<Lang, string>>;
-  /** The read stopped on our side (out of time, download, provider): the photo is never blamed. */
+  /** The read stopped on our side (out of time, download, provider) and starts again: never "send it again". */
+  retrying: Record<Lang, string>;
+  /** The read stopped on our side and cannot start again: the team sends the plan; the photo is never blamed. */
   ourFault: Record<Lang, string>;
   /** After the plan, when other photos came during its read (one read per number). */
   others: Record<Lang, string>;
@@ -326,9 +328,16 @@ Exemple : 60x40x2`,
 مثلا: 60x40x2`,
     },
   },
+  // N, 28/11/2026: « صيفط ليا نفس التصويرة مرة أخرى » after a read out of
+  // time. A sheet already sent is never asked for again: it is read again on
+  // our side (photo-retry.ts), and the team sends the plan when that fails too.
+  retrying: {
+    fr: `La lecture prend plus de temps que prévu 🙏 Votre photo n'est pas en cause : je la relis, et le plan arrive ici.`,
+    ar: `القراية طوّلات شوية 🙏 التصويرة ديالك ما فيها حتى مشكل: غادي نعاود نقراها، والمخطط يوصلك هنا.`,
+  },
   ourFault: {
-    fr: `La lecture s'est arrêtée de notre côté 🙏 Votre photo n'est pas en cause. Renvoyez-moi la même photo ici.`,
-    ar: `القراية وقفات من عندنا 🙏 التصويرة ديالك ما فيها حتى مشكل. صيفط ليا نفس التصويرة مرة أخرى هنا.`,
+    fr: `Je n'ai pas pu lire votre fiche cette fois 🙏 Votre photo n'est pas en cause : notre équipe vous envoie le plan ici.`,
+    ar: `ما قدرتش نقرا الورقة ديالك هاد المرة 🙏 التصويرة ديالك ما فيها حتى مشكل: الفريق ديالنا غادي يصيفط ليك المخطط هنا.`,
   },
   others: {
     fr: `📄 Vous avez envoyé plusieurs photos : ce plan est celui d'une seule photo. Les autres se lisent dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`,

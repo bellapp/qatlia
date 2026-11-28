@@ -67,6 +67,14 @@ Règles impératives :
 
 const USER_PROMPT = `Extrais la liste des pièces de cette image sous format JSON {"pieces": [...]}.`;
 
+/**
+ * Appended for the bot, before the panel: a sheet photographed turned (N,
+ * 28/11/2026: a handwritten sheet turned by 90° ran out of time).
+ */
+export const ORIENTATION_INSTRUCTION = `
+
+Orientation : la photo peut être tournée (90°, 180° ou 270°) ou prise de travers. Lis la fiche dans le sens de son écriture, ligne par ligne, sans t'en soucier davantage.`;
+
 /** Appended for the bot: the panel size written on the sheet, never counted as a piece. */
 const PANEL_INSTRUCTION = `
 
@@ -197,6 +205,13 @@ function provider(): { endpoint: string; model: string; headers: Record<string, 
   };
 }
 
+/** The sheet for the model: a photo as an image, a PDF (the bot only) as a file. */
+function sheetPart(dataUrl: string) {
+  return dataUrl.startsWith('data:application/pdf')
+    ? { type: 'file', file: { filename: 'fiche.pdf', file_data: dataUrl } }
+    : { type: 'image_url', image_url: { url: dataUrl } };
+}
+
 /**
  * `timeoutMs` (the bot only) puts a deadline on the model call; running out
  * of time is then an 'error' result. The site passes none, so its request and
@@ -209,7 +224,7 @@ export async function readCutList(
   const chosen = provider();
   if (!chosen) return { status: 'unavailable' };
   const { endpoint, model } = chosen;
-  const systemPrompt = options.readPanel ? SYSTEM_PROMPT + PANEL_INSTRUCTION : SYSTEM_PROMPT;
+  const systemPrompt = options.readPanel ? SYSTEM_PROMPT + ORIENTATION_INSTRUCTION + PANEL_INSTRUCTION : SYSTEM_PROMPT;
 
   const request: RequestInit = {
     method: 'POST',
@@ -228,7 +243,7 @@ export async function readCutList(
           role: 'user',
           content: [
             { type: 'text', text: USER_PROMPT },
-            { type: 'image_url', image_url: { url: imageDataUrl } },
+            sheetPart(imageDataUrl),
           ],
         },
       ],

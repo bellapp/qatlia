@@ -19,7 +19,8 @@ export const MEDIA_TIMEOUT_MS = 10_000;
 export type MediaKind = 'image' | 'audio';
 
 const ACCEPTED: Record<MediaKind, { types: readonly string[]; maxBytes: number }> = {
-  image: { types: ['image/jpeg', 'image/png', 'image/webp'], maxBytes: MAX_MEDIA_BYTES },
+  // A PDF: a sheet sent as a document (src/lib/whatsapp/payload.ts), read as a file.
+  image: { types: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], maxBytes: MAX_MEDIA_BYTES },
   // audio/mp4 and audio/amr are left out: Gemini does not list them.
   audio: { types: ['audio/ogg', 'audio/mpeg', 'audio/aac'], maxBytes: MAX_VOICE_BYTES },
 };

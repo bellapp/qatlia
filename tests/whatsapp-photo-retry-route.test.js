@@ -1,0 +1,123 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadTsModule } = require('./helpers/load-ts-module');
+const { stubModule } = require('./helpers/stub-module');
+
+// The read again of a photo (src/app/api/whatsapp/photo-retry/route.ts): only
+// a job signed with the app secret is read, once, with the photo flow's
+// `retry`, and its answers go out like the webhook's.
+
+const APP_SECRET = 'wa_app_secret_9f3k';
+const state = {};
+function reset() {
+  Object.assign(state, { photoCalls: [], delivered: [], pictures: [], outcome: 'handled', clientArgs: null });
+}
+reset();
+
+const DB = { __db: true };
+stubModule('@supabase/supabase-js', {
+  createClient: (...args) => {
+    state.clientArgs = args;
+    return DB;
+  },
+});
+stubModule('@/lib/whatsapp/photo', {
+  handlePhoto: async (input) => {
+    state.photoCalls.push(input);
+    return state.outcome;
+  },
+});
+stubModule('@/lib/whatsapp/deliver', {
+  deliver: async (db, config, waId, body, kind) => {
+    state.delivered.push({ db, waId, body, kind });
+    return true;
+  },
+  deliverPicture: async (db, config, waId, link, kind, startedAt, card) => {
+    state.pictures.push({ waId, link, kind, card });
+    return true;
+  },
+  describeError: (error) => String(error),
+});
+
+const { POST, maxDuration } = loadTsModule('src/app/api/whatsapp/photo-retry/route.ts');
+const { signRetry, RETRY_HEADER } = loadTsModule('src/lib/whatsapp/photo-retry.ts');
+
+const ENV = {
+  WHATSAPP_APP_SECRET: APP_SECRET,
+  WHATSAPP_VERIFY_TOKEN: 'v',
+  WHATSAPP_ACCESS_TOKEN: 'wa_access_token_5h1',
+  WHATSAPP_PHONE_NUMBER_ID: '1055550001',
+  WHATSAPP_BOT_ENABLED: 'true',
+  NEXT_PUBLIC_SUPABASE_URL: 'https://real.supabase.co',
+  SUPABASE_SERVICE_ROLE_KEY: 'sbsvc_real',
+};
+
+async function withEnv(fn) {
+  const saved = Object.fromEntries(Object.keys(ENV).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, ENV);
+  try {
+    await fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+const job = (over = {}) => ({ waId: '212614119121', wamid: 'wamid.N1', mediaId: 'media-1', lang: 'ar', at: Date.now(), ...over });
+function post(body, signature = signRetry(body, APP_SECRET)) {
+  return new Request('https://qatlia.example/api/whatsapp/photo-retry', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(signature ? { [RETRY_HEADER]: signature } : {}) },
+    body,
+  });
+}
+
+test('the read again has the 60 s of a function of its own', () => {
+  assert.equal(maxDuration, 60);
+});
+
+test('a signed job: the photo is read again, with retry, and its answers go to that number', async () => {
+  reset();
+  await withEnv(async () => {
+    const response = await POST(post(JSON.stringify(job())));
+    assert.equal(response.status, 200);
+    assert.equal(state.photoCalls.length, 1);
+    const call = state.photoCalls[0];
+    assert.equal(call.retry, true);
+    assert.equal(call.scheduleRetry, undefined, 'read again once only');
+    assert.equal(call.db, DB);
+    assert.equal(call.lang, 'ar');
+    assert.deepEqual(
+      { kind: call.event.kind, waId: call.event.waId, wamid: call.event.wamid, mediaId: call.event.mediaId },
+      { kind: 'image', waId: '212614119121', wamid: 'wamid.N1', mediaId: 'media-1' },
+    );
+    assert.equal(await call.deliver('نص', 'photo_failed'), true);
+    assert.deepEqual(state.delivered.map((d) => [d.waId, d.body, d.kind]), [['212614119121', 'نص', 'photo_failed']]);
+    await call.deliverImage('https://qatlia.ma/w/k/plan.jpg', 'c', 'photo_result', { body: 'b' });
+    assert.equal(state.pictures[0].waId, '212614119121');
+  });
+});
+
+test('no signature, a wrong one, or an old job: refused, nothing read', async () => {
+  reset();
+  await withEnv(async () => {
+    const body = JSON.stringify(job());
+    assert.equal((await POST(post(body, null))).status, 401);
+    assert.equal((await POST(post(body, signRetry(body, 'other')))).status, 401);
+    const old = JSON.stringify(job({ at: Date.now() - 10 * 60 * 1000 }));
+    assert.equal((await POST(post(old))).status, 401);
+    assert.equal(state.photoCalls.length, 0);
+  });
+});
+
+test('the bot turned off meanwhile: nothing read', async () => {
+  reset();
+  await withEnv(async () => {
+    process.env.WHATSAPP_BOT_ENABLED = 'false';
+    const response = await POST(post(JSON.stringify(job())));
+    assert.equal(response.status, 200);
+    assert.equal(state.photoCalls.length, 0);
+  });
+});
