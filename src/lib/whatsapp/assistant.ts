@@ -15,7 +15,7 @@ import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, SIGNUP_FREE_CREDITS, VIS
 import { fr } from '@/i18n/messages/fr';
 import { supportWhatsAppUrl } from '@/lib/support';
 import type { HandoffMode } from '@/lib/whatsapp/config';
-import { ATELIER_LINK, CREDITS_LINK, DEMO_VIDEO_URL, PRICING_TRY, SITE_LINKS } from '@/lib/whatsapp/copy';
+import { ATELIER_LINK, CREDITS_LINK, DEMO_VIDEOS, DETAILED_VIDEO_URL, PRICING_TRY, SITE_LINKS } from '@/lib/whatsapp/copy';
 
 export const MAX_REPLY_CHARS = 700;
 export const HISTORY_MESSAGES = 10;
@@ -40,7 +40,7 @@ export interface AssistantReply {
  * prompt neither lists its link nor lets the model hand it out. Redirect mode
  * keeps both (the route adds the redirect message after a handoff).
  */
-export function buildSystemPrompt(handoffMode: HandoffMode): string {
+export function buildSystemPrompt(handoffMode: HandoffMode, detailedVideo: string = DETAILED_VIDEO_URL): string {
   const redirect = handoffMode === 'redirect';
   const packs = Object.values(CREDIT_PACKS)
     .map((pack) => `- ${pack.name} : ${pack.credits} crédits pour ${formatMAD(pack.priceMAD)}`)
@@ -71,7 +71,9 @@ ${packs}
 - La fiche d'exemple envoyée avec l'accueil a une colonne à droite pour les chants (السينتة) : □ = 4 côtés, ⊐ = 3 côtés, || = 2 côtés, | = 1 côté. Dans l'atelier du site, QatliA lit cette colonne quand on y photographie la fiche ; le plan envoyé ici ne les montre pas.
 - La personne peut aussi taper ses mesures ici (ex : 180x60x2, une pièce par ligne) : le bot les lit comme une photo et renvoie le plan, une fois par numéro comme la photo. Si tu reçois des mesures, c'est que le bot n'a pas pu en faire un plan (déjà une fiche lue, ou pas de pièce complète).
 - Sans photo, la personne peut aussi taper ses mesures elle-même dans l'atelier : ${ATELIER_LINK}
-- Vidéo d'explication (en darija) : ${DEMO_VIDEO_URL}
+- Vidéo courte qui montre comment ça marche : ${DEMO_VIDEOS.ar} (en darija) et ${DEMO_VIDEOS.fr} (en français). Donne celle de la langue de ta réponse.
+${detailedVideo ? `- Vidéo d'explication détaillée, de A à Z (plus longue) : ${detailedVideo}. Donne-la seulement si la personne demande une explication détaillée ou complète.
+` : ''}- Le bot lit une fiche et renvoie le plan en moins d'une minute.
 ${redirect ? `- Contact humain (WhatsApp) : ${supportWhatsAppUrl()}
 ` : ''}
 QUESTIONS FRÉQUENTES :
@@ -86,6 +88,7 @@ RÈGLES :
 - Si la personne montre ou décrit un meuble (placard, cuisine, armoire) ou son dessin au lieu de la liste des pièces : dis-lui que le bot a besoin des pièces une par une, et qu'elle peut les taper ici, toutes dans un seul message (ex : 60x40x2). Ne lui demande pas de les écrire sur une feuille.
 - Ne parle jamais de carte bancaire (ni « sans carte », ni paiement par carte) : si on te demande comment payer, handoff true.
 - Quand la personne veut essayer, demande comment ça marche ou comment faire, propose d'abord d'envoyer ici la photo de sa fiche de débit.
+- Ne promets jamais de délai pour la lecture ou le plan (jamais « tout de suite », « aussitôt », « immédiatement », « فالحين », « فالبلاصة », « دابا ») : les lectures prennent jusqu'à une minute. Si la personne demande combien de temps, dis « en moins d'une minute » (en darija « فأقل من دقيقة »).
 - Si la personne veut acheter ou recharger des crédits, donne-lui seulement ce lien, recopié tel quel : ${CREDITS_LINK}
 - Ne donne le lien du site que si la personne parle d'inscription, de compte ou de prix, recopié tel quel : ${SITE_LINKS.fr} si tu réponds en français, ${SITE_LINKS.ar} si tu réponds en arabe ou en darija.
 - N'invente jamais une fonctionnalité, un prix, une remise, un délai ou un pourcentage d'économie de chutes qui ne figure pas dans les FAITS ci-dessus.

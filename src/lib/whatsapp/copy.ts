@@ -13,8 +13,22 @@ import type { NotAListKind } from '@/lib/vision/read-cut-list';
 
 export type Lang = 'fr' | 'ar';
 
-/** The explanation video, in darija: sent to every reader for now, French included. */
-export const DEMO_VIDEO_URL = 'https://youtu.be/rAjcW-1Wylk';
+/**
+ * The short « comment ça marche » videos, one per language (owner,
+ * 28/11/2026). The bot speaks darija and French; the English one is kept for
+ * when it speaks English too.
+ */
+export const DEMO_VIDEOS = {
+  ar: 'https://youtube.com/shorts/aPAFVCLU81U',
+  fr: 'https://youtube.com/shorts/dHbFsK0vMXU',
+  en: 'https://youtube.com/shorts/eC732JD5qOE',
+} as const;
+
+/**
+ * The long video « QatliA de A à Z », not published yet. Empty, it is shown
+ * nowhere; once set, the Démo answer and the assistant give it.
+ */
+export const DETAILED_VIDEO_URL = '';
 
 /**
  * Short links: each redirects to its page with `utm_source=whatsapp`
@@ -72,21 +86,25 @@ export const MENU_BUTTONS: readonly MenuButton[] = [
 const GREETING_INVITE: Record<Lang, { hello: string; photo: string; voice: string }> = {
   ar: {
     hello: 'مرحبا بيك فـ QatliA 👋',
-    photo: '📸 صيفط ليا هنا تصويرة ورقة القياسات ديالك، ونرجع ليك مخطط التقطيع فثواني.',
+    // Never seconds (28/11/2026: the plans came 24 to 46 s after the photo): under a minute.
+    photo: '📸 صيفط ليا هنا تصويرة ورقة القياسات ديالك، ونرجع ليك مخطط التقطيع فأقل من دقيقة.',
     voice: '🎤 ولا صيفط ليا أوديو وسولني اللي بغيتي.',
   },
   fr: {
     hello: 'Bonjour, bienvenue chez QatliA 👋',
-    photo: '📸 Envoyez-moi ici la photo de votre fiche de débit : je vous renvoie le plan de coupe en quelques secondes.',
+    photo: "📸 Envoyez-moi ici la photo de votre fiche de débit : le plan de coupe arrive en moins d'une minute.",
     voice: '🎤 Ou posez votre question par message vocal.',
   },
 };
 
 const GREETING_DEMO: Record<Lang, string> = {
-  ar: `🎥 شوف كيفاش كيخدم: ${DEMO_VIDEO_URL}`,
-  fr: `🎥 Démo en darija : ${DEMO_VIDEO_URL}`,
+  ar: `🎥 شوف كيفاش كيخدم: ${DEMO_VIDEOS.ar}`,
+  fr: `🎥 Démo : ${DEMO_VIDEOS.fr}`,
 };
-const GREETING_DEMO_BOTH = `🎥 Vidéo · كيفاش كيخدم : ${DEMO_VIDEO_URL}`;
+const GREETING_DEMO_SHORT: Record<Lang, string> = {
+  ar: `🎥 الفيديو: ${DEMO_VIDEOS.ar}`,
+  fr: `🎥 Vidéo : ${DEMO_VIDEOS.fr}`,
+};
 
 const GREETING_BUTTONS: Record<Lang, string> = {
   ar: 'ولا ختار من التحت 👇',
@@ -117,7 +135,9 @@ export function greeting(input: { lang: Lang; bilingual: boolean; voice: boolean
     return { text: `${head}\n${GREETING_BUTTONS[input.lang]}`, plain: `${head}\n${GREETING_TYPED[input.lang]}` };
   }
   const other: Lang = input.lang === 'ar' ? 'fr' : 'ar';
-  const head = `${invite(input.lang)}\n\n${invite(other)}\n\n${GREETING_DEMO_BOTH}`;
+  // Both videos, the contact's language first: WhatsApp previews the first link.
+  // Short labels: the greeting in two languages must stay short.
+  const head = `${invite(input.lang)}\n\n${invite(other)}\n\n${GREETING_DEMO_SHORT[input.lang]}\n${GREETING_DEMO_SHORT[other]}`;
   return {
     text: `${head}\n👇 ${GREETING_BUTTONS.fr.replace(' 👇', '')} · ${GREETING_BUTTONS.ar.replace(' 👇', '')}`,
     plain: `${head}\n${GREETING_TYPED_BOTH}`,
@@ -149,6 +169,36 @@ export function siteQuestion(input: { lang: Lang; voice: boolean }): { text: str
 }
 
 const DEFAULT_GREETING = greeting({ lang: 'fr', bilingual: true, voice: true });
+
+/**
+ * The Démo answer: the photo sent here, the plan, the short video of the
+ * reader's language, and the detailed one once it is published.
+ */
+export function howItWorksText(lang: Lang, detailedVideo: string = DETAILED_VIDEO_URL): string {
+  const detailed = detailedVideo
+    ? `\n${lang === 'ar' ? `📺 الشرح الكامل: ${detailedVideo}` : `📺 Explication détaillée : ${detailedVideo}`}`
+    : '';
+  if (lang === 'ar') {
+    return `ساهلة 👇
+📸 صوّر ورقة القياسات ديالك بالتيليفون وصيفطها ليا هنا.
+✅ نرجع ليك مخطط التقطيع: شحال من بانو وكيفاش تقطعهم.
+🎥 شوف الفيديو: ${DEMO_VIDEOS.ar}${detailed}`;
+  }
+  return `C'est simple 👇
+📸 Prenez en photo votre fiche de débit avec votre téléphone et envoyez-la-moi ici.
+✅ Je vous renvoie le plan de coupe : combien de panneaux, et comment les couper.
+🎥 Vidéo d'explication : ${DEMO_VIDEOS.fr}${detailed}`;
+}
+
+/**
+ * A fixed answer in both languages, the reader's first, for a contact whose
+ * language nothing says yet (the ad's French text follows the phone, not the
+ * person: alihfhug1468, 28/11/2026, got the prices in darija only).
+ */
+export function inBothLangs(texts: Record<Lang, string>, first: Lang, separator = '\n\n'): string {
+  const other: Lang = first === 'ar' ? 'fr' : 'ar';
+  return `${texts[first]}${separator}${texts[other]}`;
+}
 
 const MENU_AGAIN_FR = 'Re-bonjour 👋 Envoyez-moi la photo de votre fiche 📸, ou choisissez ci-dessous 👇';
 const MENU_AGAIN_AR = 'مرحبا بيك مرة أخرى 👋 صيفط ليا تصويرة الورقة 📸، ولا ختار من التحت 👇';
@@ -192,16 +242,7 @@ ${MENU_AGAIN_AR}
 
   // Written for carpenters not at ease with technology: one thing to do, in
   // everyday words (tests/whatsapp-simple-messages.test.js).
-  howItWorks: {
-    fr: `C'est simple 👇
-📸 Prenez en photo votre fiche de débit avec votre téléphone et envoyez-la-moi ici.
-✅ Je vous renvoie le plan de coupe : combien de panneaux, et comment les couper.
-🎥 Vidéo d'explication (en darija) : ${DEMO_VIDEO_URL}`,
-    ar: `ساهلة 👇
-📸 صوّر ورقة القياسات ديالك بالتيليفون وصيفطها ليا هنا.
-✅ نرجع ليك مخطط التقطيع: شحال من بانو وكيفاش تقطعهم.
-🎥 شوف الفيديو بالدارجة: ${DEMO_VIDEO_URL}`,
-  },
+  howItWorks: { fr: howItWorksText('fr'), ar: howItWorksText('ar') },
 
   pricing: {
     fr: `💰 Tarifs
@@ -222,9 +263,10 @@ ${PACK_LINES_AR}
 👉 ${SITE_LINKS.ar}`,
   },
 
+  // No delay promised: the advisor is not always there.
   advisor: {
-    fr: `Avec plaisir ! Un conseiller vous répond très vite 🙏 Dites-nous ce que vous fabriquez (cuisines, placards…), par écrit ou en vocal.`,
-    ar: `مرحبا! مستشار غادي يجاوبك قريب 🙏 قول لينا شنو كتصاوب (كوزينات، بلاكارات…)، بالكتابة ولا بأوديو.`,
+    fr: `Avec plaisir ! Un conseiller vous répond dès qu'il est disponible 🙏 Dites-nous ce que vous fabriquez (cuisines, placards…), par écrit ou en vocal.`,
+    ar: `مرحبا! مستشار غادي يجاوبك ملي يكون متوفر 🙏 قول لينا شنو كتصاوب (كوزينات، بلاكارات…)، بالكتابة ولا بأوديو.`,
   },
 
   // « بسم الله », 23/11/2026: « مستشار غادي يتواصل معاك دابا » at 8 am, nobody
@@ -281,7 +323,7 @@ export const PRICING_TRY: Record<Lang, string> = {
  * cut list once per number. The result itself is built in photo-summary.ts.
  */
 export const PHOTO_COPY: {
-  /** Sent as soon as the read starts: it takes 10 to 20 seconds. */
+  /** Sent as soon as the read starts: under a minute (the reads of 28/11/2026 took 24 to 46 s). */
   reading: Record<Lang, string>;
   /** After "je lis", the read failed: always sent, so the prospect is never left with "je lis" alone. */
   unreadable: Record<Lang, string>;
@@ -303,8 +345,8 @@ export const PHOTO_COPY: {
   tooBig: (lang: Lang, pieceCount: number) => string;
 } = {
   reading: {
-    fr: '📸 Je lis votre fiche… (10 à 20 secondes)',
-    ar: '📸 كنقرا الورقة ديالك… (10 حتى 20 ثانية)',
+    fr: "📸 Je lis votre fiche… (moins d'une minute)",
+    ar: '📸 كنقرا الورقة ديالك… (أقل من دقيقة)',
   },
   unreadable: {
     fr: `Je n'ai pas réussi à lire cette fiche 😕 Reprenez la photo de près, bien à plat, avec toute la feuille, et renvoyez-la-moi ici.`,

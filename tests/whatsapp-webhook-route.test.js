@@ -142,7 +142,8 @@ stubModule('@/lib/whatsapp/store', {
   recentHistory: async (db, waId, limit, excludeWamid) => {
     state.order.push('history');
     state.historyCalls.push({ waId, limit, excludeWamid });
-    return state.history ?? [{ direction: 'bot', body: 'Bonjour' }];
+    // The contact wrote once (the language is known: taps get one language), then the bot answered.
+    return state.history ?? [{ direction: 'user', body: 'Salut, une question' }, { direction: 'bot', body: 'Bonjour' }];
   },
   countAssistantReplies: async () => state.assistantCount,
   countInboundMessages: async (db, waId, kind, since) => {
@@ -560,7 +561,7 @@ test('free text answered by the assistant is sent and recorded as an assistant r
     assert.equal(state.assistantCalls[0].message, 'Vous livrez ?');
     assert.equal(state.assistantCalls[0].model, 'test/model');
     assert.equal(state.assistantCalls[0].apiKey, 'sk-or-real-key');
-    assert.deepEqual(state.assistantCalls[0].history, [{ direction: 'bot', body: 'Bonjour' }]);
+    assert.deepEqual(state.assistantCalls[0].history, [{ direction: 'user', body: 'Salut, une question' }, { direction: 'bot', body: 'Bonjour' }]);
     assert.deepEqual(state.historyCalls, [{ waId: WA_ID, limit: 10, excludeWamid: 'wamid.4' }]);
   });
 });
@@ -2063,4 +2064,56 @@ test('no photo being read: an empty reply is not allowed, the fallback still goe
     assert.equal(state.assistantCalls[0].allowSilence, false);
     assert.equal(state.sent.length, 1);
   });
+});
+
+// --- alihfhug1468, 28/11/2026: the French ad text, then Tarifs in darija only ---
+
+const { inBothLangs } = loadTsModule('src/lib/whatsapp/copy.ts');
+
+test('a tap from a contact whose language nothing says: Tarifs in both languages, theirs first', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(Date.now() - 60 * 60 * 1000), handoffUntil: null });
+  state.history = [{ direction: 'user', body: 'Bonjour ! Puis-je en savoir plus à ce sujet ?' }, { direction: 'bot', body: 'مرحبا بيك' }];
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.bl1', WA_ID, '2')])));
+    assert.equal(state.historyCalls[0].excludeWamid, 'wamid.bl1');
+    assert.ok(state.sent[0].body.startsWith(inBothLangs(COPY.pricing, 'ar')));
+  });
+});
+
+test('a tap from a contact who wrote in French: Tarifs in French only', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'fr', greetedAt: new Date(Date.now() - 60 * 60 * 1000), handoffUntil: null });
+  state.history = [{ direction: 'user', body: 'Combien ça coûte ?' }];
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.bl2', WA_ID, '1')])));
+    assert.equal(state.sent[0].body, COPY.howItWorks.fr);
+  });
+});
+
+test('a typed question is not slowed by the language lookup: no history read before the answer path', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'fr', greetedAt: new Date(Date.now() - 60 * 60 * 1000), handoffUntil: null });
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.bl3', WA_ID, 'Vous livrez à Fès ?')])));
+    assert.equal(state.historyCalls.length, 1, 'only the assistant reads the history');
+  });
+});
+
+test('the language lookup fails: one language, as before', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(Date.now() - 60 * 60 * 1000), handoffUntil: null });
+  Object.defineProperty(state, 'history', { configurable: true, get: () => { throw new Error('db down'); } });
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await withEnv(CONFIGURED, async () => {
+      await POST(signedPost(messagesPayload([textMessage('wamid.bl4', WA_ID, '1')])));
+      assert.equal(state.sent[0].body, COPY.howItWorks.ar);
+    });
+  } finally {
+    console.error = original;
+    Object.defineProperty(state, 'history', { configurable: true, writable: true, enumerable: true, value: null });
+  }
 });
