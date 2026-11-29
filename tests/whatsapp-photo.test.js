@@ -110,7 +110,7 @@ test('a first photo : "je lis", then the summary with the link, and the read is 
   assert.equal(await run(), 'handled');
   assert.deepEqual(state.reserveCalls, [{ waId: WA, cap: 300 }]);
   assert.deepEqual(state.mediaCalls, ['M1']);
-  assert.deepEqual(state.readCalls, [{ dataUrl: 'data:image/jpeg;base64,AAA', options: { readPanel: true, timeoutMs: 40000 } }]);
+  assert.deepEqual(state.readCalls, [{ dataUrl: 'data:image/jpeg;base64,AAA', options: { readPanel: true, timeoutMs: 40000, diagnose: true } }]);
   assert.deepEqual(state.delivered.map((d) => d.kind), ['photo_reading', 'photo_result']);
   assert.equal(state.delivered[0].text, PHOTO_COPY.reading.fr);
   assert.ok(state.delivered[1].text.endsWith(photoLink('k7m2qx9dab')));
@@ -355,9 +355,9 @@ test('why a read failed, and after how long, is stored with it', async () => {
     return state.failures[0];
   };
   const timeout = await failureOf({ status: 'error', rateLimited: false, httpStatus: 0 });
-  assert.equal(timeout.reason, 'read error 0');
+  assert.equal(timeout.reason, 'read timeout');
   assert.ok(timeout.ms > 0);
-  assert.equal((await failureOf({ status: 'error', rateLimited: false, httpStatus: 502 })).reason, 'read error 502');
+  assert.equal((await failureOf({ status: 'error', rateLimited: false, httpStatus: 502 })).reason, 'read http 502');
   assert.equal((await failureOf({ status: 'unreadable' })).reason, 'read unreadable');
 });
 
@@ -370,8 +370,17 @@ test('the our-fault texts never ask for the photo again', () => {
   }
   assert.match(PHOTO_COPY.retrying.ar, /غادي نعاود نقراها/);
   assert.match(PHOTO_COPY.retrying.fr, /je la relis/);
-  assert.match(PHOTO_COPY.ourFault.ar, /الفريق ديالنا/);
-  assert.match(PHOTO_COPY.ourFault.fr, /notre équipe/i);
+});
+
+// حمدالله and D-EBRAHIM, 28/11/2026: « الفريق ديالنا غادي يصيفط ليك المخطط », and
+// nobody sent it. Option B: the pieces typed in one message get the plan.
+test('when the read and its read again fail: the pieces typed here, never a promise of the team', () => {
+  assert.match(PHOTO_COPY.ourFault.ar, /كتب ليا البياسات هنا/);
+  assert.match(PHOTO_COPY.ourFault.ar, /60x40x2/);
+  assert.match(PHOTO_COPY.ourFault.fr, /longueur x largeur x nombre/);
+  assert.match(PHOTO_COPY.ourFault.fr, /60x40x2/);
+  assert.doesNotMatch(PHOTO_COPY.ourFault.ar, /الفريق|المستشار/);
+  assert.doesNotMatch(PHOTO_COPY.ourFault.fr, /équipe|conseiller/i);
 });
 
 // 23/11/2026: a hand drawing of a kitchen and a photo of a fitted kitchen got
@@ -589,11 +598,12 @@ test('the read again could not start : the team text, never "send it again"', as
   assert.equal(state.delivered[1].text, PHOTO_COPY.ourFault.fr);
 });
 
-test('the read again : no "je lis", more time, and a second failure ends with the team text', async () => {
+test('the read again : no "je lis", 150 s for the model, and a second failure asks for the pieces typed', async () => {
   reset();
   state.read = { status: 'error', rateLimited: false, httpStatus: 0 };
   assert.equal(await runWithRetry({ retry: true }), 'handled');
-  assert.equal(state.readCalls[0].options.timeoutMs, 45_000);
+  assert.equal(state.readCalls[0].options.timeoutMs, 150_000);
+  assert.equal(state.failures[0].details.attempt, 'again');
   assert.equal(state.retryCalls, 0, 'read again once only');
   assert.deepEqual(state.delivered, [{ text: PHOTO_COPY.ourFault.fr, kind: 'photo_failed' }]);
   assert.deepEqual(state.failed, ['r1']);
@@ -688,4 +698,35 @@ test('the example message is in simple words', () => {
   assert.ok(PHOTO_COPY.example.ar.includes('صوّر'));
   assert.ok(!PHOTO_COPY.example.ar.includes('سكانيها'));
   assert.ok(PHOTO_COPY.example.fr.toLowerCase().includes('exemple'));
+});
+
+// The owner must be able to tell why a sheet was not read (28/11/2026): the
+// read's diagnosis, the attempt and the WhatsApp media id (to see the photo in
+// YCloud) are stored with the failure.
+test('a failed read stores its diagnosis, the attempt and the media id', async () => {
+  reset();
+  const diag = { category: 'timeout', model: 'google/gemini-3.8-flash', ms: 40000 };
+  state.read = { status: 'error', rateLimited: false, httpStatus: 0, diag };
+  let t = 0;
+  await run({}, 'fr', () => (t += 1000));
+  const [failure] = state.failures;
+  assert.equal(failure.reason, 'read timeout');
+  assert.deepEqual(failure.details, { attempt: 'first', mediaId: 'M1', wamid: 'w1', read: diag });
+  assert.equal(state.readCalls[0].options.diagnose, true);
+});
+
+test('a failed download stores what the download said', async () => {
+  reset();
+  state.media = { ok: false, reason: 'download_failed', status: 503 };
+  await run();
+  assert.deepEqual(state.failures[0].details, { attempt: 'first', mediaId: 'M1', wamid: 'w1', media: { reason: 'download_failed', status: 503 } });
+});
+
+test('a drawing stores what the photo showed', async () => {
+  reset();
+  state.read = { status: 'unreadable', diag: { category: 'no_pieces', model: 'm', ms: 9000, lines: 0 } };
+  state.kind = 'drawing';
+  await run();
+  assert.equal(state.failures[0].details.notAList, 'drawing');
+  assert.equal(state.failures[0].details.read.category, 'no_pieces');
 });

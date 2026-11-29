@@ -49,12 +49,12 @@ const READ_TIMEOUT_MS = 40_000;
 const READ_DEADLINE_MS = 45_000;
 /**
  * The read again (src/lib/whatsapp/photo-retry.ts) runs in a request of its
- * own, with no "je lis" to send first: more time for the model, and the same
- * ~15 s as the webhook left after it to plan, store and send (a big list
- * takes 5 to 10 s to plan) within its 60 s.
+ * own of 300 s: 150 s for the model (a dense sheet in 4 columns stopped at
+ * 43 then 46 s, 28/11/2026), and well over a minute left to plan, store and
+ * send. The first read stays inside the webhook's 60 s.
  */
-const RETRY_READ_TIMEOUT_MS = 45_000;
-const RETRY_READ_DEADLINE_MS = 46_000;
+const RETRY_READ_TIMEOUT_MS = 150_000;
+const RETRY_READ_DEADLINE_MS = 160_000;
 /**
  * A read with no pieces asks what the photo showed (classifyPhoto), with this
  * deadline, only while no more than CLASSIFY_UNTIL_MS have gone since the
@@ -147,12 +147,12 @@ export async function handlePhoto(input: {
   /**
    * Starts the read again in a request of its own (src/lib/whatsapp/photo-retry.ts),
    * once the number is freed: true when it started. Absent, a read that stopped
-   * on our side ends with the team text.
+   * on our side asks for the pieces typed (PHOTO_COPY.ourFault).
    */
   scheduleRetry?: () => Promise<boolean>;
   /**
    * This is that read again: "je lis" already went out, the read gets more
-   * time, and a failure on our side ends with the team text.
+   * time, and a failure on our side asks for the pieces typed.
    */
   retry?: boolean;
   /** Milliseconds now; tests move it. */
@@ -202,11 +202,15 @@ export async function handlePhoto(input: {
   let failed = false;
   // Frees the number. Once "je lis" went out the prospect gets the failed-read
   // text (never the hint, whose cooldown could leave "je lis" unanswered).
+  // Why the read failed, for the owner (photo-store.ts failPhotoRead): the
+  // attempt, the media id to find the photo in YCloud, and what is known.
+  let found: Record<string, unknown> = {};
+  const details = () => ({ attempt: retry ? 'again' : 'first', mediaId: event.mediaId, wamid: event.wamid, ...found });
   const fail = async (reason: string, text: string = PHOTO_COPY.unreadable[lang]): Promise<PhotoOutcome> => {
     failed = true;
-    console.log('[whatsapp] photo read failed', retry ? `${reason} (read again)` : reason);
+    console.log('[whatsapp] photo read failed', retry ? `${reason} (read again)` : reason, JSON.stringify(found));
     try {
-      await failPhotoRead(db, readId, { reason: retry ? `${reason} (read again)` : reason, ms: clock() - started });
+      await failPhotoRead(db, readId, { reason: retry ? `${reason} (read again)` : reason, ms: clock() - started, details: details() });
     } catch (error) {
       console.error('[whatsapp] could not mark the photo read failed', describe(error));
     }
@@ -222,9 +226,9 @@ export async function handlePhoto(input: {
   const failOurs = async (reason: string): Promise<PhotoOutcome> => {
     if (retry || !input.scheduleRetry || !announced) return fail(reason, PHOTO_COPY.ourFault[lang]);
     failed = true;
-    console.log('[whatsapp] photo read failed, read again', reason);
+    console.log('[whatsapp] photo read failed, read again', reason, JSON.stringify(found));
     try {
-      await failPhotoRead(db, readId, { reason, ms: clock() - started });
+      await failPhotoRead(db, readId, { reason, ms: clock() - started, details: details() });
     } catch (error) {
       console.error('[whatsapp] could not mark the photo read failed', describe(error));
     }
@@ -250,6 +254,7 @@ export async function handlePhoto(input: {
 
     const media = await fetchMediaDataUrl(config, event.mediaId);
     if (!media.ok) {
+      found = { media: { reason: media.reason, ...(media.status !== undefined ? { status: media.status } : {}) } };
       const reason = `media ${media.reason} ${media.status ?? ''}`.trim();
       const photoRefused = media.reason === 'too_large' || media.reason === 'bad_type';
       return photoRefused ? await fail(reason) : await failOurs(reason);
@@ -257,17 +262,23 @@ export async function handlePhoto(input: {
 
     // Never 0: that would mean no deadline.
     const timeoutMs = Math.max(1_000, Math.min(readTimeoutMs, readDeadlineMs - (clock() - started)));
-    const answer = await readCutList(media.dataUrl, { readPanel: true, timeoutMs });
+    const answer = await readCutList(media.dataUrl, { readPanel: true, timeoutMs, diagnose: true });
+    if ('diag' in answer && answer.diag) found = { read: answer.diag };
     // A PDF is a document, never a drawing or a photo of the furniture.
     const picture = media.mimeType !== 'application/pdf';
     if (answer.status === 'unreadable' && picture && clock() - started <= CLASSIFY_UNTIL_MS) {
       // A drawing or the furniture itself: say what the bot needs, never "take it again".
       const kind = await classifyPhoto(media.dataUrl, { timeoutMs: CLASSIFY_TIMEOUT_MS });
-      if (kind) return await fail(`read unreadable, ${kind}`, PHOTO_COPY.notAList[kind][lang]);
+      if (kind) {
+        found = { ...found, notAList: kind };
+        return await fail(`read unreadable, ${kind}`, PHOTO_COPY.notAList[kind][lang]);
+      }
     }
     if (answer.status === 'unreadable') return await fail('read unreadable');
     // Out of time, refused or no provider: nothing to do with the photo. httpStatus 0 is out of time.
-    if (answer.status === 'error') return await failOurs(`read error ${answer.httpStatus}`);
+    if (answer.status === 'error') {
+      return await failOurs(answer.httpStatus === 0 ? 'read timeout' : `read http ${answer.httpStatus}`);
+    }
     if (answer.status !== 'ok') return await failOurs(`read ${answer.status}`);
     // A photo of the example (other bytes): the read is freed, never their plan.
     if (looksLikeExampleSheet(answer.pieces)) return await fail('example sheet', PHOTO_COPY.example[lang]);

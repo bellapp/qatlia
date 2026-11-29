@@ -513,7 +513,7 @@ async function answerWithAssistant(
   const linkSent = redirect && (await advisorLinkSentLately(db, waId, now));
   const photoRead = await photoReadFor(db, waId, now);
   // A photo sent just before is still being read, or its read ended without a
-  // plan (read again, or the team sends it): its own answer is on the way (N,
+  // plan (read again, or the pieces to type): its own answer is on the way (N,
   // 28/11/2026: « اوا » was promised the plan « in the next message », five
   // seconds after the read had failed). Only a real question gets an answer.
   const photoPending = readWait === 'running' || (readWait === 'done' && photoRead === null);

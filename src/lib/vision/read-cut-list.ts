@@ -32,11 +32,29 @@ export interface ReadSheet {
 /** What the bot's photo showed instead of a list (classifyPhoto). */
 export type NotAListKind = 'drawing' | 'furniture';
 
+/**
+ * Why a read went as it did, for the owner's debugging (the bot only, with
+ * `diagnose`): never the image, the key or the sheet's content beyond the
+ * number of lines read.
+ */
+export interface ReadDiag {
+  /** timeout: out of time; http: the provider refused; empty: no answer; bad_json: not JSON (often cut, finish_reason length); no_pieces: JSON without pieces. */
+  category?: 'timeout' | 'http' | 'empty' | 'bad_json' | 'no_pieces';
+  model: string;
+  /** Time of the model call, in ms. */
+  ms: number;
+  httpStatus?: number;
+  finishReason?: string | null;
+  tokens?: { prompt?: number; completion?: number; reasoning?: number };
+  /** Lines (pieces) in the answer's JSON, when it had any. */
+  lines?: number;
+}
+
 export type ReadResult =
-  | { status: 'ok'; pieces: ReadPiece[]; sheet: ReadSheet | null }
-  | { status: 'unreadable' }
+  | { status: 'ok'; pieces: ReadPiece[]; sheet: ReadSheet | null; diag?: ReadDiag }
+  | { status: 'unreadable'; diag?: ReadDiag }
   | { status: 'unavailable' }
-  | { status: 'error'; rateLimited: boolean; httpStatus: number };
+  | { status: 'error'; rateLimited: boolean; httpStatus: number; diag?: ReadDiag };
 
 export const SYSTEM_PROMPT = `Tu es un expert en lecture de fiches de débit pour menuisiers et artisans.
 Tu dois analyser attentivement l'image et extraire les dimensions EXACTES de chaque ligne sous la convention : HAUTEUR (Y) × LARGEUR (X) = QUANTITÉ en CENTIMÈTRES (cm).
@@ -212,6 +230,30 @@ function sheetPart(dataUrl: string) {
     : { type: 'image_url', image_url: { url: dataUrl } };
 }
 
+/** What an answer says of itself: finish reason, tokens (reasoning included), lines read. */
+function answerDiag(
+  data: { choices?: Array<{ finish_reason?: unknown }>; usage?: Record<string, unknown> } | null | undefined,
+  parsed: { pieces?: unknown } | null,
+): Omit<ReadDiag, 'model' | 'ms'> {
+  const usage = (data?.usage ?? {}) as {
+    prompt_tokens?: unknown;
+    completion_tokens?: unknown;
+    completion_tokens_details?: { reasoning_tokens?: unknown };
+  };
+  const num = (value: unknown) => (typeof value === 'number' ? value : undefined);
+  const tokens = {
+    prompt: num(usage.prompt_tokens),
+    completion: num(usage.completion_tokens),
+    reasoning: num(usage.completion_tokens_details?.reasoning_tokens),
+  };
+  const finish = data?.choices?.[0]?.finish_reason;
+  return {
+    finishReason: typeof finish === 'string' ? finish.slice(0, 40) : null,
+    ...(tokens.prompt !== undefined || tokens.completion !== undefined ? { tokens } : {}),
+    ...(parsed && Array.isArray(parsed.pieces) ? { lines: parsed.pieces.length } : {}),
+  };
+}
+
 /**
  * `timeoutMs` (the bot only) puts a deadline on the model call; running out
  * of time is then an 'error' result. The site passes none, so its request and
@@ -219,7 +261,7 @@ function sheetPart(dataUrl: string) {
  */
 export async function readCutList(
   imageDataUrl: string,
-  options: { readPanel?: boolean; timeoutMs?: number } = {},
+  options: { readPanel?: boolean; timeoutMs?: number; diagnose?: boolean } = {},
 ): Promise<ReadResult> {
   const chosen = provider();
   if (!chosen) return { status: 'unavailable' };
@@ -251,10 +293,15 @@ export async function readCutList(
   };
   if (options.timeoutMs) request.signal = AbortSignal.timeout(options.timeoutMs);
 
+  const startedAt = Date.now();
+  // The diagnosis rides on the result only when the bot asks for it: the site's results stay as they were.
+  const withDiag = <T extends ReadResult>(result: T, diag: Omit<ReadDiag, 'model' | 'ms'>): T =>
+    options.diagnose ? { ...result, diag: { model, ms: Date.now() - startedAt, ...diag } } : result;
+
   const outOfTime = (error: unknown): ReadResult => {
     const name = error instanceof Error ? error.name : '';
     if (options.timeoutMs && (name === 'TimeoutError' || name === 'AbortError')) {
-      return { status: 'error', rateLimited: false, httpStatus: 0 };
+      return withDiag({ status: 'error', rateLimited: false, httpStatus: 0 }, { category: 'timeout' });
     }
     throw error;
   };
@@ -269,7 +316,10 @@ export async function readCutList(
   if (!res.ok) {
     const errText = await res.text();
     console.error('Vision API error:', errText);
-    return { status: 'error', rateLimited: errText.includes('rate limit') || errText.includes('429'), httpStatus: res.status };
+    return withDiag(
+      { status: 'error', rateLimited: errText.includes('rate limit') || errText.includes('429'), httpStatus: res.status },
+      { category: 'http', httpStatus: res.status },
+    );
   }
 
   // The headers can come long before the body: the deadline may fall here too.
@@ -290,14 +340,18 @@ export async function readCutList(
       usage: data.usage ?? null,
       content: String(rawContent).slice(0, 300),
     }));
-    return { status: 'unreadable' };
+    const category = !String(rawContent).trim() ? 'empty' : !parsed ? 'bad_json' : 'no_pieces';
+    return withDiag({ status: 'unreadable' }, { category, ...answerDiag(data, parsed) });
   }
 
-  return {
-    status: 'ok',
-    pieces: parsed.pieces.map(normalizePiece),
-    sheet: options.readPanel ? readSheet(parsed.sheet) : null,
-  };
+  return withDiag(
+    {
+      status: 'ok',
+      pieces: parsed.pieces.map(normalizePiece),
+      sheet: options.readPanel ? readSheet(parsed.sheet) : null,
+    },
+    answerDiag(data, parsed),
+  );
 }
 
 /**

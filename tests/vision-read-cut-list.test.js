@@ -262,3 +262,54 @@ test('the bot asks the model to read a sheet photographed turned', async () => {
   const { bodies: site } = await read(answer({ pieces: [{ height: 1, width: 1, quantity: 1 }] }));
   assert.equal(site[0].messages[0].content, FIXTURE.system, "the site's request is unchanged");
 });
+
+// --- 28/11/2026, حمدالله and D-EBRAHIM: « read error 0 » twice said nothing of
+// why. The bot asks for a diagnosis: category, model, finish reason, tokens,
+// time, lines read. Nothing of the sheet beyond that, and the site is untouched.
+
+test('diagnose: a read with no pieces says so, with the model, the finish reason, the tokens and the lines', async () => {
+  const rawBody = JSON.stringify({
+    choices: [{ message: { content: answer({ pieces: [] }) }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 2279, completion_tokens: 670, completion_tokens_details: { reasoning_tokens: 600 } },
+  });
+  const { result } = await read(null, { readPanel: true, timeoutMs: 30000, diagnose: true }, { rawBody, env: { OPENROUTER_API_KEY: 'or_real', OPENROUTER_MODEL: 'google/gemini-3.8-flash' } });
+  assert.equal(result.status, 'unreadable');
+  const d = result.diag;
+  assert.equal(d.category, 'no_pieces');
+  assert.equal(d.model, 'google/gemini-3.8-flash');
+  assert.equal(d.finishReason, 'stop');
+  assert.deepEqual(d.tokens, { prompt: 2279, completion: 670, reasoning: 600 });
+  assert.equal(d.lines, 0);
+  assert.equal(typeof d.ms, 'number');
+});
+
+test('diagnose: an answer cut before the end of its JSON is bad_json, with finish_reason length', async () => {
+  const rawBody = JSON.stringify({ choices: [{ message: { content: '{"pieces":[{"height":50,"wid' }, finish_reason: 'length' }] });
+  const { result } = await read(null, { timeoutMs: 30000, diagnose: true }, { rawBody });
+  assert.equal(result.diag.category, 'bad_json');
+  assert.equal(result.diag.finishReason, 'length');
+});
+
+test('diagnose: an empty answer is empty', async () => {
+  const rawBody = JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] });
+  const { result } = await read(null, { timeoutMs: 30000, diagnose: true }, { rawBody });
+  assert.equal(result.diag.category, 'empty');
+});
+
+test('diagnose: out of time is timeout, an upstream failure is http with its status', async () => {
+  const timeout = Object.assign(new Error('aborted'), { name: 'TimeoutError' });
+  const t = await read(null, { timeoutMs: 5, diagnose: true }, { fetchImpl: async () => { throw timeout; } });
+  assert.equal(t.result.status, 'error');
+  assert.equal(t.result.diag.category, 'timeout');
+  const h = await read(null, { timeoutMs: 5000, diagnose: true }, { status: 502, rawBody: 'bad gateway' });
+  assert.equal(h.result.diag.category, 'http');
+  assert.equal(h.result.diag.httpStatus, 502);
+});
+
+test('diagnose: a good read carries its time and lines too; without diagnose nothing changes', async () => {
+  const ok = await read(answer({ pieces: [{ height: 1, width: 1, quantity: 1 }] }), { timeoutMs: 30000, diagnose: true });
+  assert.equal(ok.result.status, 'ok');
+  assert.equal(ok.result.diag.lines, 1);
+  const plain = await read(answer({ pieces: [] }), { timeoutMs: 30000 });
+  assert.deepEqual(plain.result, { status: 'unreadable' });
+});

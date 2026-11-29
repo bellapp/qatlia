@@ -177,8 +177,19 @@ export async function completePhotoRead(
 }
 
 /** `failure`: why, and after how long (the platform logs are kept only for minutes). Nothing about the sheet. */
-export async function failPhotoRead(db: SupabaseClient, id: string, failure?: { reason: string; ms: number }): Promise<void> {
-  const summary = failure ? { failure: failure.reason, ms: failure.ms } : null;
+/**
+ * Marks a read failed, which frees the number. `details` (the read's
+ * diagnosis, the attempt, the WhatsApp media id) stays with the row so the
+ * owner can tell why the sheet was not read: the platform logs last minutes.
+ */
+export async function failPhotoRead(
+  db: SupabaseClient,
+  id: string,
+  failure?: { reason: string; ms: number; details?: Record<string, unknown> },
+): Promise<void> {
+  const summary = failure
+    ? { failure: failure.reason, ms: failure.ms, ...(failure.details ? { details: failure.details } : {}) }
+    : null;
   const { error } = await db
     .from(TABLE)
     .update({ status: 'failed', ...(summary ? { summary } : {}) })
