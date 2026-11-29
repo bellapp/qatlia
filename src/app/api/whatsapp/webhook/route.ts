@@ -15,11 +15,12 @@ import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig, type WhatsAppConfig } from '@/lib/whatsapp/config';
 import { verifySignature } from '@/lib/whatsapp/signature';
 import { parseWebhook, type EchoEvent, type InboundEvent } from '@/lib/whatsapp/payload';
-import { COPY, EXAMPLE_FICHE_URL, type Lang } from '@/lib/whatsapp/copy';
+import { COPY, EXAMPLE_FICHE_URL, PRICING_TRY, type Lang } from '@/lib/whatsapp/copy';
 import {
   HANDOFF_HOURS,
   decide,
   detectLang,
+  isPricingQuestion,
   languageKnown,
   looksLikeMeasurements,
   menuChoice,
@@ -418,6 +419,19 @@ async function canHaveFreeRead(db: SupabaseClient, config: WhatsAppConfig, waId:
   }
 }
 
+/** How long before a text a photo counts as sent with it (PHOTO_JUST_SENT_NOTE). */
+const PHOTO_COMPANION_MS = 30_000;
+
+/** False when the lookup fails: the text is then answered as before. */
+async function photoSentJustBefore(db: SupabaseClient, waId: string, now: Date): Promise<boolean> {
+  try {
+    return (await countInboundMessages(db, waId, 'image', new Date(now.getTime() - PHOTO_COMPANION_MS))) > 0;
+  } catch (error) {
+    console.error('[whatsapp] recent photo lookup failed', describeError(error));
+    return false;
+  }
+}
+
 /** The assistant's answer to a free-text question (typed, or a transcribed voice note). */
 async function answerWithAssistant(
   db: SupabaseClient,
@@ -486,7 +500,10 @@ async function answerWithAssistant(
   // 28/11/2026: « اوا » was promised the plan « in the next message », five
   // seconds after the read had failed). Only a real question gets an answer.
   const photoPending = readWait === 'running' || (readWait === 'done' && photoRead === null);
-  const freeTry = !photoPending && (await canHaveFreeRead(db, config, waId, now));
+  // A photo sent just before already got its own answer: a text that only goes
+  // with it stays unanswered (ismail, 28/11/2026: « ديبيتي. ليا » 3 s after his photo).
+  const photoJustSent = !photoPending && (await photoSentJustBefore(db, waId, now));
+  const freeTry = !photoPending && !photoJustSent && (await canHaveFreeRead(db, config, waId, now));
   const timeoutMs = timeLeft();
   const answer =
     config.openrouterKey && timeoutMs !== null
@@ -499,7 +516,8 @@ async function answerWithAssistant(
           photoRead,
           advisorLinkSent: linkSent,
           photoReading: photoPending,
-          allowSilence: photoPending,
+          photoJustSent,
+          allowSilence: photoPending || photoJustSent,
           freeTry,
           ...(timeoutMs !== undefined ? { timeoutMs } : {}),
         })
@@ -509,6 +527,12 @@ async function answerWithAssistant(
   if (answer && (await overtaken(db, waId, input.wamid))) return;
 
   if (!answer) {
+    // A price question still gets the prices (BADR LEKHAL, 28/11/2026: « Salam prix », the advisor's fallback only).
+    if (isPricingQuestion(input.message)) {
+      const tryLine = freeTry ? `\n${PRICING_TRY[lang]}` : '';
+      await deliver(db, config, waId, `${COPY.pricing[lang]}${tryLine}`, 'fixed');
+      return;
+    }
     const withLink = redirect && !linkSent;
     const text = withLink ? `${COPY.fallback[lang]}\n\n${COPY.redirect[lang]}` : COPY.fallback[lang];
     if (!(await deliver(db, config, waId, text, withLink ? ADVISOR_LINK_KIND : 'fixed'))) return;

@@ -74,6 +74,7 @@ function resetState() {
     order: [],
     readWait: 'none',
     readWaitCalls: [],
+    imageCount: 0,
   });
 }
 resetState();
@@ -148,7 +149,7 @@ stubModule('@/lib/whatsapp/store', {
   countAssistantReplies: async () => state.assistantCount,
   countInboundMessages: async (db, waId, kind, since) => {
     state.inboundCounts.push({ waId, kind, since });
-    return state.voiceCount;
+    return kind === 'image' ? state.imageCount : state.voiceCount;
   },
   setInboundBody: async (db, wamid, body) => {
     assert.equal(db, DB);
@@ -1380,7 +1381,7 @@ test('a voice note is heard, its transcript stored on the inbound row, and answe
     assert.equal(call.config.voiceModel, 'google/gemini-3.7-flash');
     // The cap counts this number's voice notes.
     await call.countVoices(new Date('2026-11-19T12:00:00Z'));
-    assert.deepEqual(state.inboundCounts.map((c) => [c.waId, c.kind]), [[WA_ID, 'audio']]);
+    assert.deepEqual(state.inboundCounts.filter((c) => c.kind === 'audio').map((c) => [c.waId, c.kind]), [[WA_ID, 'audio']]);
 
     assert.deepEqual(state.inboundBodies, [{ wamid: 'wamid.V1', body: 'Salam, combien coûte un crédit ?' }]);
     assert.equal(state.assistantCalls.length, 1);
@@ -1399,8 +1400,8 @@ test('a darija voice note switches the contact to Arabic before the answer', asy
   await withEnv(CONFIGURED, async () => {
     await quietly(() => POST(signedPost(messagesPayload([voiceMessage('wamid.V2', WA_ID)]))));
     assert.ok(state.updates.some((u) => u.patch.lang === 'ar'), 'lang stored as ar');
-    // No assistant answer here: the fallback goes out in the new language.
-    assert.equal(state.sent[0].body, COPY.fallback.ar);
+    // No assistant answer here: a price question gets the prices, in the new language.
+    assert.ok(state.sent[0].body.startsWith(COPY.pricing.ar));
   });
 });
 
@@ -2116,4 +2117,82 @@ test('the language lookup fails: one language, as before', async () => {
     console.error = original;
     Object.defineProperty(state, 'history', { configurable: true, writable: true, enumerable: true, value: null });
   }
+});
+
+// --- ismail, 28/11/2026: a photo (its answer « الورقة الأولى ديالك تقرات ») and
+// « ديبيتي. ليا » three seconds later: the assistant answered the same thing again.
+
+test('a short text right after a photo: the assistant may stay silent, and offers no free try', async () => {
+  resetState();
+  greetedFr();
+  state.imageCount = 1;
+  state.assistantResult = () => ({ reply: '', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.ps1', WA_ID, 'ديبيتي. ليا')])));
+    const call = state.assistantCalls[0];
+    assert.equal(call.photoJustSent, true);
+    assert.equal(call.allowSilence, true);
+    assert.equal(call.freeTry, false);
+    assert.equal(state.sent.length, 0);
+    const look = state.inboundCounts.find((c) => c.kind === 'image');
+    assert.ok(look, 'the recent photos are counted');
+    assert.ok(Date.now() - look.since.getTime() <= 31_000 && Date.now() - look.since.getTime() >= 29_000);
+  });
+});
+
+test('a real question right after a photo still gets its answer', async () => {
+  resetState();
+  greetedFr();
+  state.imageCount = 1;
+  state.assistantResult = () => ({ reply: 'Oui, partout au Maroc.', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.ps2', WA_ID, 'Vous livrez à Fès ?')])));
+    assert.equal(state.sent.length, 1);
+    assert.equal(state.sent[0].body, 'Oui, partout au Maroc.');
+  });
+});
+
+test('no photo just before: not told about one, an empty reply is not allowed', async () => {
+  resetState();
+  greetedFr();
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.ps3', WA_ID, 'Bonjour, une question')])));
+    assert.equal(state.assistantCalls[0].photoJustSent, false);
+    assert.equal(state.assistantCalls[0].allowSilence, false);
+  });
+});
+
+// --- BADR LEKHAL, 28/11/2026: « Salam prix », the assistant failed, only the
+// advisor's fallback came: a price question gets the prices.
+
+test('the assistant fails on a price question: the prices go out, not the fallback', async () => {
+  resetState();
+  greetedFr();
+  state.assistantResult = () => null;
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.pq1', WA_ID, 'Quel est le prix ?')])));
+    assert.equal(state.sent.length, 1);
+    assert.ok(state.sent[0].body.startsWith(COPY.pricing.fr), state.sent[0].body);
+    assert.ok(!state.sent[0].body.includes(COPY.fallback.fr));
+  });
+  // « Salam prix » is darija in Latin letters: the prices in darija.
+  resetState();
+  greetedFr();
+  state.assistantResult = () => null;
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.pq1b', WA_ID, 'Salam prix')])));
+    assert.ok(state.sent[0].body.startsWith(COPY.pricing.ar));
+  });
+});
+
+test('the assistant fails on another question: the fallback, as before', async () => {
+  resetState();
+  greetedFr();
+  state.assistantResult = () => null;
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.pq2', WA_ID, 'Vous livrez à Fès ?')])));
+    assert.equal(state.sent.length, 1);
+    assert.ok(state.sent[0].body.startsWith(COPY.fallback.fr));
+  });
 });
