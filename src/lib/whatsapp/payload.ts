@@ -29,6 +29,8 @@ export interface InboundEvent {
   referral: Record<string, unknown> | null;
   /** Meta's id of the photo (kind 'image'), to download it; null for every other kind. */
   mediaId: string | null;
+  /** The photo's sha256 as Meta gives it (base64), when it does: the bot's own example sent back is known by it. */
+  mediaSha256?: string;
 }
 
 export interface EchoEvent {
@@ -64,9 +66,9 @@ const messageSchema = z.object({
   id: z.string().min(1),
   type: z.string().optional(),
   text: z.object({ body: z.string() }).partial().optional(),
-  image: z.object({ caption: z.string(), id: z.string(), mime_type: z.string() }).partial().optional(),
+  image: z.object({ caption: z.string(), id: z.string(), mime_type: z.string(), sha256: z.string() }).partial().optional(),
   document: z
-    .object({ caption: z.string(), id: z.string(), mime_type: z.string(), filename: z.string() })
+    .object({ caption: z.string(), id: z.string(), mime_type: z.string(), filename: z.string(), sha256: z.string() })
     .partial()
     .optional()
     .catch(undefined),
@@ -152,6 +154,8 @@ function parseInbound(
   else if (sheetDocument) text = message.document?.caption ?? null;
   else if (kind === 'image') text = message.image?.caption ?? null;
 
+  const photoSha256 = sheetDocument ? message.document?.sha256 : kind === 'image' ? message.image?.sha256 : undefined;
+
   return {
     type: 'inbound',
     wamid: message.id,
@@ -168,6 +172,7 @@ function parseInbound(
         : kind === 'audio' && message.audio?.id
           ? message.audio.id
           : null,
+    ...(photoSha256 ? { mediaSha256: photoSha256 } : {}),
   };
 }
 

@@ -299,6 +299,13 @@ async function handleInbound(
     overtakenInBatch,
   };
 
+  // Démo tapped while this number's photo is being read: its plan is on the
+  // way, the photo explanation would ask for it again (Mohsine, 28/11/2026).
+  if (decision.action === 'send' && menuChoice(event.text) === 1 && (await readRunningNow(db, waId, now))) {
+    await deliver(db, config, waId, COPY.planComing[lang], 'fixed');
+    return;
+  }
+
   if (decision.action === 'send') {
     const kind = decision.advisorLink ? ADVISOR_LINK_KIND : 'fixed';
     const freeTry = decision.freeTry && (await canHaveFreeRead(db, config, waId, now)) ? `\n${decision.freeTry}` : '';
@@ -428,6 +435,16 @@ async function photoSentJustBefore(db: SupabaseClient, waId: string, now: Date):
     return (await countInboundMessages(db, waId, 'image', new Date(now.getTime() - PHOTO_COMPANION_MS))) > 0;
   } catch (error) {
     console.error('[whatsapp] recent photo lookup failed', describeError(error));
+    return false;
+  }
+}
+
+/** False when the lookup fails: Démo then gets its usual answer. */
+async function readRunningNow(db: SupabaseClient, waId: string, now: Date): Promise<boolean> {
+  try {
+    return await photoReadRunning(db, waId, now);
+  } catch (error) {
+    console.error('[whatsapp] running read lookup failed', describeError(error));
     return false;
   }
 }

@@ -637,3 +637,55 @@ test('a PDF sheet is read, never classified as a drawing', async () => {
   assert.equal(state.classifyCalls.length, 0);
   answeredAsFailed();
 });
+
+// --- azdine (+212669934646) and نورالدين (+212645064172), 28/11/2026: the
+// example sheet sent back was read as their sheet (67 pieces) and used their
+// one free read. The example is recognised and the read stays theirs.
+
+const { EXAMPLE_SHEET_SHA256, EXAMPLE_SHEET_LINES } = loadTsModule('src/lib/whatsapp/example-sheet.ts');
+const examplePieces = () => EXAMPLE_SHEET_LINES.map(([height, width, quantity]) => ({ name: '', height, width, quantity }));
+
+test('the example sent back as it is (same sha256): "it is our example", nothing reserved, nothing read', async () => {
+  reset();
+  assert.equal(await run({ mediaSha256: EXAMPLE_SHEET_SHA256[0] }, 'ar'), 'handled');
+  assert.equal(state.reserveCalls.length, 0);
+  assert.equal(state.mediaCalls.length, 0);
+  assert.equal(state.readCalls.length, 0);
+  assert.deepEqual(state.delivered.map((d) => d.text), [PHOTO_COPY.example.ar]);
+});
+
+test('a photo of the example (other bytes, same lines): the read is freed and "it is our example"', async () => {
+  reset();
+  state.read = { status: 'ok', pieces: examplePieces(), sheet: null };
+  assert.equal(await run({}, 'fr'), 'handled');
+  assert.deepEqual(state.failed, ['r1'], 'the read is freed, not stored');
+  assert.equal(state.completed.length, 0);
+  assert.equal(state.delivered.at(-1).text, PHOTO_COPY.example.fr);
+});
+
+test('the example read a little differently (a few lines off, turned pieces) is still the example', async () => {
+  reset();
+  const pieces = examplePieces().slice(0, 20).map((p, i) => (i % 3 === 0 ? { ...p, height: p.width, width: p.height } : p));
+  pieces[1] = { ...pieces[1], height: pieces[1].height + 0.4 };
+  state.read = { status: 'ok', pieces, sheet: null };
+  await run();
+  assert.equal(state.delivered.at(-1).text, PHOTO_COPY.example.fr);
+  assert.equal(state.completed.length, 0);
+});
+
+test('a real sheet that shares a few sizes with the example gets its plan', async () => {
+  reset();
+  const pieces = [...examplePieces().slice(0, 3), { name: '', height: 72, width: 56, quantity: 4 }, { name: '', height: 90, width: 30, quantity: 2 }, { name: '', height: 120, width: 45, quantity: 2 }, { name: '', height: 33, width: 33, quantity: 6 }, { name: '', height: 210, width: 60, quantity: 2 }];
+  state.read = { status: 'ok', pieces, sheet: null };
+  await run();
+  assert.equal(state.failed.length, 0);
+  assert.equal(state.completed.length, 1);
+  assert.notEqual(state.delivered.at(-1).text, PHOTO_COPY.example.fr);
+});
+
+test('the example message is in simple words', () => {
+  assert.ok(PHOTO_COPY.example.ar.includes('مثال'));
+  assert.ok(PHOTO_COPY.example.ar.includes('صوّر'));
+  assert.ok(!PHOTO_COPY.example.ar.includes('سكانيها'));
+  assert.ok(PHOTO_COPY.example.fr.toLowerCase().includes('exemple'));
+});
