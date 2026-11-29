@@ -21,6 +21,8 @@ export const MAX_REPLY_CHARS = 700;
 export const HISTORY_MESSAGES = 10;
 export const MAX_INBOUND_CHARS = 1000;
 export const ASSISTANT_TIMEOUT_MS = 15000;
+/** The first request's token budget; a reply cut by it is asked again with twice as much. */
+export const ASSISTANT_MAX_TOKENS = 4000;
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const SITE_URL = 'https://qatlia.ma';
@@ -147,6 +149,16 @@ export const PHOTO_READING_NOTE = `
 CETTE PERSONNE : le bot est en train de lire la photo qu'elle vient d'envoyer, et le résultat lui arrive dans un autre message. Ne lui demande pas sa fiche et ne dis pas que tu ne l'as pas reçue. Ne promets aucun délai et ne dis pas que le plan arrive « dans le prochain message » : la lecture peut prendre plus de temps. Si son message ne pose aucune question (salut, « ok », « اوا », « ؟ », merci, impatience), réponds avec reply vide "" et handoff false ; sinon réponds seulement à sa question.`;
 
 /**
+ * A photo this person sent a few seconds before already got its own answer
+ * (its plan, or « the first sheet is already read »): a text that only goes
+ * with it would get the same answer twice (ismail, 28/11/2026: a photo, then
+ * « ديبيتي. ليا » three seconds later). Set by the webhook.
+ */
+export const PHOTO_JUST_SENT_NOTE = `
+
+CETTE PERSONNE : elle vient d'envoyer une photo, et cette photo a reçu sa propre réponse dans un autre message (son plan, ou le message qui dit que sa première fiche est déjà lue). Si son message accompagne seulement la photo (« ديبيتي ليا », « هادي », « voilà », salut, ok, merci), réponds avec reply vide "" et handoff false ; sinon réponds seulement à sa question, sans répéter ce que la réponse à la photo dit déjà.`;
+
+/**
  * The number can still have its free read: a price answer ends on the same
  * invitation as the prices button (woodvanest, 24/11/2026: « الثمن » typed,
  * the prices, nothing more). Set by the webhook, never from what the person wrote.
@@ -191,6 +203,8 @@ export async function askAssistant(input: {
   advisorLinkSent?: boolean;
   /** A photo of this person is still being read (PHOTO_READING_NOTE). */
   photoReading?: boolean;
+  /** A photo sent just before already got its own answer (PHOTO_JUST_SENT_NOTE). */
+  photoJustSent?: boolean;
   /** An empty reply means "nothing to answer" (a photo's own answer is on the way), not an unusable one. */
   allowSilence?: boolean;
   /** The number can still have its free read (FREE_TRY_NOTE). */
@@ -208,36 +222,55 @@ export async function askAssistant(input: {
       content: item.body.slice(0, MAX_INBOUND_CHARS),
     }));
 
-    const res = await fetchImpl(OPENROUTER_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${input.apiKey}`,
-        'HTTP-Referer': SITE_URL,
-        'X-Title': 'QatliA WhatsApp',
-      },
-      body: JSON.stringify({
-        model: input.model,
-        messages: [
-          {
-            role: 'system',
-            content:
-              buildSystemPrompt(input.handoffMode) +
-              (input.photoRead ? photoReadNote(input.photoRead) : '') +
-              (input.advisorLinkSent ? ADVISOR_LINK_SENT_NOTE : '') +
-              (input.photoReading ? PHOTO_READING_NOTE : '') +
-              (input.freeTry ? FREE_TRY_NOTE : ''),
-          },
-          ...history,
-          { role: 'user', content: input.message.slice(0, MAX_INBOUND_CHARS) },
-        ],
-        response_format: { type: 'json_object' },
-        max_tokens: 1500,
-        temperature: 0.3,
-      }),
-      signal: controller.signal,
-    });
+    const request = (maxTokens: number) =>
+      fetchImpl(OPENROUTER_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${input.apiKey}`,
+          'HTTP-Referer': SITE_URL,
+          'X-Title': 'QatliA WhatsApp',
+        },
+        body: JSON.stringify({
+          model: input.model,
+          messages: [
+            {
+              role: 'system',
+              content:
+                buildSystemPrompt(input.handoffMode) +
+                (input.photoRead ? photoReadNote(input.photoRead) : '') +
+                (input.advisorLinkSent ? ADVISOR_LINK_SENT_NOTE : '') +
+                (input.photoReading ? PHOTO_READING_NOTE : '') +
+                (input.photoJustSent ? PHOTO_JUST_SENT_NOTE : '') +
+                (input.freeTry ? FREE_TRY_NOTE : ''),
+            },
+            ...history,
+            { role: 'user', content: input.message.slice(0, MAX_INBOUND_CHARS) },
+          ],
+          response_format: { type: 'json_object' },
+          // Gemini reasons before answering, and the reasoning counts against
+          // max_tokens: 1500 ran out (finish_reason=length, 28/11/2026). Little
+          // reasoning for a WhatsApp answer, never sent back.
+          reasoning: { effort: 'low', exclude: true },
+          max_tokens: maxTokens,
+          temperature: 0.3,
+        }),
+        signal: controller.signal,
+      });
 
+    // A reply cut by the budget is asked again once, with twice the budget, inside the same deadline.
+    let answer = await readReply(await request(ASSISTANT_MAX_TOKENS));
+    if (answer === 'cut') answer = await readReply(await request(ASSISTANT_MAX_TOKENS * 2));
+    return answer === 'cut' ? null : answer;
+  } catch (error) {
+    const reason = error instanceof Error ? error.name : 'unknown';
+    console.error(`[whatsapp] assistant: request failed (${reason})`);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+
+  async function readReply(res: Response): Promise<AssistantReply | null | 'cut'> {
     if (!res.ok) {
       console.error(`[whatsapp] assistant: OpenRouter answered ${res.status}`);
       return null;
@@ -248,10 +281,10 @@ export async function askAssistant(input: {
     };
     const choice = data?.choices?.[0];
     // Only the finish reason is logged, never the content: `length` shows a token budget cut.
-    const unusable = (): null => {
+    const unusable = (): null | 'cut' => {
       const reason = typeof choice?.finish_reason === 'string' ? choice.finish_reason.slice(0, 40) : 'unknown';
       console.error(`[whatsapp] assistant: unusable reply (finish_reason=${reason})`);
-      return null;
+      return reason === 'length' ? 'cut' : null;
     };
 
     const content = choice?.message?.content;
@@ -266,11 +299,5 @@ export async function askAssistant(input: {
     if (!reply) return unusable();
 
     return { reply: reply.slice(0, MAX_REPLY_CHARS), handoff: parsed?.handoff === true };
-  } catch (error) {
-    const reason = error instanceof Error ? error.name : 'unknown';
-    console.error(`[whatsapp] assistant: request failed (${reason})`);
-    return null;
-  } finally {
-    clearTimeout(timer);
   }
 }

@@ -191,7 +191,8 @@ test('a plain JSON answer is returned and the request is well formed', async () 
   assert.equal(init.headers['X-Title'], 'QatliA WhatsApp');
   assert.equal(body.model, 'test/model');
   assert.deepEqual(body.response_format, { type: 'json_object' });
-  assert.equal(body.max_tokens, 1500);
+  assert.equal(body.max_tokens, 4000);
+  assert.deepEqual(body.reasoning, { effort: 'low', exclude: true });
   assert.equal(body.temperature, 0.3);
   assert.equal(body.messages[0].role, 'system');
   assert.equal(body.messages.length, HISTORY_MESSAGES + 2);
@@ -418,4 +419,47 @@ test('without allowSilence an empty reply is still unusable', async () => {
 test('allowSilence never hides a handoff: an empty reply that asks for a human is unusable', async () => {
   const f = fakeFetch(() => llmResponse('{"reply":"","handoff":true}'));
   assert.equal(await ask(f, { handoffMode: 'redirect', photoReading: true, allowSilence: true }), null);
+});
+
+// --- Mokhlis Mohamed, 28/11/2026: « unusable reply (finish_reason=length) », the
+// advisor's fallback instead of an answer: the hidden reasoning ate the budget.
+
+test('a reply cut by the token budget is asked again once, with a bigger budget', async () => {
+  let n = 0;
+  const f = fakeFetch(() => {
+    n += 1;
+    return n === 1
+      ? new Response(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'length' }] }), { status: 200 })
+      : llmResponse('{"reply":"Les tarifs…","handoff":false}');
+  });
+  assert.deepEqual(await ask(f), { reply: 'Les tarifs…', handoff: false });
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls[0].body.max_tokens, 4000);
+  assert.equal(f.calls[1].body.max_tokens, 8000);
+});
+
+test('a reply cut twice gives null after two requests, never a third', async () => {
+  const f = fakeFetch(
+    () => new Response(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'length' }] }), { status: 200 })
+  );
+  assert.equal(await ask(f), null);
+  assert.equal(f.calls.length, 2);
+});
+
+test('an unusable reply that was not cut is not asked again', async () => {
+  const f = fakeFetch(
+    () => new Response(JSON.stringify({ choices: [{ message: { content: 'pas du json' }, finish_reason: 'stop' }] }), { status: 200 })
+  );
+  assert.equal(await ask(f), null);
+  assert.equal(f.calls.length, 1);
+});
+
+test('the assistant is told when a photo just sent already got its own answer', async () => {
+  const { PHOTO_JUST_SENT_NOTE } = load('src/lib/whatsapp/assistant.ts');
+  const f = fakeFetch(() => llmResponse('{"reply":"","handoff":false}'));
+  assert.deepEqual(await ask(f, { photoJustSent: true, allowSilence: true }), { reply: '', handoff: false });
+  assert.ok(f.calls[0].body.messages[0].content.endsWith(PHOTO_JUST_SENT_NOTE));
+  const g = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(g);
+  assert.ok(!g.calls[0].body.messages[0].content.includes(PHOTO_JUST_SENT_NOTE));
 });

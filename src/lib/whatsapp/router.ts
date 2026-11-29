@@ -187,6 +187,17 @@ export function asksSomething(text: string): boolean {
   return !isSalutationOnly(typed);
 }
 
+/**
+ * A question about the price (BADR LEKHAL, 28/11/2026: « Salam prix », the
+ * assistant failed and only the advisor's fallback came). A bare « شحال » is
+ * left out: « شحال من بانو » asks how many panels, not the price.
+ */
+export function isPricingQuestion(text: string): boolean {
+  const t = text.toLowerCase();
+  if (/(^|[^a-zà-ÿ])(prix|tarifs?|price|prices|co[uû]te?s?|taman|tamane|b ?chh?al)([^a-zà-ÿ]|$)/.test(t)) return true;
+  return /(ثمن|تمن|بشحال|أثمنة|اثمنة|الأسعار|الاسعار|السعر|بكم)/.test(text);
+}
+
 /** The message came from tapping the ad: it carries the ad referral, or is one of WhatsApp's pre-filled texts. */
 export function isAdPrefill(event: Pick<InboundEvent, 'kind' | 'text' | 'referral'>): boolean {
   if (event.referral !== null) return true;
