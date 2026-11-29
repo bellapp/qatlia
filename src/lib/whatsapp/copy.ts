@@ -213,6 +213,8 @@ export const COPY: {
   /** The same as plain text with a typed 1/2/3 menu. */
   menuAgainPlain: string;
   howItWorks: Record<Lang, string>;
+  /** Démo tapped while the contact's photo is being read: its plan is on the way, no photo explanation. */
+  planComing: Record<Lang, string>;
   pricing: Record<Lang, string>;
   advisor: Record<Lang, string>;
   /** Redirect mode: the advisor answers on another number, given here once, with no delay promised. */
@@ -243,6 +245,13 @@ ${MENU_AGAIN_AR}
   // Written for carpenters not at ease with technology: one thing to do, in
   // everyday words (tests/whatsapp-simple-messages.test.js).
   howItWorks: { fr: howItWorksText('fr'), ar: howItWorksText('ar') },
+
+  // Mohsine, 28/11/2026: Démo tapped during his read got « Prenez en photo
+  // votre fiche… », and his plan came 9 s later. No delay promised.
+  planComing: {
+    fr: `📸 Je lis votre fiche : son plan de coupe arrive ici.`,
+    ar: `📸 راني كنقرا الورقة ديالك: المخطط ديالها غادي يوصلك هنا.`,
+  },
 
   pricing: {
     fr: `💰 Tarifs
@@ -343,7 +352,13 @@ export const PHOTO_COPY: {
   already: (lang: Lang, link: string | null) => string;
   /** A list read but over the bot's limit (MAX_BOT_PIECES): it was read, so never the unreadable text. */
   tooBig: (lang: Lang, pieceCount: number) => string;
+  /** The bot's own example sheet sent back (src/lib/whatsapp/example-sheet.ts): the free read stays theirs. */
+  example: Record<Lang, string>;
 } = {
+  example: {
+    fr: `Ça, c'est notre exemple 🙂 Prenez en photo votre fiche à vous avec votre téléphone, et envoyez-la-moi ici.`,
+    ar: `هادي غير مثال ديالنا 🙂 صوّر الورقة ديالك نتا بالتيليفون، وصيفطها ليا هنا.`,
+  },
   reading: {
     fr: "📸 Je lis votre fiche… (moins d'une minute)",
     ar: '📸 كنقرا الورقة ديالك… (أقل من دقيقة)',

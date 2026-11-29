@@ -362,3 +362,15 @@ test('parseWebhook keeps any other document as a document, not downloaded', () =
     assert.equal(event.mediaId, null);
   }
 });
+
+// azdine and نورالدين, 28/11/2026: the example sheet the bot sends after the
+// greeting, sent back: Meta gives the photo's sha256, the bot knows its own.
+test('parseWebhook keeps the sha256 of a photo, and only when Meta gives one', () => {
+  const [image] = parseWebhook(
+    messagesPayload({ type: 'image', image: { id: 'i9', sha256: 'XOyYWdtlY+9gOZKbxLmgjQr61mREwWhDQqwCWtHo13Q=' } }),
+    PHONE_ID,
+  );
+  assert.equal(image.mediaSha256, 'XOyYWdtlY+9gOZKbxLmgjQr61mREwWhDQqwCWtHo13Q=');
+  const [plain] = parseWebhook(messagesPayload({ type: 'image', image: { id: 'i10' } }), PHONE_ID);
+  assert.equal('mediaSha256' in plain, false);
+});

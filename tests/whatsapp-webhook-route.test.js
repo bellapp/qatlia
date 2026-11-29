@@ -2196,3 +2196,32 @@ test('the assistant fails on another question: the fallback, as before', async (
     assert.ok(state.sent[0].body.startsWith(COPY.fallback.fr));
   });
 });
+
+// --- Mohsine (+212650147018), 28/11/2026: Démo tapped 18 s after his photo,
+// « Prenez en photo votre fiche… » while his plan came 9 s later.
+
+test('Démo tapped while a photo is being read: a short "your plan comes here", not the photo explanation', async () => {
+  resetState();
+  greetedFr();
+  state.readRunning = () => true;
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.dm1', WA_ID, '1')])));
+    assert.deepEqual(state.sent.map((m) => m.body), [COPY.planComing.fr]);
+  });
+});
+
+test('Démo tapped with no read running: the photo explanation, as before', async () => {
+  resetState();
+  greetedFr();
+  state.readRunning = () => false;
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.dm2', WA_ID, '1')])));
+    assert.equal(state.sent[0].body, COPY.howItWorks.fr);
+  });
+});
+
+test('the "your plan comes here" text promises no delay', () => {
+  for (const text of Object.values(COPY.planComing)) {
+    assert.ok(!/دابا|secondes|ثواني|tout de suite|très vite|فالحين/.test(text), text);
+  }
+});

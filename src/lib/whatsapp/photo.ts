@@ -27,6 +27,7 @@ import type { InboundEvent } from '@/lib/whatsapp/payload';
 import { PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
 import { failPhotoRead, reservePhotoRead } from '@/lib/whatsapp/photo-store';
 import { fetchMediaDataUrl } from '@/lib/whatsapp/media';
+import { isExampleSheetMedia, looksLikeExampleSheet } from '@/lib/whatsapp/example-sheet';
 import { classifyPhoto, readCutList, type ReadPiece, type ReadSheet } from '@/lib/vision/read-cut-list';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { MAX_BOT_PIECES, planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
@@ -162,6 +163,11 @@ export async function handlePhoto(input: {
   const clock = input.clock ?? Date.now;
   const started = clock();
   if (!event.mediaId) return 'hint';
+  // The bot's own example sent back as it is: no read, the free read stays theirs.
+  if (!retry && isExampleSheetMedia(event.mediaSha256)) {
+    await deliverSafely(deliver, PHOTO_COPY.example[lang]);
+    return 'handled';
+  }
 
   let reservation;
   try {
@@ -263,6 +269,8 @@ export async function handlePhoto(input: {
     // Out of time, refused or no provider: nothing to do with the photo. httpStatus 0 is out of time.
     if (answer.status === 'error') return await failOurs(`read error ${answer.httpStatus}`);
     if (answer.status !== 'ok') return await failOurs(`read ${answer.status}`);
+    // A photo of the example (other bytes): the read is freed, never their plan.
+    if (looksLikeExampleSheet(answer.pieces)) return await fail('example sheet', PHOTO_COPY.example[lang]);
     read = answer;
   } catch (error) {
     console.error('[whatsapp] photo read threw', describe(error));
