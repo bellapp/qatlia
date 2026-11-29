@@ -9,7 +9,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 // simplest one: send the photo of the cut list right here.
 
 const load = (rel) => loadTsModule(path.resolve(__dirname, '..', rel));
-const { COPY, PHOTO_COPY, PRICING_TRY, DEMO_VIDEOS, SITE_LINKS } = load('src/lib/whatsapp/copy.ts');
+const { COPY, PHOTO_COPY, PRICING_TRY, DEMO_VIDEOS, DETAILED_VIDEO_URL, SITE_LINKS } = load('src/lib/whatsapp/copy.ts');
 const { buildSystemPrompt } = load('src/lib/whatsapp/assistant.ts');
 const { CREDIT_PACKS } = load('src/lib/billing/catalog.ts');
 const { SIGNUP_FREE_CREDITS, VISION_CREDIT_COST } = load('src/lib/billing/policy.ts');
@@ -29,10 +29,13 @@ test('the short fixed replies use everyday words', () => {
   assert.doesNotMatch(PHOTO_COPY.unreadable.ar, JARGON_AR);
 });
 
+// The detailed video « QatliA de A à Z » (29/11/2026) adds one line to « how it works ».
+const withoutDetailed = (text) => lines(text).filter((line) => !line.startsWith('📺'));
+
 test('the short fixed replies fit in a few lines', () => {
   for (const key of SHORT) {
     for (const lang of ['fr', 'ar']) {
-      assert.ok(lines(COPY[key][lang]).length <= 4, `${key}.${lang}: ${lines(COPY[key][lang]).length} lines`);
+      assert.ok(withoutDetailed(COPY[key][lang]).length <= 4,`${key}.${lang}: ${lines(COPY[key][lang]).length} lines`);
     }
   }
 });
@@ -41,7 +44,7 @@ test('"how it works" is the photo sent here, then the demo: no account steps, no
   assert.match(lines(COPY.howItWorks.fr)[1], /📸 .*envoyez-la-moi ici/);
   assert.match(lines(COPY.howItWorks.ar)[1], /📸 .*صيفطها ليا هنا/);
   for (const lang of ['fr', 'ar']) {
-    assert.deepEqual(COPY.howItWorks[lang].match(/https?:\/\/\S+/g), [DEMO_VIDEOS[lang]]);
+    assert.deepEqual(COPY.howItWorks[lang].match(/https?:\/\/\S+/g), [DEMO_VIDEOS[lang], DETAILED_VIDEO_URL]);
   }
 });
 

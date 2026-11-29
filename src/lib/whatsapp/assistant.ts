@@ -74,7 +74,7 @@ ${packs}
 - La personne peut aussi taper ses mesures ici (ex : 180x60x2, une pièce par ligne) : le bot les lit comme une photo et renvoie le plan, une fois par numéro comme la photo. Si tu reçois des mesures, c'est que le bot n'a pas pu en faire un plan (déjà une fiche lue, ou pas de pièce complète).
 - Sans photo, la personne peut aussi taper ses mesures elle-même dans l'atelier : ${ATELIER_LINK}
 - Vidéo courte qui montre comment ça marche : ${DEMO_VIDEOS.ar} (en darija) et ${DEMO_VIDEOS.fr} (en français). Donne celle de la langue de ta réponse.
-${detailedVideo ? `- Vidéo d'explication détaillée, de A à Z (plus longue) : ${detailedVideo}. Donne-la seulement si la personne demande une explication détaillée ou complète.
+${detailedVideo ? `- Vidéo d'explication détaillée, de A à Z (en darija, plus longue) : ${detailedVideo}. Donne-la seulement si la personne demande une explication détaillée ou complète.
 ` : ''}- Le bot lit une fiche et renvoie le plan en moins d'une minute.
 ${redirect ? `- Contact humain (WhatsApp) : ${supportWhatsAppUrl()}
 ` : ''}

@@ -25,10 +25,11 @@ export const DEMO_VIDEOS = {
 } as const;
 
 /**
- * The long video « QatliA de A à Z », not published yet. Empty, it is shown
- * nowhere; once set, the Démo answer and the assistant give it.
+ * The long video « QatliA de A à Z », in darija, published on the Qatlia
+ * channel on 29/11/2026: the Démo answer and the assistant give it. Empty, it
+ * would be shown nowhere.
  */
-export const DETAILED_VIDEO_URL = '';
+export const DETAILED_VIDEO_URL = 'https://youtu.be/_74bs_X2cuE';
 
 /**
  * Short links: each redirects to its page with `utm_source=whatsapp`
@@ -176,7 +177,7 @@ const DEFAULT_GREETING = greeting({ lang: 'fr', bilingual: true, voice: true });
  */
 export function howItWorksText(lang: Lang, detailedVideo: string = DETAILED_VIDEO_URL): string {
   const detailed = detailedVideo
-    ? `\n${lang === 'ar' ? `📺 الشرح الكامل: ${detailedVideo}` : `📺 Explication détaillée : ${detailedVideo}`}`
+    ? `\n${lang === 'ar' ? `📺 الشرح الكامل: ${detailedVideo}` : `📺 Explication détaillée (en darija) : ${detailedVideo}`}`
     : '';
   if (lang === 'ar') {
     return `ساهلة 👇

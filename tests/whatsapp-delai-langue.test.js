@@ -58,7 +58,8 @@ test('each language gets its own short video, the old one is gone', () => {
   for (const text of all) assert.ok(!text.includes(OLD_VIDEO));
   assert.ok(COPY.howItWorks.ar.includes(DEMO_VIDEOS.ar));
   assert.ok(COPY.howItWorks.fr.includes(DEMO_VIDEOS.fr));
-  assert.doesNotMatch(COPY.howItWorks.fr, /darija/i, 'the French demo is a French video now');
+  const shortLine = COPY.howItWorks.fr.split('\n').find((line) => line.startsWith('🎥'));
+  assert.doesNotMatch(shortLine, /darija/i, 'the French demo is a French video now');
   assert.ok(greeting({ lang: 'ar', bilingual: false, voice: true }).text.includes(DEMO_VIDEOS.ar));
   assert.ok(greeting({ lang: 'fr', bilingual: false, voice: true }).text.includes(DEMO_VIDEOS.fr));
   const both = greeting({ lang: 'ar', bilingual: true, voice: true }).text;
@@ -68,19 +69,26 @@ test('each language gets its own short video, the old one is gone', () => {
   assert.ok(prompt.includes(DEMO_VIDEOS.ar) && prompt.includes(DEMO_VIDEOS.fr));
 });
 
-test('the detailed video is shown nowhere while it is not published', () => {
-  for (const lang of ['ar', 'fr']) assert.doesNotMatch(COPY.howItWorks[lang], /📺/);
-  assert.doesNotMatch(buildSystemPrompt('redirect'), /Explication détaillée/);
+test('without a detailed video, the demo answer and the assistant mention none', () => {
+  for (const lang of ['ar', 'fr']) assert.doesNotMatch(howItWorksText(lang, ''), /📺/);
+  assert.doesNotMatch(buildSystemPrompt('redirect', ''), /explication détaillée/i);
 });
 
 test('once published, the demo answer and the assistant give the detailed video', () => {
   const LONG = 'https://youtu.be/long-video';
   assert.match(howItWorksText('ar', LONG), new RegExp(`📺 الشرح الكامل: ${LONG}`));
-  assert.match(howItWorksText('fr', LONG), new RegExp(`📺 Explication détaillée : ${LONG}`));
-  assert.equal(howItWorksText('fr', ''), COPY.howItWorks.fr);
+  // The long video is in darija only (29/11/2026): the French reader is told so.
+  assert.match(howItWorksText('fr', LONG), new RegExp(`📺 Explication détaillée \\(en darija\\) : ${LONG}`));
   const prompt = buildSystemPrompt('redirect', LONG);
   assert.ok(prompt.includes(LONG));
-  assert.match(prompt, /explication détaillée/i);
+  assert.match(prompt, /explication détaillée, de A à Z \(en darija/i);
+});
+
+// « QatliA de A à Z » published on the Qatlia channel on 29/11/2026.
+test('the Démo answer gives the published detailed video', () => {
+  const URL_AZ = 'https://youtu.be/_74bs_X2cuE';
+  for (const lang of ['ar', 'fr']) assert.ok(COPY.howItWorks[lang].includes(URL_AZ));
+  assert.ok(buildSystemPrompt('redirect').includes(URL_AZ));
 });
 
 // --- Tarifs and Démo in the language of the arrival message -----------------
