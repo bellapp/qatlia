@@ -74,8 +74,11 @@ function post(body, signature = signRetry(body, APP_SECRET)) {
   });
 }
 
-test('the read again has the 60 s of a function of its own', () => {
-  assert.equal(maxDuration, 60);
+// حمدالله and D-EBRAHIM, 28/11/2026: the read again stopped at 46 s like the
+// first. Fluid compute is on (project default 300 s, the most Hobby allows):
+// the read again, a request of its own, gets 300 s.
+test('the read again has 300 s, the most the platform gives a function', () => {
+  assert.equal(maxDuration, 300);
 });
 
 test('a signed job: the photo is read again, with retry, and its answers go to that number', async () => {

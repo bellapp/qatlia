@@ -344,7 +344,7 @@ export const PHOTO_COPY: {
   notAList: Record<NotAListKind, Record<Lang, string>>;
   /** The read stopped on our side (out of time, download, provider) and starts again: never "send it again". */
   retrying: Record<Lang, string>;
-  /** The read stopped on our side and cannot start again: the team sends the plan; the photo is never blamed. */
+  /** The read and its read again failed: the pieces typed here get the plan; never « send the photo again ». */
   ourFault: Record<Lang, string>;
   /** After the plan, when other photos came during its read (one read per number). */
   others: Record<Lang, string>;
@@ -387,14 +387,18 @@ Exemple : 60x40x2`,
   },
   // N, 28/11/2026: « صيفط ليا نفس التصويرة مرة أخرى » after a read out of
   // time. A sheet already sent is never asked for again: it is read again on
-  // our side (photo-retry.ts), and the team sends the plan when that fails too.
+  // our side (photo-retry.ts), and the pieces typed get the plan when that fails too.
   retrying: {
     fr: `La lecture prend plus de temps que prévu 🙏 Votre photo n'est pas en cause : je la relis, et le plan arrive ici.`,
     ar: `القراية طوّلات شوية 🙏 التصويرة ديالك ما فيها حتى مشكل: غادي نعاود نقراها، والمخطط يوصلك هنا.`,
   },
+  // حمدالله and D-EBRAHIM, 28/11/2026: « our team sends you the plan », and
+  // nobody did. The pieces typed in one message get the plan (typed-list.ts).
   ourFault: {
-    fr: `Je n'ai pas pu lire votre fiche cette fois 🙏 Votre photo n'est pas en cause : notre équipe vous envoie le plan ici.`,
-    ar: `ما قدرتش نقرا الورقة ديالك هاد المرة 🙏 التصويرة ديالك ما فيها حتى مشكل: الفريق ديالنا غادي يصيفط ليك المخطط هنا.`,
+    fr: `Je n'ai pas réussi à lire votre fiche 🙏 Écrivez-moi les pièces ici : longueur x largeur x nombre.
+Exemple : 60x40x2`,
+    ar: `ما قدرتش نقرا الورقة ديالك 🙏 كتب ليا البياسات هنا: الطول x العرض x العدد.
+مثلا: 60x40x2`,
   },
   others: {
     fr: `📄 Vous avez envoyé plusieurs photos : ce plan est celui d'une seule photo. Les autres se lisent dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`,

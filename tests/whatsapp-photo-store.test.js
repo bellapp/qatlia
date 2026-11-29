@@ -136,6 +136,13 @@ test('failing marks the row failed', async () => {
 });
 
 // The platform logs are kept only for minutes: why a read failed stays with its row.
+test('failing with details keeps them with the reason, for debugging', async () => {
+  const fake = createFakeSupabase();
+  const details = { attempt: 'again', mediaId: 'M1', read: { category: 'timeout', model: 'google/gemini-3.8-flash', ms: 150000 } };
+  await failPhotoRead(fake.client, 'r1', { reason: 'read timeout', ms: 151000, details });
+  assert.deepEqual(updates(fake), [{ status: 'failed', summary: { failure: 'read timeout', ms: 151000, details } }]);
+});
+
 test('failing with a reason keeps the reason and the time taken', async () => {
   const fake = createFakeSupabase();
   await failPhotoRead(fake.client, 'r1', { reason: 'read error 0', ms: 41000 });

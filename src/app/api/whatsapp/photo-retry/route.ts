@@ -1,8 +1,8 @@
 /**
  * The read again of a WhatsApp photo whose first read stopped on our side
  * (src/lib/whatsapp/photo-retry.ts): the webhook posts the photo's id, signed
- * with the app secret, and this request reads it once more with its own 60 s,
- * then answers the prospect (the plan, or the team text). Never read again
+ * with the app secret, and this request reads it once more with its own 300 s,
+ * then answers the prospect (the plan, or the pieces to type). Never read again
  * from here: a second failure ends there.
  *
  * Nothing sensitive (secret, body, phone numbers) is logged.
@@ -16,7 +16,13 @@ import { handlePhoto } from '@/lib/whatsapp/photo';
 import { RETRY_HEADER, readRetryJob } from '@/lib/whatsapp/photo-retry';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+/**
+ * 300 s: fluid compute is on for this project (its default function duration
+ * is 300 s, the most a Hobby plan allows, vercel.com/docs/functions/limitations).
+ * The read again stopped at 46 s like the first one (28/11/2026); a request of
+ * its own has the time a dense sheet needs.
+ */
+export const maxDuration = 300;
 
 export async function POST(request: Request): Promise<Response> {
   const rawBody = await request.text();
