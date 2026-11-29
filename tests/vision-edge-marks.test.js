@@ -125,21 +125,62 @@ test('the model is asked for the chants column and the quantity column takes pre
 
 // Owner, 28/11/2026: a sheet with no chants column marks them at the end of
 // the row, after the circled quantity: "262 x 70 ① ||" is two chants along the
-// height (the right and left sides). A number underlined is not a chant.
+// height (the right and left sides).
 test('without a chants column, strokes at the end of the row, after the quantity, are the chants', async () => {
   await scan(JSON.stringify({ pieces: [{ name: '', height: 262, width: 70, quantity: 1, edgesHeight: 2, edgesWidth: 0 }] }));
   const prompt = state.fetchBodies[0].messages[0].content;
   assert.match(prompt, /sur une fiche sans colonne de chants, par des traits écrits au BOUT de la ligne, à droite de la quantité/);
   assert.match(prompt, /"262 x 70  ①  \|\|" : quantité 1 et 2 chants le long de la hauteur/);
   assert.match(prompt, /entouré d'un cercle \(ex: "①" -> 1\)/);
-  assert.match(prompt, /Un trait SOUS un chiffre \(une cote soulignée\) n'est jamais un chant/);
+});
+
+// Owner, 29/11/2026: other artisans mark the chants by underlining the
+// dimension, with no chants column and nothing at the end of the row: one
+// stroke under a number is one chant along that side, two strokes two
+// ("45 x 37 → 4" with both numbers underlined twice: four chants). The
+// quantity follows an arrow. Sheets of the two older kinds read as before.
+test('without a column or end-of-row strokes, the strokes under a dimension are chants along that side', async () => {
+  await scan(JSON.stringify({ pieces: [{ name: '', height: 45, width: 37, quantity: 4, edgesHeight: 2, edgesWidth: 2 }] }));
+  const prompt = state.fetchBodies[0].messages[0].content;
+  assert.match(prompt, /ils se notent de trois façons, et SEULEMENT de ces trois façons/);
+  assert.match(prompt, /c\) sur une fiche sans colonne de chants ni traits au bout des lignes, par des traits tracés SOUS une cote/);
+  assert.match(prompt, /chaque trait sous un nombre est un chant le long de CE côté-là/);
+  assert.match(prompt, /avec deux traits sous chaque cote : edgesHeight 2, edgesWidth 2/);
+  assert.match(prompt, /écrit après une flèche \(ex: "45 x 37 -> 4" -> quantity: 4\)/);
+  assert.doesNotMatch(prompt, /n'est jamais un chant\. Un signe/, 'the old "an underline is never a chant" rule is gone');
+});
+
+test('a sheet follows one way: the column first, then the end-of-row strokes, then the underlines', async () => {
+  await scan(JSON.stringify({ pieces: [{ name: '', height: 63, width: 55, quantity: 2 }] }));
+  const prompt = state.fetchBodies[0].messages[0].content;
+  assert.match(prompt, /si elle a une colonne de chants, seule cette colonne compte ; sinon, si des lignes ont des traits au bout, seuls ces traits comptent ; c'est seulement sans l'une ni l'autre que les traits sous les cotes sont des chants/);
+  assert.match(prompt, /Une ligne qui ne donne qu'un matériau ou une épaisseur \(ex: "chêne 18mm", "5mm"\) n'est jamais une pièce/);
 });
 
 test('an equals sign between the dimensions and the quantity is declared a separator, not edges', async () => {
   await scan(JSON.stringify({ pieces: [{ name: '', height: 88, width: 32, quantity: 4 }] }));
   const prompt = state.fetchBodies[0].messages[0].content;
-  assert.match(prompt, /SEULES les marques écrites dans la colonne des chants, ou au bout de la ligne après la quantité, comptent/);
-  assert.match(prompt, /"88 x 32 = 4"\), est un signe égal qui sépare la quantité : ce n'est JAMAIS un chant/);
+  assert.match(prompt, /SEULES les marques des façons a\), b\) ou c\) comptent/);
+  assert.match(prompt, /"88 x 32 = 4"\), est un signe égal qui sépare la quantité : ce n'est JAMAIS un chant ; ne le confonds pas avec deux traits tracés SOUS un nombre/);
+});
+
+test('the underlined sheet: every row keeps its quantity and gets the chants the model counted', async () => {
+  const rows = [
+    { name: '', height: 100, width: 30, quantity: 2, edgesHeight: 0, edgesWidth: 2 },
+    { name: '', height: 45, width: 37, quantity: 4, edgesHeight: 2, edgesWidth: 2 },
+    { name: '', height: 17, width: 37, quantity: 4, edgesHeight: 1, edgesWidth: 0 },
+    { name: '', height: 37, width: 35, quantity: 2, edgesHeight: 0, edgesWidth: 0 },
+  ];
+  const { status, body } = await scan(JSON.stringify({ pieces: rows }));
+  assert.equal(status, 200);
+  const { edgesFromCounts } = edgeMarks();
+  assert.deepEqual(body.pieces.map((p) => p.quantity), [2, 4, 4, 2]);
+  assert.deepEqual(body.pieces.map((p) => p.edges), [
+    edgesFromCounts(0, 2),
+    edgesFromCounts(2, 2),
+    edgesFromCounts(1, 0),
+    undefined,
+  ]);
 });
 
 test('the user\'s sheet: a stroke gives a left edge, a rectangle all four, quantities untouched', async () => {
