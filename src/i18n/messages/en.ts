@@ -755,6 +755,12 @@ export const en: Catalog = {
       sendProofHint: 'After paying, send a photo of the receipt: the message with your order number is already filled in. Number:',
       emailAlternative: 'Or by email:',
       proofMessage: 'Hello QatliA, here is the payment proof for my order {orderNumber}.',
+      // Cash at a counter or from the apps: only the phone number is needed.
+      wallet: {
+        title: 'Cash Plus / Wafacash',
+        send: 'Send {amount} MAD to this number, at a Cash Plus or Wafacash agency, or from their app.',
+        number: 'Number',
+      },
       bank: {
         title: 'Bank details for the transfer',
         holder: 'Account holder',

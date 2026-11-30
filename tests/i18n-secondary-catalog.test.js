@@ -52,6 +52,8 @@ const IDENTICAL_IN_ENGLISH = new Set([
   // Banking codes, written the same way in French and English.
   'creditsPage.manual.bank.iban',
   'creditsPage.manual.bank.bic',
+  // The two payment networks' names.
+  'creditsPage.manual.wallet.title',
 ]);
 
 function loadI18n() {

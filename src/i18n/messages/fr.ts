@@ -834,6 +834,12 @@ export const fr = {
       sendProofHint: 'Après le paiement, envoyez une photo du reçu : le message avec votre numéro de commande est déjà rempli. Numéro :',
       emailAlternative: 'Ou par email :',
       proofMessage: 'Bonjour QatliA, voici la preuve de paiement de ma commande {orderNumber}.',
+      // Cash at a counter or from the apps: only the phone number is needed.
+      wallet: {
+        title: 'Cash Plus / Wafacash',
+        send: 'Envoyez {amount} DH à ce numéro, dans une agence Cash Plus ou Wafacash, ou depuis leur application.',
+        number: 'Numéro',
+      },
       bank: {
         title: 'Coordonnées pour le virement',
         holder: 'Titulaire du compte',
