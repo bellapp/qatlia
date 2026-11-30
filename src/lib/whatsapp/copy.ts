@@ -25,11 +25,15 @@ export const DEMO_VIDEOS = {
 } as const;
 
 /**
- * The long video « QatliA de A à Z », in darija, published on the Qatlia
- * channel on 29/11/2026: the Démo answer and the assistant give it. Empty, it
- * would be shown nowhere.
+ * The long video « QatliA de A à Z » in the reader's language, published on the
+ * Qatlia channel (darija on 29/11/2026, French on 30/11/2026): the Démo answer
+ * and the assistant give it. The English one (gwDckSTtUB4) is on YouTube only,
+ * since the bot speaks darija and French.
  */
-export const DETAILED_VIDEO_URL = 'https://youtu.be/_74bs_X2cuE';
+export const DETAILED_VIDEOS: Record<Lang, string> = {
+  ar: 'https://youtu.be/_74bs_X2cuE',
+  fr: 'https://youtu.be/rpPj1KqF14I',
+};
 
 /**
  * Short links: each redirects to its page with `utm_source=whatsapp`
@@ -175,9 +179,9 @@ const DEFAULT_GREETING = greeting({ lang: 'fr', bilingual: true, voice: true });
  * The Démo answer: the photo sent here, the plan, the short video of the
  * reader's language, and the detailed one once it is published.
  */
-export function howItWorksText(lang: Lang, detailedVideo: string = DETAILED_VIDEO_URL): string {
+export function howItWorksText(lang: Lang, detailedVideo: string = DETAILED_VIDEOS[lang]): string {
   const detailed = detailedVideo
-    ? `\n${lang === 'ar' ? `📺 الشرح الكامل: ${detailedVideo}` : `📺 Explication détaillée (en darija) : ${detailedVideo}`}`
+    ? `\n${lang === 'ar' ? `📺 الشرح الكامل: ${detailedVideo}` : `📺 Explication détaillée : ${detailedVideo}`}`
     : '';
   if (lang === 'ar') {
     return `ساهلة 👇

@@ -71,24 +71,32 @@ test('each language gets its own short video, the old one is gone', () => {
 
 test('without a detailed video, the demo answer and the assistant mention none', () => {
   for (const lang of ['ar', 'fr']) assert.doesNotMatch(howItWorksText(lang, ''), /📺/);
-  assert.doesNotMatch(buildSystemPrompt('redirect', ''), /explication détaillée/i);
+  assert.doesNotMatch(buildSystemPrompt('redirect', null), /explication détaillée/i);
 });
 
-test('once published, the demo answer and the assistant give the detailed video', () => {
-  const LONG = 'https://youtu.be/long-video';
-  assert.match(howItWorksText('ar', LONG), new RegExp(`📺 الشرح الكامل: ${LONG}`));
-  // The long video is in darija only (29/11/2026): the French reader is told so.
-  assert.match(howItWorksText('fr', LONG), new RegExp(`📺 Explication détaillée \\(en darija\\) : ${LONG}`));
+test('once published, the demo answer and the assistant give the detailed video of each language', () => {
+  const LONG = { ar: 'https://youtu.be/long-ar', fr: 'https://youtu.be/long-fr' };
+  assert.match(howItWorksText('ar', LONG.ar), new RegExp(`📺 الشرح الكامل: ${LONG.ar}`));
+  // The long video exists in French since 30/11/2026: no more « (en darija) ».
+  assert.match(howItWorksText('fr', LONG.fr), new RegExp(`📺 Explication détaillée : ${LONG.fr}`));
+  assert.doesNotMatch(howItWorksText('fr', LONG.fr), /darija/);
   const prompt = buildSystemPrompt('redirect', LONG);
-  assert.ok(prompt.includes(LONG));
-  assert.match(prompt, /explication détaillée, de A à Z \(en darija/i);
+  const line = prompt.split('\n').find((l) => /explication détaillée/i.test(l));
+  assert.ok(line.includes(`${LONG.ar} (en darija)`), line);
+  assert.ok(line.includes(`${LONG.fr} (en français)`), line);
+  assert.match(line, /langue de ta réponse/);
 });
 
-// « QatliA de A à Z » published on the Qatlia channel on 29/11/2026.
-test('the Démo answer gives the published detailed video', () => {
-  const URL_AZ = 'https://youtu.be/_74bs_X2cuE';
-  for (const lang of ['ar', 'fr']) assert.ok(COPY.howItWorks[lang].includes(URL_AZ));
-  assert.ok(buildSystemPrompt('redirect').includes(URL_AZ));
+// « QatliA de A à Z » published on the Qatlia channel: darija on 29/11/2026,
+// French on 30/11/2026 (the English one is on YouTube only, the bot speaks ar/fr).
+test('the Démo answer gives the published detailed video of its language', () => {
+  const AZ = { ar: 'https://youtu.be/_74bs_X2cuE', fr: 'https://youtu.be/rpPj1KqF14I' };
+  assert.ok(COPY.howItWorks.ar.includes(AZ.ar));
+  assert.ok(!COPY.howItWorks.ar.includes(AZ.fr));
+  assert.ok(COPY.howItWorks.fr.includes(AZ.fr));
+  assert.ok(!COPY.howItWorks.fr.includes(AZ.ar));
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes(AZ.ar) && prompt.includes(AZ.fr));
 });
 
 // --- Tarifs and Démo in the language of the arrival message -----------------
