@@ -757,6 +757,12 @@ export const ar: Catalog = {
       sendProofHint: 'بعد الدفع، أرسل صورة الوصل: الرسالة مع رقم طلبك جاهزة. الرقم:',
       emailAlternative: 'أو عبر البريد الإلكتروني:',
       proofMessage: 'السلام عليكم QatliA، هذا إثبات الدفع لطلبي رقم {orderNumber}.',
+      // Cash at a counter or from the apps: only the phone number is needed.
+      wallet: {
+        title: 'كاش بلوس / وفاكاش',
+        send: 'صيفط {amount} درهم لهاد الرقم، من وكالة كاش بلوس ولا وفاكاش، ولا من التطبيق ديالهم.',
+        number: 'الرقم',
+      },
       bank: {
         title: 'المعلومات البنكية للتحويل',
         holder: 'صاحب الحساب',

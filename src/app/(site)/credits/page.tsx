@@ -12,7 +12,7 @@ import { CurrencySwitcher, useCurrency } from '@/components/CurrencySwitcher';
 import { LocaleSwitcher, useLocale } from '@/components/LocaleProvider';
 import { SupportContact } from '@/components/SupportContact';
 import { ReferralPurchaseCode } from '@/components/ReferralPurchaseCode';
-import { BankTransferDetails, type BankTransferDetailsData } from '@/components/BankTransferDetails';
+import { BankTransferDetails, WalletPaymentDetails, type BankTransferDetailsData } from '@/components/BankTransferDetails';
 import { checkoutErrorKey, creditPackLabelKeys } from '@/i18n/domain';
 import { LEGAL_DOCS, LEGAL_ROUTES } from '@/lib/legal';
 import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, VISION_CREDIT_COST } from '@/lib/billing/policy';
@@ -305,6 +305,7 @@ export default function CreditsPage() {
               <li>{t('creditsPage.manual.step2')}</li>
               <li>{t('creditsPage.manual.step3')}</li>
             </ol>
+            <WalletPaymentDetails amount={n(manualOrder.amount_mad)} />
             {bankDetails && <BankTransferDetails bank={bankDetails} />}
             <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">
               {t('creditsPage.manual.keepReference')}
@@ -415,9 +416,10 @@ export default function CreditsPage() {
                 </span>
               </div>
             ))}
-            {bankDetails && myManualOrders.some((o) => o.status === 'pending') && (
-              <div className="rounded-2xl bg-gradient-to-b from-[#1E3A5F] to-[#0F172A] p-3">
-                <BankTransferDetails bank={bankDetails} />
+            {myManualOrders.some((o) => o.status === 'pending') && (
+              <div className="rounded-2xl bg-gradient-to-b from-[#1E3A5F] to-[#0F172A] p-3 space-y-2">
+                <WalletPaymentDetails amount={n(myManualOrders.find((o) => o.status === 'pending')!.amount_mad)} />
+                {bankDetails && <BankTransferDetails bank={bankDetails} />}
               </div>
             )}
             <SupportContact

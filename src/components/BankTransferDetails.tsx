@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Copy, Landmark } from 'lucide-react';
+import { Check, Copy, Landmark, Smartphone } from 'lucide-react';
 import { useLocale } from '@/components/LocaleProvider';
+import { SUPPORT_WHATSAPP_DISPLAY } from '@/lib/support';
 
 /** Same shape as src/lib/billing/bank-transfer.ts, which is server-only (it reads env vars). */
 export interface BankTransferDetailsData {
@@ -43,6 +44,29 @@ function CopyRow({ label, value }: { label: string; value: string }) {
         {copied ? t('creditsPage.manual.bank.copied') : t('creditsPage.manual.bank.copy')}
       </button>
     </div>
+  );
+}
+
+/**
+ * Cash at a Cash Plus or Wafacash counter, or from their apps: the owner holds a
+ * wallet in both networks on the customer line, so the phone number is all a
+ * customer needs. It is public already (support.ts), unlike the RIB.
+ */
+export function WalletPaymentDetails({ amount }: { amount: string }) {
+  const { t } = useLocale();
+  return (
+    <section
+      data-testid="wallet-payment-details"
+      aria-label={t('creditsPage.manual.wallet.title')}
+      className="rounded-xl bg-black/30 border border-white/10 px-4 py-2"
+    >
+      <h3 className="flex items-center gap-2 pt-2 pb-1 text-xs font-black text-white">
+        <Smartphone className="w-4 h-4 text-[#F5A623]" aria-hidden="true" />
+        <span translate="no">{t('creditsPage.manual.wallet.title')}</span>
+      </h3>
+      <p className="text-[11px] text-slate-300 leading-relaxed">{t('creditsPage.manual.wallet.send', { amount })}</p>
+      <CopyRow label={t('creditsPage.manual.wallet.number')} value={SUPPORT_WHATSAPP_DISPLAY} />
+    </section>
   );
 }
 
