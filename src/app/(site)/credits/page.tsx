@@ -233,8 +233,8 @@ export default function CreditsPage() {
   return (
     <div className="min-h-screen bg-studio-panel text-slate-700 dark:text-slate-200 font-sans antialiased p-6 md:p-10">
       <div className="max-w-5xl mx-auto space-y-8">
-        {/* Top bar */}
-        <div className="flex items-center justify-between gap-3">
+        {/* Top bar: wraps on a phone, where the French labels are wider than the screen. */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/atelier"
             className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
@@ -242,7 +242,7 @@ export default function CreditsPage() {
             <ArrowLeft className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />
             {t('creditsPage.back')}
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <CurrencySwitcher />
             <LocaleSwitcher />
             {/* The balance arrives after the profile is read, so it is a live
@@ -250,7 +250,7 @@ export default function CreditsPage() {
             <div
               role="status"
               aria-label={`${t('atelier.header.creditsAria')}: ${credits === null ? '—' : n(credits)}`}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-400/10 border border-brand-500/30 text-brand-400 text-xs font-bold"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-400/10 border border-brand-500/30 text-brand-400 text-xs font-bold whitespace-nowrap"
             >
               <Zap className="w-3.5 h-3.5 text-[#F5A623]" aria-hidden="true" />
               <span>
