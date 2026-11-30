@@ -15,7 +15,7 @@ import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, SIGNUP_FREE_CREDITS, VIS
 import { fr } from '@/i18n/messages/fr';
 import { supportWhatsAppUrl } from '@/lib/support';
 import type { HandoffMode } from '@/lib/whatsapp/config';
-import { ATELIER_LINK, CREDITS_LINK, DEMO_VIDEOS, DETAILED_VIDEO_URL, PRICING_TRY, SITE_LINKS } from '@/lib/whatsapp/copy';
+import { ATELIER_LINK, CREDITS_LINK, DEMO_VIDEOS, DETAILED_VIDEOS, PRICING_TRY, SITE_LINKS } from '@/lib/whatsapp/copy';
 
 export const MAX_REPLY_CHARS = 700;
 export const HISTORY_MESSAGES = 10;
@@ -42,7 +42,10 @@ export interface AssistantReply {
  * prompt neither lists its link nor lets the model hand it out. Redirect mode
  * keeps both (the route adds the redirect message after a handoff).
  */
-export function buildSystemPrompt(handoffMode: HandoffMode, detailedVideo: string = DETAILED_VIDEO_URL): string {
+export function buildSystemPrompt(
+  handoffMode: HandoffMode,
+  detailedVideos: Record<'ar' | 'fr', string> | null = DETAILED_VIDEOS,
+): string {
   const redirect = handoffMode === 'redirect';
   const packs = Object.values(CREDIT_PACKS)
     .map((pack) => `- ${pack.name} : ${pack.credits} crédits pour ${formatMAD(pack.priceMAD)}`)
@@ -74,7 +77,7 @@ ${packs}
 - La personne peut aussi taper ses mesures ici (ex : 180x60x2, une pièce par ligne) : le bot les lit comme une photo et renvoie le plan, une fois par numéro comme la photo. Si tu reçois des mesures, c'est que le bot n'a pas pu en faire un plan (déjà une fiche lue, ou pas de pièce complète).
 - Sans photo, la personne peut aussi taper ses mesures elle-même dans l'atelier : ${ATELIER_LINK}
 - Vidéo courte qui montre comment ça marche : ${DEMO_VIDEOS.ar} (en darija) et ${DEMO_VIDEOS.fr} (en français). Donne celle de la langue de ta réponse.
-${detailedVideo ? `- Vidéo d'explication détaillée, de A à Z (en darija, plus longue) : ${detailedVideo}. Donne-la seulement si la personne demande une explication détaillée ou complète.
+${detailedVideos ? `- Vidéo d'explication détaillée, de A à Z (plus longue) : ${detailedVideos.ar} (en darija) et ${detailedVideos.fr} (en français). Donne celle de la langue de ta réponse, seulement si la personne demande une explication détaillée ou complète.
 ` : ''}- Le bot lit une fiche et renvoie le plan en moins d'une minute.
 ${redirect ? `- Contact humain (WhatsApp) : ${supportWhatsAppUrl()}
 ` : ''}
