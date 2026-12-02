@@ -156,6 +156,8 @@ export const ExportSchema = z.object({
     hasGrain: z.boolean().default(false),
     /** Panel veining direction: along height ('vertical') or width ('horizontal'). */
     grainOrientation: z.enum(['vertical', 'horizontal']).default('vertical'),
+    /** The stock panel is a handle panel (J): both sides along its height carry the profile. */
+    hasHandleProfile: z.boolean().optional(),
   }),
   result: z.object({
     /** A bar job (1D) has no piece sheet; anything unknown reads as panels. */
@@ -211,6 +213,9 @@ export const ExportSchema = z.object({
             })
             .optional()
             .catch(undefined),
+          // On a handle panel, the profiled sheet edge this piece lies against. Only a
+          // drawing: a damaged value reads as none, never a 400.
+          handleSide: z.enum(['left', 'right']).optional().catch(undefined),
         })
       )
       .max(MAX_ARRAY_LEN),

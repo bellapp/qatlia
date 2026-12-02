@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { jsPDF, type TextOptionsLight } from 'jspdf';
+import { GState, jsPDF, type TextOptionsLight } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { fromCanonicalCm } from '@/lib/units';
 import { EDGE_COLOR, EDGE_DASH_CM, EDGE_INSET_PDF_CM, EDGE_STROKE_CM, edgeLines, edgeSidesOnPlan, hasEdgeLines } from '@/lib/cutting/edge-lines';
@@ -46,6 +46,10 @@ const BASE_FONT = 'helvetica';
 const MEASURE_MIN_PT = 4.2;
 const MEASURE_MAX_PT = 9;
 const MM_PER_PT = 25.4 / 72;
+/** The J handle profile of a handle panel: 1.2 cm wide, as on the atelier plan. */
+const HANDLE_PROFILE_CM = 1.2;
+/** How opaque the profile is drawn: the measures over it stay readable in print. */
+const HANDLE_PROFILE_OPACITY = 0.45;
 
 export async function POST(req: Request) {
   try {
@@ -128,7 +132,9 @@ export async function POST(req: Request) {
           // The chants count too: two panels cut alike but banded differently are two drawings.
           const sides = edgeSidesOnPlan(p);
           const banded = `${sides.top ? 't' : ''}${sides.right ? 'r' : ''}${sides.bottom ? 'b' : ''}${sides.left ? 'l' : ''}`;
-          return `${Math.round(p.width * 10)}x${Math.round(p.height * 10)}@${Math.round(p.x)}_${Math.round(p.y)}${banded}`;
+          // On a handle panel the profiled side counts too; a plain panel's signature is unchanged.
+          const handle = sheet.hasHandleProfile && p.handleSide ? `h${p.handleSide[0]}` : '';
+          return `${Math.round(p.width * 10)}x${Math.round(p.height * 10)}@${Math.round(p.x)}_${Math.round(p.y)}${banded}${handle}`;
         })
         .sort()
         .join('|');
@@ -220,6 +226,12 @@ export async function POST(req: Request) {
     // font immediately after (see its doc comment in pdf-fonts.ts).
     const drawText = (text: string, x: number, y: number, options?: TextOptionsLight) => {
       drawContentAwareText(doc, fontRegistration, text, x, y, options);
+    };
+
+    /** Dark grey fill (51, 65, 85), see-through while `on`; back to the plain opaque state after. */
+    const setHandleTint = (on: boolean) => {
+      doc.setGState(new GState({ opacity: on ? HANDLE_PROFILE_OPACITY : 1 }));
+      if (on) doc.setFillColor(51, 65, 85);
     };
 
     const today = formatDateTime(locale, new Date(), { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -852,6 +864,26 @@ export async function POST(req: Request) {
         drawText(cat.schema.edgeLegend, pW - 34, 32);
       }
 
+      // The handle panel (J) mention, on the same line, right of the sheet title
+      // and ending before the chant legend's dash. The ramage label is beside or
+      // under the drawing, never on this line.
+      if (sheet.hasHandleProfile) {
+        doc.setFont(BASE_FONT, 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(0, 0, 0);
+        const mentionEnd = hasEdgeLines(pat.pieces) ? pW - 52 : pW - 14;
+        // The Arabic mention ends in the Latin « J »: each run is drawn on its own
+        // (see latinTailSegments), laid out right to left. fr/en are one segment.
+        const logical = latinTailSegments(cat.schema.handleProfileLabel).flatMap((segment, index) => (index === 0 ? [segment] : [' ', segment]));
+        const visual = logical.length > 1 ? [...logical].reverse() : logical;
+        const widths = visual.map((segment) => drawnTextWidth(segment));
+        let mentionX = mentionEnd - widths.reduce((sum, width) => sum + width, 0);
+        visual.forEach((segment, index) => {
+          drawText(segment, mentionX, 32);
+          mentionX += widths[index];
+        });
+      }
+
       const drawX = 14;
       const drawY = 36;
       const maxDrawW = pW - 28;
@@ -941,6 +973,16 @@ export async function POST(req: Request) {
         }
       });
 
+      // 2b. Panneau à poignée J: the two profiled edges of the sheet, over the
+      // background, the ramage and the offcuts, UNDER the pieces (like the atelier
+      // plan). See-through, so a measure over it stays readable in print.
+      if (sheet.hasHandleProfile) {
+        setHandleTint(true);
+        doc.rect(drawX, drawY, HANDLE_PROFILE_CM * scale, canvasH, 'F');
+        doc.rect(drawX + canvasW - HANDLE_PROFILE_CM * scale, drawY, HANDLE_PROFILE_CM * scale, canvasH, 'F');
+        setHandleTint(false);
+      }
+
       // 3. Dessin des pièces utiles (Fond Blanc Pur + Bordure Noire Épaisse 0.4mm)
       pat.pieces.forEach((p) => {
         const px = drawX + p.x * scale;
@@ -963,6 +1005,15 @@ export async function POST(req: Request) {
             doc.line(drawX + l.x1 * scale, drawY + l.y1 * scale, drawX + l.x2 * scale, drawY + l.y2 * scale);
           }
           doc.setLineDashPattern([], 0);
+        }
+
+        // Panneau à poignée J: the piece's own handle edge, over its rectangle and
+        // chants, under its measures. Solid and grey, never the blue dashes.
+        if (sheet.hasHandleProfile && p.handleSide) {
+          const stripW = HANDLE_PROFILE_CM * scale;
+          setHandleTint(true);
+          doc.rect(p.handleSide === 'left' ? px : px + pw - stripW, py, stripW, ph, 'F');
+          setHandleTint(false);
         }
 
         doc.setFont(BASE_FONT, 'normal');
