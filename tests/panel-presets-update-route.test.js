@@ -26,7 +26,7 @@ function resetState() {
 
 const MISSING_COLUMN = { code: '42703', message: 'column panel_presets.price_per_sheet does not exist' };
 const MISSING_HANDLE_COLUMN = { code: '42703', message: 'column panel_presets.has_handle_profile does not exist' };
-const MISSING_TABLE ={ code: 'PGRST205', message: "Could not find the table 'public.panel_presets' in the schema cache" };
+const MISSING_TABLE = { code: 'PGRST205', message: "Could not find the table 'public.panel_presets' in the schema cache" };
 
 /** A tiny PostgREST-like builder over `state.rows`. */
 function table() {

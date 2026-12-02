@@ -60,6 +60,11 @@ test('panel form round-trips the handle box and forces a vertical grain', () => 
   assert.equal(back.hasHandleProfile, true);
   assert.equal(form.panelToForm({ id: 'x', name: 'n', height: 280, width: 207 }, 'cm').hasHandleProfile, false);
   assert.equal(form.EMPTY_PANEL_FORM.hasHandleProfile, false);
+  // A handle panel's grain is always along the height, whatever was stored.
+  const grained = form.panelToForm({ id: 'x', name: 'n', height: 280, width: 207, hasGrain: true, grainOrientation: 'horizontal', hasHandleProfile: true }, 'cm');
+  assert.equal(grained.grainOrientation, 'vertical');
+  const plainGrained = form.panelToForm({ id: 'x', name: 'n', height: 280, width: 207, hasGrain: true, grainOrientation: 'horizontal' }, 'cm');
+  assert.equal(plainGrained.grainOrientation, 'horizontal');
 });
 
 const INPUT = { name: 'MDF', height: 280, width: 207, material: 'mdf' };

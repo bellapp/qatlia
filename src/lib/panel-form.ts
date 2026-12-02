@@ -62,7 +62,8 @@ export function panelToForm(preset: PanelPreset, unit: DisplayUnit): PanelFormVa
     material: preset.material || 'mdf',
     color: preset.color ?? '',
     hasGrain: preset.hasGrain === true,
-    grainOrientation: preset.grainOrientation === 'horizontal' ? 'horizontal' : 'vertical',
+    // A handle panel's grain always runs along its height.
+    grainOrientation: preset.grainOrientation === 'horizontal' && preset.hasHandleProfile !== true ? 'horizontal' : 'vertical',
     hasHandleProfile: preset.hasHandleProfile === true,
     price: isPanelPrice(preset.pricePerSheet) ? String(preset.pricePerSheet) : '',
   };

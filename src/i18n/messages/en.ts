@@ -281,6 +281,10 @@ export const en: Catalog = {
       grainOrientationAria: 'Panel grain direction',
       grainVertical: 'Vertical grain',
       grainHorizontal: 'Horizontal grain',
+      handleToggle: 'Integrated handle (J)',
+      handleToggleAria: 'The panel has a J handle on both sides of its height',
+      handleLying: 'The handle runs along the height: enter the larger size first.',
+      handleBadge: 'J handle',
       heightLabel: 'Height (Y) — {unit}',
       widthLabel: 'Width (X) — {unit}',
       lengthLabel: 'Length ({unit})',
@@ -357,6 +361,7 @@ export const en: Catalog = {
       fallbackName: 'Piece {index}',
       noStock: 'not enough stock panels',
       more: '+ {count} more unplaced pieces',
+      handleBothSides: 'as wide as the panel: it would touch both handles',
     },
     plan: {
       sheetTab: 'Sheet {index}',
@@ -369,6 +374,7 @@ export const en: Catalog = {
       zoomLevelAria: 'Zoom level',
       edgeLegend: 'Edge to band',
       edgeToggle: 'Show and print edge banding',
+      handlePanel: 'Panel with J handle',
     },
     exports: {
       csv: 'CSV',

@@ -282,6 +282,10 @@ export const ar: Catalog = {
       grainOrientationAria: 'اتجاه عروق اللوح',
       grainVertical: 'عروق رأسية',
       grainHorizontal: 'عروق أفقية',
+      handleToggle: 'مقبض مدمج (J)',
+      handleToggleAria: 'اللوحة فيها مقبض J على جوج جوانب الارتفاع',
+      handleLying: 'المقبض كيمشي مع الارتفاع: دير القياس الكبير هو الأول.',
+      handleBadge: 'مقبض J',
       heightLabel: 'الارتفاع (Y) — {unit}',
       widthLabel: 'العرض (X) — {unit}',
       lengthLabel: 'الطول ({unit})',
@@ -358,6 +362,7 @@ export const ar: Catalog = {
       fallbackName: 'القطعة {index}',
       noStock: 'لا توجد ألواح كافية في المخزون',
       more: '+ {count} قطع أخرى غير موضوعة',
+      handleBothSides: 'عريضة بحال اللوحة: غادي تلمس جوج مقابض',
     },
     plan: {
       sheetTab: 'لوح {index}',
@@ -370,6 +375,7 @@ export const ar: Catalog = {
       zoomLevelAria: 'مستوى التكبير',
       edgeLegend: 'حافة للتلبيس',
       edgeToggle: 'إظهار الحواف وطباعتها',
+      handlePanel: 'لوحة بمقبض J',
     },
     exports: {
       csv: 'CSV',
