@@ -2342,6 +2342,22 @@ function runHandlePanelPlan(items: ExpandedPiece[], sheet: Sheet, options: Optim
   };
 }
 
+// With materials kept apart (« Séparer les matériaux »), a piece of another
+// material than the handle panel's finds no panel, as on a plain panel; the
+// rest is laid out on the handle panel. Materials not kept apart: unchanged.
+function runHandlePanelWithMaterials(items: ExpandedPiece[], sheet: Sheet, options: OptimizationOptions, defaultMaterial: MaterialType): PlanCandidate {
+  if (!options.considerMaterial) return runHandlePanelPlan(items, sheet, options, defaultMaterial);
+  const panelKey = normalizeMaterialKey(sheet.material || defaultMaterial);
+  const noStock: ExpandedPiece[] = [];
+  const matching: ExpandedPiece[] = [];
+  for (const item of items) {
+    if (normalizeMaterialKey(item.material || defaultMaterial) === panelKey) matching.push(item);
+    else noStock.push({ ...item, unplacedReasonCode: 'no_matching_stock', unplacedReason: UNPLACED_REASON_TEXT.no_matching_stock });
+  }
+  const plan = runHandlePanelPlan(matching, sheet, options, defaultMaterial);
+  return { ...plan, unplacedPieces: [...noStock, ...plan.unplacedPieces] };
+}
+
 // ─── Main 2D Optimizer (multi-sheet) ──────────────────────────────
 export function optimizeCutting2D(
   pieces: Piece[], sheets: Sheet[], options: Partial<OptimizationOptions> = {}
@@ -2356,7 +2372,7 @@ export function optimizeCutting2D(
   const allExpanded = expandPieces(pieces, defaultMat, mergedOptions.grainDirection, panelGrainFor, handleSheet);
 
   const { plan: finalPlan, candidatesEvaluated } = handleSheet
-    ? { plan: runHandlePanelPlan(allExpanded, handleSheet, mergedOptions, defaultMat), candidatesEvaluated: 1 }
+    ? { plan: runHandlePanelWithMaterials(allExpanded, handleSheet, mergedOptions, defaultMat), candidatesEvaluated: 1 }
     : mergedOptions.considerMaterial
       ? runMaterialGroupedSearch(allExpanded, sheets, mergedOptions, defaultMat)
       : runStrategySearch(allExpanded, sheets, mergedOptions, defaultMat);

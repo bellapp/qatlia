@@ -177,6 +177,34 @@ test('singleSheetOnly with too many pieces leaves the rest unplaced without a re
   }
 });
 
+// « Séparer les matériaux »: a plain panel refuses a piece of another
+// material; a handle panel does the same, before laying out the rest.
+const GLASS_AND_MDF = [
+  { id: 'glass', name: 'Glass', height: 60, width: 40, quantity: 1, material: 'verre' },
+  { id: 'door', name: 'Door', height: 100, width: 45, quantity: 2, material: 'mdf' },
+  { id: 'side', name: 'Side', height: 70, width: 50, quantity: 1 },
+];
+
+test('materials kept apart: a piece of another material is unplaced no_matching_stock, the rest on the handles', () => {
+  const result = optimizeCutting2D(GLASS_AND_MDF, [HANDLE], { ...OPTIONS, considerMaterial: true, defaultMaterial: 'mdf' });
+  assert.equal(result.unplacedPieces.length, 1);
+  const [glass] = result.unplacedPieces;
+  assert.equal(glass.id, 'glass_0');
+  assert.equal(glass.unplacedReasonCode, 'no_matching_stock');
+  assert.equal(glass.unplacedReason, 'Aucun panneau en stock ne correspond au matériau de cette pièce.');
+  // The MDF pieces (the one without a material takes the default) are laid against the handles.
+  assert.deepEqual(result.placedPieces.map((p) => p.pieceId).sort(), ['door_0', 'door_1', 'side_0']);
+  assert.ok(result.placedPieces.every((p) => p.handleSide), 'laid out by the handle panel path');
+  assert.deepEqual(result.placedPieces.map((p) => p.pieceNumber), [1, 2, 3]);
+});
+
+test('materials not kept apart: the glass piece is laid on the handle panel as before', () => {
+  const result = optimizeCutting2D(GLASS_AND_MDF, [HANDLE], { ...OPTIONS, defaultMaterial: 'mdf' });
+  assert.equal(result.unplacedPieces.length, 0);
+  assert.equal(result.placedPieces.length, 4);
+  assert.ok(result.placedPieces.every((p) => p.handleSide));
+});
+
 // Captured from the optimizer before the handle panel existed (commit
 // 59770e5, 2026-12-02): pieceId, pieceNumber, sheetIndex, x, y, width,
 // height, rotated, grain, edges, whether `handleSide` is present.
