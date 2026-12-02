@@ -403,6 +403,10 @@ const UNPLACED_REASON_TEXT: Record<UnplacedReasonCode, string> = {
   handle_both_sides: 'Aussi large que le panneau : elle toucherait les deux poignées.',
 };
 
+// Oversize on a handle panel: the piece is never turned, so the shared
+// sentence (« même pivotée ») would be wrong. Static like the others.
+const HANDLE_OVERSIZE_TEXT = 'Cette pièce est plus haute que le panneau en stock. Augmentez les dimensions du panneau.';
+
 export interface ExpandedPiece extends Required<Pick<Piece, 'height' | 'width' | 'quantity' | 'material'>> {
   originalIndex: number; id?: string; name?: string;
   /** See `PlacedPiece.baseName` — the artisan's own trimmed name, never a fallback/suffix. Undefined when `isUnnamed`. */
@@ -2325,7 +2329,9 @@ function runHandlePanelPlan(items: ExpandedPiece[], sheet: Sheet, options: Optim
   const unplacedPieces = layout.unplaced.map(({ id, reason }): ExpandedPiece => {
     const item = items[Number(id)];
     // Out of room, like out of stock today, has no code.
-    return reason === 'no_room' ? item : { ...item, unplacedReasonCode: reason, unplacedReason: UNPLACED_REASON_TEXT[reason] };
+    if (reason === 'no_room') return item;
+    // A handle panel never turns a piece: its oversize sentence leaves « pivotée » out.
+    return { ...item, unplacedReasonCode: reason, unplacedReason: reason === 'oversize' ? HANDLE_OVERSIZE_TEXT : UNPLACED_REASON_TEXT[reason] };
   });
   return {
     sheets,

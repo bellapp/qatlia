@@ -142,7 +142,26 @@ test('a piece as wide as the panel is unplaced with handle_both_sides', () => {
   assert.equal(wide.unplacedReason, 'Aussi large que le panneau : elle toucherait les deux poignées.');
   const tall = result.unplacedPieces.find((u) => u.id === 'tall_0');
   assert.equal(tall.unplacedReasonCode, 'oversize');
-  assert.equal(typeof tall.unplacedReason, 'string');
+  // A handle panel never turns its pieces: no « même pivotée ».
+  assert.equal(tall.unplacedReason, 'Cette pièce est plus haute que le panneau en stock. Augmentez les dimensions du panneau.');
+});
+
+test('kerf and margin: pieces stay inside the margin, against a handle edge, offcuts inside the sheet', () => {
+  const sheet = { ...HANDLE, kerf: 0.4, margin: 1 };
+  const result = optimizeCutting2D(MIXED, [sheet], OPTIONS);
+  assert.equal(result.unplacedPieces.length, 0);
+  assert.ok(result.placedPieces.length > 0);
+  for (const p of result.placedPieces) {
+    assert.ok(p.y >= 1 - 1e-9, `${p.pieceId}: y ${p.y} >= 1`);
+    assert.ok(p.y + p.height <= sheet.height - 1 + 1e-9, `${p.pieceId}: bottom within margin`);
+    assert.ok(p.x === 0 || Math.abs(p.x + p.width - sheet.width) < 1e-9, `${p.pieceId}: against a handle edge`);
+  }
+  assert.ok(result.offcuts.length > 0);
+  for (const o of result.offcuts) {
+    assert.ok(o.x >= -1e-9 && o.y >= -1e-9, `${o.id}: origin inside the sheet`);
+    assert.ok(o.x + o.width <= sheet.width + 1e-9, `${o.id}: right edge inside the sheet`);
+    assert.ok(o.y + o.height <= sheet.height + 1e-9, `${o.id}: bottom edge inside the sheet`);
+  }
 });
 
 test('singleSheetOnly with too many pieces leaves the rest unplaced without a reason code', () => {
