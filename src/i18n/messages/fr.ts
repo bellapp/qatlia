@@ -402,7 +402,7 @@ export const fr = {
       fallbackName: 'Pièce {index}',
       noStock: 'pas assez de panneaux en stock',
       more: '+ {count} autres pièces non placées',
-      handleBothSides: 'aussi large que le panneau : elle toucherait les deux poignées',
+      handleBothSides: 'aussi large ou plus large que le panneau : elle toucherait les deux poignées',
     },
     plan: {
       sheetTab: 'Panneau {index}',

@@ -361,7 +361,7 @@ export const en: Catalog = {
       fallbackName: 'Piece {index}',
       noStock: 'not enough stock panels',
       more: '+ {count} more unplaced pieces',
-      handleBothSides: 'as wide as the panel: it would touch both handles',
+      handleBothSides: 'as wide as the panel or wider: it would touch both handles',
     },
     plan: {
       sheetTab: 'Sheet {index}',

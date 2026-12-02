@@ -46,6 +46,12 @@ test('the arabic texts contain arabic letters and the fr texts are the brief one
   assert.equal(catalogs.ar.atelier.plan.handlePanel, 'لوحة بمقبض J');
 });
 
+test('a piece wider than the panel is told so too, not only « as wide »', () => {
+  assert.equal(catalogs.fr.atelier.unplaced.handleBothSides, 'aussi large ou plus large que le panneau : elle toucherait les deux poignées');
+  assert.equal(catalogs.en.atelier.unplaced.handleBothSides, 'as wide as the panel or wider: it would touch both handles');
+  assert.equal(catalogs.ar.atelier.unplaced.handleBothSides, 'عريضة بحال اللوحة ولا كثر: غادي تلمس جوج مقابض');
+});
+
 test('PanelForm binds a box to hasHandleProfile, warns on a lying panel, disables the horizontal grain', () => {
   const src = read('src/components/panels/PanelForm.tsx');
   assert.match(src, /atelier\.stock\.handleToggle'/);

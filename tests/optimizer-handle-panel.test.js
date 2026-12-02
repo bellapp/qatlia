@@ -139,7 +139,7 @@ test('a piece as wide as the panel is unplaced with handle_both_sides', () => {
   assert.equal(result.placedPieces.length, 1);
   const wide = result.unplacedPieces.find((u) => u.id === 'wide_0');
   assert.equal(wide.unplacedReasonCode, 'handle_both_sides');
-  assert.equal(wide.unplacedReason, 'Aussi large que le panneau : elle toucherait les deux poignées.');
+  assert.equal(wide.unplacedReason, 'Aussi large ou plus large que le panneau : elle toucherait les deux poignées.');
   const tall = result.unplacedPieces.find((u) => u.id === 'tall_0');
   assert.equal(tall.unplacedReasonCode, 'oversize');
   // A handle panel never turns its pieces: no « même pivotée ».
