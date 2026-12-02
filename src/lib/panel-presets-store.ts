@@ -165,6 +165,30 @@ export async function selectUserPresets(db: SupabaseClient, userId: string) {
   return query(LEGACY_PRESET_COLUMNS);
 }
 
+/**
+ * Inserts presets and returns them. While migration 024 is not applied, rows
+ * without the handle go in all the same, read back without that column; while
+ * 015 is not applied either, they go in without their price. A row with the
+ * handle needs 024 and fails until then.
+ */
+export async function insertUserPresets(db: SupabaseClient, rows: Array<Record<string, unknown>>) {
+  const insert = (values: Array<Record<string, unknown>>, columns: string) =>
+    db.from('panel_presets').insert(values).select(columns);
+  const first = await insert(rows, PRESET_COLUMNS);
+  if (!first.error || !isMissingColumnError(first.error)) return first;
+  if (!rows.some((row) => row.has_handle_profile)) {
+    const second = await insert(rows, PRICE_PRESET_COLUMNS);
+    if (!second.error || !isMissingColumnError(second.error)) return second;
+  }
+  return insert(
+    rows.map(({ price_per_sheet: _price, ...row }) => {
+      void _price;
+      return row;
+    }),
+    LEGACY_PRESET_COLUMNS,
+  );
+}
+
 /** True when the table does not exist yet (migration 011 not applied). */
 export function isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;

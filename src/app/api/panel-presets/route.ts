@@ -7,13 +7,11 @@ import { PANEL_CATALOG, PANEL_CATALOG_VERSION, missingCatalogPanels } from '@/li
 import { resolveRequestCurrency } from '@/lib/currency-server';
 import { DEFAULT_CURRENCY } from '@/lib/currency';
 import {
-  LEGACY_PRESET_COLUMNS,
   MAX_PRESETS_PER_REQUEST,
   MAX_PRESETS_PER_USER,
-  PRESET_COLUMNS,
   PresetInputSchema,
   createPresetsDb,
-  isMissingColumnError,
+  insertUserPresets,
   isMissingTableError,
   selectUserPresets,
   toAccountPreset,
@@ -133,15 +131,8 @@ export async function POST(req: Request) {
 
     let created: ReturnType<typeof toAccountPreset>[] = [];
     if (toInsert.length > 0) {
-      let { data, error } = await db.from('panel_presets').insert(toInsert).select(PRESET_COLUMNS);
-      if (error && isMissingColumnError(error)) {
-        // Migration 015 not applied yet: keep the panels, without their price.
-        const withoutPrice = toInsert.map(({ price_per_sheet: _price, ...row }) => {
-          void _price;
-          return row;
-        });
-        ({ data, error } = await db.from('panel_presets').insert(withoutPrice).select(LEGACY_PRESET_COLUMNS));
-      }
+      // Migration 015 or 024 not applied yet: the panels are kept, without what the table lacks.
+      const { data, error } = await insertUserPresets(db, toInsert);
       if (error) {
         if (isMissingTableError(error)) {
           return NextResponse.json({ error: 'CLOUD_NOT_READY' }, { status: 503 });
@@ -185,15 +176,8 @@ async function copyCatalogOnce(db: SupabaseClient, user: User, existing: Account
         ...toPresetRow(user.id, preset as Parameters<typeof toPresetRow>[1]),
         created_at: new Date(start + index).toISOString(),
       }));
-      let { data, error } = await db.from('panel_presets').insert(rows).select(PRESET_COLUMNS);
-      if (error && isMissingColumnError(error)) {
-        // Migration 015 not applied yet: the panels are copied, without their price.
-        const withoutPrice = rows.map(({ price_per_sheet: _price, ...row }) => {
-          void _price;
-          return row;
-        });
-        ({ data, error } = await db.from('panel_presets').insert(withoutPrice).select(LEGACY_PRESET_COLUMNS));
-      }
+      // Migration 015 or 024 not applied yet: the panels are copied, without what the table lacks.
+      const { data, error } = await insertUserPresets(db, rows);
       if (error) {
         console.error('panel catalogue copy failed:', error.message);
         return existing;
