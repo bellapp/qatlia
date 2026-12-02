@@ -46,6 +46,11 @@ export interface WhatsAppConfig {
    * « ياك », 22/11/2026). `WHATSAPP_REPLY_SETTLE_MS`, 0 to 10 000 ms.
    */
   replySettleMs: number;
+  /**
+   * How long an album waits for its photos before the bot asks for them one by
+   * one (« الحمد لله », 01/12/2026). `WHATSAPP_ALBUM_WAIT_MS`, 0 to 30 000 ms.
+   */
+  albumWaitMs: number;
 }
 
 const DEFAULT_PHOTO_DAILY_CAP = 300;
@@ -57,6 +62,16 @@ function readReplySettleMs(env: Env): number {
   if (typeof raw !== 'string' || !/^\d+$/.test(raw.trim())) return DEFAULT_REPLY_SETTLE_MS;
   const ms = Number(raw.trim());
   return ms <= MAX_REPLY_SETTLE_MS ? ms : DEFAULT_REPLY_SETTLE_MS;
+}
+
+const DEFAULT_ALBUM_WAIT_MS = 20_000;
+const MAX_ALBUM_WAIT_MS = 30_000;
+
+function readAlbumWaitMs(env: Env): number {
+  const raw = env.WHATSAPP_ALBUM_WAIT_MS;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw.trim())) return DEFAULT_ALBUM_WAIT_MS;
+  const ms = Number(raw.trim());
+  return ms <= MAX_ALBUM_WAIT_MS ? ms : DEFAULT_ALBUM_WAIT_MS;
 }
 
 function readPhotoDailyCap(env: Env): number {
@@ -129,5 +144,6 @@ export function getWhatsAppConfig(env: Env = process.env): WhatsAppConfig | null
     voiceEnabled: env.WHATSAPP_VOICE_ENABLED?.trim().toLowerCase() !== 'false',
     voiceModel: read(env, 'WHATSAPP_VOICE_MODEL') ?? DEFAULT_VOICE_MODEL,
     replySettleMs: readReplySettleMs(env),
+    albumWaitMs: readAlbumWaitMs(env),
   };
 }

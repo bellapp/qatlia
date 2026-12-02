@@ -50,7 +50,9 @@ export type Decision =
   /** A photo: the webhook tries to read it as a cut list (src/lib/whatsapp/photo.ts). */
   | { action: 'photo' }
   /** A voice note: the webhook transcribes it and answers it like a text (src/lib/whatsapp/voice.ts). */
-  | { action: 'voice' };
+  | { action: 'voice' }
+  /** An album: the webhook waits for its photos, and asks for them one by one when none came. */
+  | { action: 'album' };
 
 const ARABIC_LETTER = /[؀-ۿ]/;
 const LATIN_LETTERS = /[A-Za-zÀ-ÖØ-öø-ÿ]/g;
@@ -286,6 +288,9 @@ export function decide(input: {
   if (contact.handoffUntil !== null && contact.handoffUntil.getTime() > now.getTime()) {
     return { action: 'silent' };
   }
+
+  // 1b. Photos sent as an album: they may follow one by one, or never come.
+  if (event.kind === 'album') return { action: 'album' };
 
   // 2. Nothing to answer.
   if (SILENT_KINDS.has(event.kind)) return { action: 'silent' };

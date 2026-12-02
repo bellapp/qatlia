@@ -374,3 +374,25 @@ test('parseWebhook keeps the sha256 of a photo, and only when Meta gives one', (
   const [plain] = parseWebhook(messagesPayload({ type: 'image', image: { id: 'i10' } }), PHONE_ID);
   assert.equal('mediaSha256' in plain, false);
 });
+
+// « الحمد لله », 01/12/2026 22:09: several photos sent at once came as one
+// album that Meta does not deliver (type unsupported, error 131051), and no
+// photo followed. The album gets its own kind so the bot can answer it.
+test('parseWebhook reads an unsupported album as kind album, with nothing to download', () => {
+  const body = messagesPayload({
+    type: 'unsupported',
+    errors: [{ code: 131051, title: 'Message type unknown' }],
+    unsupported: { type: 'album' },
+  });
+  const [event] = parseWebhook(body, PHONE_ID);
+  assert.equal(event.kind, 'album');
+  assert.equal(event.mediaId, null);
+  assert.equal(event.text, null);
+});
+
+test('parseWebhook keeps any other unsupported message as other', () => {
+  for (const unsupported of [{ type: 'poll' }, undefined]) {
+    const body = messagesPayload({ type: 'unsupported', ...(unsupported ? { unsupported } : {}) });
+    assert.equal(parseWebhook(body, PHONE_ID)[0].kind, 'other');
+  }
+});

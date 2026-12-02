@@ -17,6 +17,8 @@ export type InboundKind =
   | 'contacts'
   | 'sticker'
   | 'reaction'
+  /** Several photos sent at once: Meta delivers only an unsupported marker, the photos may follow one by one. */
+  | 'album'
   | 'other';
 
 export interface InboundEvent {
@@ -80,6 +82,7 @@ const messageSchema = z.object({
     .catch(undefined),
   button: z.object({ payload: z.string(), text: z.string() }).partial().optional().catch(undefined),
   referral: z.record(z.string(), z.unknown()).optional().catch(undefined),
+  unsupported: z.object({ type: z.string() }).partial().optional().catch(undefined),
 });
 
 const echoSchema = z.object({
@@ -143,6 +146,8 @@ function parseInbound(
   const tapped = buttonText(message);
   let kind: InboundKind = KNOWN_KINDS.has(type) ? (type as InboundKind) : 'other';
   if (tapped !== null) kind = 'text';
+  // « الحمد لله », 01/12/2026: an album of photos came as this marker alone, and the bot stayed silent.
+  if (type === 'unsupported' && message.unsupported?.type === 'album') kind = 'album';
   // A sheet sent as a document (Mostafa Barke, 28/11/2026: « ما قدرتش نحل هاد
   // الرسالة »): a picture or a PDF is read like a photo.
   const sheetDocument = kind === 'document' && message.document?.id && isSheetDocument(message.document.mime_type);
