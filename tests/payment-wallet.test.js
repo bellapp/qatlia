@@ -84,6 +84,15 @@ test('the wallet number is the customer line, copied without spaces', () => {
   assert.match(component, /SUPPORT_WHATSAPP_DISPLAY/);
 });
 
+test('the wallet block shows the Cash Plus logo, a small PNG served from public/', () => {
+  const component = fs.readFileSync(path.resolve('src/components/BankTransferDetails.tsx'), 'utf8');
+  assert.match(component, /CASH_PLUS_LOGO_SRC = '\/payments\/cashplus\.png'/);
+  assert.match(component, /<img src=\{CASH_PLUS_LOGO_SRC\}/);
+  const logo = fs.readFileSync(path.resolve('public/payments/cashplus.png'));
+  assert.equal(logo.subarray(1, 4).toString(), 'PNG');
+  assert.ok(logo.length < 30_000, `logo is ${logo.length} bytes`);
+});
+
 test('the payment dialog shows the wallet block without waiting for the bank account', () => {
   const dialog = page.slice(page.indexOf('data-testid="existing-order-notice"'), page.indexOf('data-testid="send-proof-whatsapp"'));
   assert.match(dialog, /<WalletPaymentDetails amount=\{n\(manualOrder\.amount_mad\)\} \/>/);
