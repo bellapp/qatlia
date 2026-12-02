@@ -10,6 +10,7 @@ import {
   type EdgeSegmentCostLine,
 } from '@/lib/costing';
 import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
+import { handleSideEdges, layoutHandleSheets, type HandleSide } from '@/lib/cutting/handle-panel';
 
 // Single source of truth for supported material types, shared by the API
 // schema (enum validation) and the material library below, so neither can
@@ -279,6 +280,8 @@ export interface PlacedPiece {
    * draws parallel grain lines along that axis. Undefined = no grain shown.
    */
   grain?: 'vertical' | 'horizontal';
+  /** On a handle panel (`Sheet.hasHandleProfile`), the profiled edge this piece lies against. Absent on a plain panel. */
+  handleSide?: HandleSide;
 }
 export interface Offcut { id: string; x: number; y: number; width: number; height: number; sheetIndex: number; areaM2: number; isReusable: boolean; }
 /**
@@ -385,7 +388,7 @@ export function repriceCostingInput(
 }
 
 /** Reason code for a piece left unplaced for a structural (non-geometric) reason. */
-export type UnplacedReasonCode = 'no_matching_stock' | 'single_sheet_material_limit' | 'oversize';
+export type UnplacedReasonCode = 'no_matching_stock' | 'single_sheet_material_limit' | 'oversize' | 'handle_both_sides';
 
 // Fixed, translated-safe sentences for each `UnplacedReasonCode`. These are
 // deliberately static strings — never built by interpolating the piece's raw
@@ -397,6 +400,7 @@ const UNPLACED_REASON_TEXT: Record<UnplacedReasonCode, string> = {
   no_matching_stock: 'Aucun panneau en stock ne correspond au matériau de cette pièce.',
   single_sheet_material_limit: 'Cette pièce n\'a pas pu être incluse car une seule plaque est utilisée pour l\'ensemble de la commande, réservée à un autre matériau.',
   oversize: 'Cette pièce est plus grande que le panneau en stock, même pivotée. Augmentez les dimensions du panneau.',
+  handle_both_sides: 'Aussi large que le panneau : elle toucherait les deux poignées.',
 };
 
 export interface ExpandedPiece extends Required<Pick<Piece, 'height' | 'width' | 'quantity' | 'material'>> {
@@ -419,11 +423,12 @@ export interface ExpandedPiece extends Required<Pick<Piece, 'height' | 'width' |
  * The grain of the panels a piece may be cut from: 'vertical' (along the
  * panel's height) or 'horizontal' (along its width). Null when none of them
  * has grain, or when grained panels disagree (each piece then keeps its own
- * setting, laid as for a vertical grain).
+ * setting, laid as for a vertical grain). A handle panel's grain always runs
+ * along its height, the only way compatible with the handle.
  */
 export function panelGrainOf(sheets: Sheet[]): 'vertical' | 'horizontal' | null {
   const directions = new Set(
-    sheets.filter((s) => s.hasGrain).map((s) => (s.grainOrientation === 'horizontal' ? 'horizontal' : 'vertical')),
+    sheets.filter((s) => s.hasGrain).map((s) => (s.grainOrientation === 'horizontal' && !s.hasHandleProfile ? 'horizontal' : 'vertical')),
   );
   return directions.size === 1 ? Array.from(directions)[0] : null;
 }
@@ -445,6 +450,7 @@ function expandPieces(
   defaultMaterial: MaterialType,
   globalGrain: boolean,
   panelGrainFor: (material: MaterialType) => 'vertical' | 'horizontal' | null = () => null,
+  handleSheet?: Sheet,
 ): ExpandedPiece[] {
   const result: ExpandedPiece[] = [];
   pieces.forEach((p, i) => {
@@ -454,8 +460,10 @@ function expandPieces(
     // the panel's grain, so it is swapped here when the two differ (a
     // 'horizontal' piece on a vertical-grain panel, a 'vertical' one on a
     // horizontal-grain panel). Either way rotation stays locked.
+    // On a handle panel the first measure always runs along the handle: the
+    // piece's own grain setting is ignored, nothing is swapped or turned.
     const panelGrain = panelGrainFor((p.material || defaultMaterial) as MaterialType);
-    const pieceGrain = effectivePieceGrain(p, panelGrain);
+    const pieceGrain = handleSheet ? null : effectivePieceGrain(p, panelGrain);
     const grainConstrained = pieceGrain !== null;
     const dimsSwappedForGrain = grainConstrained && (pieceGrain === 'horizontal') !== (panelGrain === 'horizontal');
     const baseName = p.name && p.name.trim() ? p.name.trim() : undefined;
@@ -478,13 +486,16 @@ function expandPieces(
         originalHeight: p.height, originalWidth: p.width,
         // A grain-constrained piece may never rotate: its grain axis must stay
         // parallel to the sheet's grain, so orientation is fixed at expansion.
-        rotatable: p.rotatable !== false
+        rotatable: !handleSheet
+          && p.rotatable !== false
           && !(p.grainDirection || globalGrain)
           && !grainConstrained,
         edges: p.edges,
         color: p.color,
         // As placed, the piece's grain runs along the panel's.
-        grain: grainConstrained ? panelGrain ?? 'vertical' : undefined,
+        grain: handleSheet
+          ? handleSheet.hasGrain ? 'vertical' : undefined
+          : grainConstrained ? panelGrain ?? 'vertical' : undefined,
       });
     }
   });
@@ -2284,6 +2295,47 @@ function runMaterialGroupedSearch(
   };
 }
 
+// Handle panel (panneau à poignée intégrée J): every piece lies against one
+// of the two profiled edges, in two bands per sheet (see handle-panel.ts).
+// The plan search and the priority options do not apply. Each piece keeps one
+// long side banded at most, the one opposite its handle.
+function runHandlePanelPlan(items: ExpandedPiece[], sheet: Sheet, options: OptimizationOptions, defaultMaterial: MaterialType): PlanCandidate {
+  // Laid out by position in `items`, so two pieces sharing an id stay apart.
+  const layout = layoutHandleSheets(
+    items.map(({ height, width }, index) => ({ id: String(index), height, width })),
+    { width: sheet.width, height: sheet.height, kerf: Math.max(0, sheet.kerf || 0), margin: Math.max(0, sheet.margin || 0) },
+    options.singleSheetOnly ? 1 : Number.POSITIVE_INFINITY,
+  );
+  let pieceNumber = 1;
+  const sheets = layout.sheets.map((laid, sheetIndex) => {
+    const pieces: PlacedPiece[] = laid.placements.map((placement) => {
+      const item = items[Number(placement.id)];
+      return {
+        pieceId: item.id, pieceNumber: pieceNumber++, name: item.name, baseName: item.baseName, isUnnamed: item.isUnnamed,
+        originalHeight: item.originalHeight, originalWidth: item.originalWidth,
+        height: placement.height, width: placement.width, x: placement.x, y: placement.y, rotated: false,
+        sheetIndex, material: item.material, color: item.color, originalIndex: item.originalIndex,
+        edges: handleSideEdges(item.edges, placement.side), grain: item.grain, handleSide: placement.side,
+      };
+    });
+    const cuts = laid.cuts.map((cut, n) => ({ id: `sheet${sheetIndex}_cut_${n}`, sheetIndex, axis: cut.axis, lengthCm: cut.lengthCm }));
+    // Margin 0: offcuts touching the profiled edges are kept.
+    return buildSheetResult({ ...sheet, margin: 0 }, sheetIndex, defaultMaterial, pieces, laid.usedArea, laid.freeRects, options, cuts);
+  });
+  const unplacedPieces = layout.unplaced.map(({ id, reason }): ExpandedPiece => {
+    const item = items[Number(id)];
+    // Out of room, like out of stock today, has no code.
+    return reason === 'no_room' ? item : { ...item, unplacedReasonCode: reason, unplacedReason: UNPLACED_REASON_TEXT[reason] };
+  });
+  return {
+    sheets,
+    placedPieces: sheets.flatMap((s) => s.pieces),
+    unplacedPieces,
+    totalAreaUsed: layout.sheets.reduce((sum, s) => sum + s.usedArea, 0),
+    totalAreaAvailable: sheets.length * sheet.width * sheet.height,
+  };
+}
+
 // ─── Main 2D Optimizer (multi-sheet) ──────────────────────────────
 export function optimizeCutting2D(
   pieces: Piece[], sheets: Sheet[], options: Partial<OptimizationOptions> = {}
@@ -2294,11 +2346,14 @@ export function optimizeCutting2D(
   const panelGrainFor = (material: MaterialType) => panelGrainOf(
     mergedOptions.considerMaterial ? sheets.filter((s) => (s.material || defaultMat) === material) : sheets,
   );
-  const allExpanded = expandPieces(pieces, defaultMat, mergedOptions.grainDirection, panelGrainFor);
+  const handleSheet = sheets.find((s) => s.hasHandleProfile);
+  const allExpanded = expandPieces(pieces, defaultMat, mergedOptions.grainDirection, panelGrainFor, handleSheet);
 
-  const { plan: finalPlan, candidatesEvaluated } = mergedOptions.considerMaterial
-    ? runMaterialGroupedSearch(allExpanded, sheets, mergedOptions, defaultMat)
-    : runStrategySearch(allExpanded, sheets, mergedOptions, defaultMat);
+  const { plan: finalPlan, candidatesEvaluated } = handleSheet
+    ? { plan: runHandlePanelPlan(allExpanded, handleSheet, mergedOptions, defaultMat), candidatesEvaluated: 1 }
+    : mergedOptions.considerMaterial
+      ? runMaterialGroupedSearch(allExpanded, sheets, mergedOptions, defaultMat)
+      : runStrategySearch(allExpanded, sheets, mergedOptions, defaultMat);
 
   const totalAvail = finalPlan.totalAreaAvailable;
   const totalUsed = finalPlan.totalAreaUsed;

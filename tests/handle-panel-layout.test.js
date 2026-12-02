@@ -99,6 +99,30 @@ test('a piece as wide as the panel is refused as touching both handles', () => {
   assert.deepEqual(layout.unplaced.find((u) => u.id === 'tall'), { id: 'tall', reason: 'oversize' });
 });
 
+test('a piece with no size, or a size that is not a number, is left out with no_room', () => {
+  const layout = layoutHandleSheets(
+    [
+      { id: 'zero', height: 0, width: 40 },
+      { id: 'flat', height: 50, width: 0 },
+      { id: 'neg', height: 50, width: -1 },
+      { id: 'nanH', height: NaN, width: 40 },
+      { id: 'nanW', height: 50, width: NaN },
+      { id: 'inf', height: Infinity, width: 40 },
+      { id: 'ok', height: 50, width: 40 },
+      { id: 'ok2', height: 50, width: 40 },
+    ],
+    { ...SHEET, kerf: 0.4 },
+    Infinity,
+  );
+  const placements = allPlacements(layout);
+  assert.deepEqual(placements.map((p) => p.id).sort(), ['ok', 'ok2']);
+  assert.deepEqual(
+    layout.unplaced.map((u) => [u.id, u.reason]).sort(),
+    [['flat', 'no_room'], ['inf', 'no_room'], ['nanH', 'no_room'], ['nanW', 'no_room'], ['neg', 'no_room'], ['zero', 'no_room']],
+  );
+  for (const p of placements) assert.ok(p.y + p.height <= H);
+});
+
 test('maxSheets 1 leaves the rest with no_room', () => {
   const layout = layoutHandleSheets(items(12, 100, 100, 'r'), SHEET, 1);
   assert.equal(layout.sheets.length, 1);
@@ -138,8 +162,9 @@ test('cuts: one rip per band, crosscuts inside, cut length sums are positive', (
     else assert.equal(p.side, 'right');
   }
   assert.equal(sheet.cuts.filter((c) => c.axis === 'vertical' && c.lengthCm === 280).length, 2);
-  const horizontals = new Set(sheet.cuts.filter((c) => c.axis === 'horizontal').map((c) => c.lengthCm));
-  assert.deepEqual([...horizontals].sort((a, b) => a - b), [60, 80]);
+  // One crosscut after each piece: band length remains below every one.
+  const horizontals = sheet.cuts.filter((c) => c.axis === 'horizontal').map((c) => c.lengthCm);
+  assert.deepEqual(horizontals.sort((a, b) => a - b), [60, 60, 80, 80]);
   for (const c of sheet.cuts) assert.ok(c.lengthCm > 0);
   assert.equal(sheet.usedArea, 2 * 100 * 60 + 2 * 100 * 80);
 });

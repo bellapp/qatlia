@@ -51,7 +51,7 @@ function buildBands(items: HandleItem[], usableHeight: number, kerf: number): Ba
     let best: Band | null = null;
     for (const band of bands) {
       if (band.width < item.width - EPS) continue;
-      const needed = band.used + (band.used > 0 ? kerf : 0) + item.height;
+      const needed = band.used + (band.items.length > 0 ? kerf : 0) + item.height;
       if (needed > usableHeight + EPS) continue;
       if (!best) { best = band; continue; }
       const bestEqual = Math.abs(best.width - item.width) <= EPS;
@@ -60,7 +60,7 @@ function buildBands(items: HandleItem[], usableHeight: number, kerf: number): Ba
       if (equal || band.width < best.width) best = band;
     }
     if (best) {
-      best.used += (best.used > 0 ? kerf : 0) + item.height;
+      best.used += (best.items.length > 0 ? kerf : 0) + item.height;
       best.items.push(item);
     } else {
       bands.push({ width: item.width, items: [item], used: item.height });
@@ -163,7 +163,10 @@ export function layoutHandleSheets(
   const fitting: HandleItem[] = [];
 
   for (const item of items) {
-    if (item.width >= sheet.width - EPS) unplaced.push({ id: item.id, reason: 'handle_both_sides' });
+    // The API already refuses such sizes; a piece with none is never laid out.
+    const sized = Number.isFinite(item.width) && Number.isFinite(item.height) && item.width > 0 && item.height > 0;
+    if (!sized) unplaced.push({ id: item.id, reason: 'no_room' });
+    else if (item.width >= sheet.width - EPS) unplaced.push({ id: item.id, reason: 'handle_both_sides' });
     else if (item.height > usableHeight + EPS) unplaced.push({ id: item.id, reason: 'oversize' });
     else fitting.push(item);
   }
