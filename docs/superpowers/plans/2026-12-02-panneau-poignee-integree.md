@@ -47,7 +47,7 @@
 
 ## PR 1 : le réglage du panneau
 
-### Tâche 1 : l'attribut `hasHandleProfile`, de la base jusqu'à `Sheet`
+### Task 1: l'attribut `hasHandleProfile`, de la base jusqu'à `Sheet`
 
 **Fichiers :**
 - Créer : `supabase/migrations/024_panel_handle_profile.sql`
@@ -115,7 +115,7 @@ test('migration 024 adds the column, additive only', ...)
 
 - [ ] **Étape 5 :** commit `feat(panneaux): attribut poignée intégrée (J) et migration 024`.
 
-### Tâche 2 : la case « Poignée intégrée (J) » à l'écran
+### Task 2: la case « Poignée intégrée (J) » à l'écran
 
 **Fichiers :**
 - Modifier :
@@ -160,7 +160,7 @@ Pour en et ar, le sens est le même. Par exemple, ar `atelier.stock.handleToggle
 
 ## PR 2 : le calcul
 
-### Tâche 3 : le module pur `handle-panel.ts` (disposition en deux bandes et chant)
+### Task 3: le module pur `handle-panel.ts` (disposition en deux bandes et chant)
 
 **Fichiers :**
 - Créer : `src/lib/cutting/handle-panel.ts` (aucun import d'exécution depuis `binpacking.ts` ; `import type` autorisé)
@@ -246,7 +246,7 @@ test('handleSideEdges keeps one free long side whatever the band', ...)
 - [ ] **Étape 4 :** relancer. Résultat attendu : tout passe.
 - [ ] **Étape 5 :** commit `feat(calcul): disposition en deux bandes pour le panneau à poignée J`.
 
-### Tâche 4 : brancher le module dans `optimizeCutting2D`
+### Task 4: brancher le module dans `optimizeCutting2D`
 
 **Fichiers :**
 - Modifier :
@@ -308,7 +308,7 @@ test('a plain panel plan is unchanged', ...)
 
 ## PR 3 : l'affichage
 
-### Tâche 5 : le plan à l'écran
+### Task 5: le plan à l'écran
 
 **Fichiers :**
 - Modifier :
@@ -331,7 +331,7 @@ test('a plain panel plan is unchanged', ...)
   - `npx next lint --file "src/app/(site)/atelier/page.tsx"` est propre.
 - [ ] **Étape 5 :** commit `feat(plan): profil de poignée J dessiné sur le panneau`.
 
-### Tâche 6 : le PDF
+### Task 6: le PDF
 
 **Fichiers :**
 - Modifier :
