@@ -154,7 +154,7 @@ test('kerf and margin: pieces stay inside the margin, against a handle edge, off
   for (const p of result.placedPieces) {
     assert.ok(p.y >= 1 - 1e-9, `${p.pieceId}: y ${p.y} >= 1`);
     assert.ok(p.y + p.height <= sheet.height - 1 + 1e-9, `${p.pieceId}: bottom within margin`);
-    assert.ok(p.x === 0 || Math.abs(p.x + p.width - sheet.width) < 1e-9, `${p.pieceId}: against a handle edge`);
+    assert.ok(Math.abs(p.x) < 1e-9 || Math.abs(p.x + p.width - sheet.width) < 1e-9, `${p.pieceId}: against a handle edge`);
   }
   assert.ok(result.offcuts.length > 0);
   for (const o of result.offcuts) {

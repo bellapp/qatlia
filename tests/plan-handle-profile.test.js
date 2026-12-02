@@ -31,25 +31,50 @@ test('the two bands sit at x=0 and at the right edge, 1.2 cm wide, over the shee
   assert.match(block, /pointerEvents="none"/);
 });
 
-test('the profile is drawn over the sheet and the pieces, under every text', () => {
+test('the sheet bands are drawn over the sheet and its grain, under the offcuts and pieces', () => {
   const at = (marker) => {
     const i = SVG.indexOf(marker);
     assert.ok(i > 0, `${marker} is in the plan SVG`);
     return i;
   };
-  const bg = at('sheetBgD)');
-  const offcutRects = at('data-testid="offcut-svg-rect"');
-  const pieceRects = at('<rect x={p.x} y={p.y}');
-  const edges = at('data-testid="cut-plan-edges"');
+  const grain = at('data-testid="sheet-grain-overlay"');
   const profile = at('data-testid="sheet-handle-profile"');
-  const offcutMeasures = at('data-testid="offcut-svg-measures"');
-  const pieceLabels = at('data-testid="piece-svg-label"');
-  assert.ok(bg < offcutRects && offcutRects < pieceRects && pieceRects < edges, 'rects first');
-  assert.ok(edges < profile, 'the band is over the pieces and their chants');
-  assert.ok(profile < offcutMeasures && profile < pieceLabels, 'the band is under offcut measures and piece labels');
-  // No text before the band: every <text> / PlanMeasures comes after it.
-  assert.equal(SVG.slice(0, profile).includes('<text'), false);
-  assert.equal(SVG.slice(0, profile).includes('<PlanMeasures'), false);
+  assert.ok(grain < profile && profile < at('data-testid="offcut-svg-group"'));
+  assert.ok(profile < at('data-testid="piece-svg-rect"'));
+});
+
+test('each piece of a handle panel draws its own strip, after its rect and chants, before its label', () => {
+  const at = (marker) => {
+    const i = SVG.indexOf(marker);
+    assert.ok(i > 0, `${marker} is in the plan SVG`);
+    return i;
+  };
+  const rect = at('data-testid="piece-svg-rect"');
+  const edges = at('data-testid="cut-plan-edges"');
+  const strip = at('data-testid="piece-handle-strip"');
+  const label = SVG.indexOf('options.showLabels', strip);
+  assert.ok(label > strip, 'the label comes after the strip');
+  assert.ok(rect < edges && edges < strip, 'rect, then chants, then strip');
+  // Only a piece with a handle side gets one, on its own side, 1.2 cm wide, full height.
+  const block = SVG.slice(SVG.lastIndexOf('{p.handleSide && (', strip), label);
+  assert.match(block, /^\{p\.handleSide && \(/);
+  assert.match(block, /x=\{p\.handleSide === 'left' \? p\.x : p\.x \+ p\.width - 1\.2\}/);
+  assert.match(block, /y=\{p\.y\}/);
+  assert.match(block, /width="1\.2"/);
+  assert.match(block, /height=\{p\.height\}/);
+  assert.match(block, /pointerEvents="none"/);
+  assert.match(block, /#334155/);
+  assert.match(block, /#94A3B8/);
+});
+
+test('the bands and strips stay see-through so the dark measures read in light mode', () => {
+  assert.match(SVG, /sheet-handle-profile[^>]*fillOpacity=\{isDark \? 0\.6 : 0\.45\}/);
+  assert.match(SVG, /piece-handle-strip[\s\S]*?fillOpacity=\{isDark \? 0\.6 : 0\.45\}/);
+});
+
+test('a plain panel draws nothing more: strip and bands are behind their conditions only', () => {
+  assert.equal((SVG.match(/piece-handle-strip/g) || []).length, 1);
+  assert.match(SVG, /\{p\.handleSide && \(\s*<rect\s+data-testid="piece-handle-strip"/);
 });
 
 test('the plan legend names the handle panel', () => {
