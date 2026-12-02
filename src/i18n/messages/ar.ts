@@ -727,7 +727,7 @@ export const ar: Catalog = {
     chooseAria: 'اختيار {pack}',
     redirecting: 'إعادة التوجيه إلى الدفع…',
     securePayment: 'دفع مؤمَّن عبر {provider} — بطاقات Visa / Mastercard، ويُخصم بالدرهم ({currency})',
-    manualPaymentOnly: 'الدفع عبر كاش بلوس، بالدرهم ({currency})',
+    manualPaymentOnly: 'الدفع عبر كاش بلوس ولا بالتحويل البنكي، بالدرهم ({currency})',
     securePaymentInternational:
       'دفع مؤمَّن عبر {provider} — بطاقات بنكية دولية وApple Pay وGoogle Pay، ويُخصم بالدولار ({currency})',
     securePaymentInternationalEur:
@@ -738,7 +738,7 @@ export const ar: Catalog = {
       button: 'الدفع نقداً / تحويل بنكي',
       dialogTitle: 'تم إنشاء الطلب — ادفع بهذا الرقم',
       orderNumberLabel: 'رقم الطلب (مرجع الدفع)',
-      step1: 'خلّص {amount} درهم عبر كاش بلوس، من الوكالة ولا من التطبيق ديال كاش بلوس.',
+      step1: 'خلّص {amount} درهم عبر كاش بلوس (من الوكالة ولا من التطبيق) ولا بالتحويل البنكي.',
       step2: 'استعمل رقم الطلب أعلاه كمرجع للدفع.',
       step3: 'تُضاف أرصدتك تلقائياً بعد التأكيد (عادة خلال ساعات).',
       keepReference: 'احتفظ بهذا الرقم أو التقط له صورة: إنه إثبات دفعك.',
@@ -775,7 +775,7 @@ export const ar: Catalog = {
       },
     },
     errors: {
-      manualMadOnly: 'الدفع عبر كاش بلوس كيكون بالدرهم. بدّل العملة ديالك للدرهم باش تستعملو.',
+      manualMadOnly: 'الدفع عبر كاش بلوس ولا بالتحويل البنكي كيكون بالدرهم. بدّل العملة ديالك للدرهم باش تستعملهم.',
       authRequired: 'سجّل الدخول لشراء الأرصدة.',
       invalidSelection: 'هذه الباقة لم تعد متوفرة. اختر باقة أخرى.',
       unavailable: 'الدفع غير متوفر مؤقتاً. أعد المحاولة لاحقاً.',

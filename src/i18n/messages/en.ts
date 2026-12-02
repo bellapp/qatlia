@@ -725,7 +725,7 @@ export const en: Catalog = {
     chooseAria: 'Choose the {pack}',
     redirecting: 'Redirecting to payment…',
     securePayment: 'Payment secured by {provider} — Visa / Mastercard, charged in dirhams ({currency})',
-    manualPaymentOnly: 'Payment through Cash Plus, in dirhams ({currency})',
+    manualPaymentOnly: 'Payment through Cash Plus or bank transfer, in dirhams ({currency})',
     securePaymentInternational:
       'Payment secured by {provider} — international cards, Apple Pay and Google Pay, charged in dollars ({currency})',
     securePaymentInternationalEur:
@@ -736,7 +736,7 @@ export const en: Catalog = {
       button: 'Pay cash / bank transfer',
       dialogTitle: 'Order created — pay using this number',
       orderNumberLabel: 'Order number (payment reference)',
-      step1: 'Pay {amount} MAD through Cash Plus, at an agency or from the Cash Plus app.',
+      step1: 'Pay {amount} MAD through Cash Plus (at an agency or from the app) or by bank transfer.',
       step2: 'Use the order number above as the payment reference.',
       step3: 'Your credits are added automatically once validated (usually within hours).',
       keepReference: 'Save or screenshot this number: it is your payment proof.',
@@ -773,7 +773,7 @@ export const en: Catalog = {
       },
     },
     errors: {
-      manualMadOnly: 'Cash Plus payments are in dirhams. Switch your currency to DH to use it.',
+      manualMadOnly: 'Cash Plus and bank transfer payments are in dirhams. Switch your currency to DH to use them.',
       authRequired: 'Sign in to buy credits.',
       invalidSelection: 'This pack is no longer available. Please choose another one.',
       unavailable: 'Payment is temporarily unavailable. Please try again later.',
