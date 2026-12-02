@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Sparkles, Check, Zap, ArrowLeft, ShieldCheck, CreditCard, Landmark, MessageCircle, Mail } from 'lucide-react';
+import { Sparkles, Check, Zap, ArrowLeft, ShieldCheck, CreditCard, Landmark, MessageCircle, Mail, Smartphone } from 'lucide-react';
 import { SUPPORT_EMAIL, SUPPORT_WHATSAPP_DISPLAY, supportMailto, supportWhatsAppUrl } from '@/lib/support';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -16,6 +16,7 @@ import { BankTransferDetails, WalletPaymentDetails, type BankTransferDetailsData
 import { checkoutErrorKey, creditPackLabelKeys } from '@/i18n/domain';
 import { LEGAL_DOCS, LEGAL_ROUTES } from '@/lib/legal';
 import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, VISION_CREDIT_COST } from '@/lib/billing/policy';
+import { RIB_SHOWN, CARD_PAYMENT_SHOWN } from '@/lib/billing/payment-methods';
 
 /** Payment providers are proper nouns, so they are interpolated, not translated. */
 const PAYMENT_PROVIDER_NAMES = { creem: 'Creem', stripe: 'Stripe' } as const;
@@ -306,7 +307,7 @@ export default function CreditsPage() {
               <li>{t('creditsPage.manual.step3')}</li>
             </ol>
             <WalletPaymentDetails amount={n(manualOrder.amount_mad)} />
-            {bankDetails && <BankTransferDetails bank={bankDetails} />}
+            {RIB_SHOWN && bankDetails && <BankTransferDetails bank={bankDetails} />}
             <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">
               {t('creditsPage.manual.keepReference')}
             </p>
@@ -419,7 +420,7 @@ export default function CreditsPage() {
             {myManualOrders.some((o) => o.status === 'pending') && (
               <div className="rounded-2xl bg-gradient-to-b from-[#1E3A5F] to-[#0F172A] p-3 space-y-2">
                 <WalletPaymentDetails amount={n(myManualOrders.find((o) => o.status === 'pending')!.amount_mad)} />
-                {bankDetails && <BankTransferDetails bank={bankDetails} />}
+                {RIB_SHOWN && bankDetails && <BankTransferDetails bank={bankDetails} />}
               </div>
             )}
             <SupportContact
@@ -491,36 +492,42 @@ export default function CreditsPage() {
                   </div>
                 </div>
 
+                {/* Card not activated yet (src/lib/billing/payment-methods.ts):
+                    the pack button opens the Cash Plus order instead. */}
                 <button
-                  onClick={() => handleCheckout(p.id)}
-                  disabled={loadingPack === p.id}
+                  onClick={() => (CARD_PAYMENT_SHOWN ? handleCheckout(p.id) : handleManualOrder(p.id))}
+                  disabled={loadingPack === p.id || loadingPack === `manual-${p.id}`}
                   aria-label={t('creditsPage.chooseAria', { pack: packName })}
-                  aria-busy={loadingPack === p.id}
+                  aria-busy={loadingPack === p.id || loadingPack === `manual-${p.id}`}
                   className={`w-full mt-6 py-3 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${
                     p.highlight
                       ? 'bg-[#F5A623] hover:bg-[#D97706] text-black shadow-lg shadow-orange-500/20'
                       : 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
                   }`}
                 >
-                  {loadingPack === p.id ? (
+                  {loadingPack === p.id || loadingPack === `manual-${p.id}` ? (
                     <>
                       <Sparkles className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      {t('creditsPage.redirecting')}
+                      {/* Only the card leaves the page; the Cash Plus order opens here. */}
+                      {t(loadingPack === p.id ? 'creditsPage.redirecting' : 'creditsPage.choose')}
                     </>
                   ) : (
                     <>
-                      <CreditCard className="w-4 h-4" aria-hidden="true" />
+                      {CARD_PAYMENT_SHOWN
+                        ? <CreditCard className="w-4 h-4" aria-hidden="true" />
+                        : <Smartphone className="w-4 h-4" aria-hidden="true" />}
                       {t('creditsPage.choose')}
                     </>
                   )}
                 </button>
-                {showCardPrice && (
+                {CARD_PAYMENT_SHOWN && showCardPrice && (
                   <p className={`mt-1.5 text-center text-[11px] font-semibold ${tone.muted}`}>
                     <span dir="ltr" translate="no">{t('creditsPage.cardPrice', { price: formatPrice(packPrice(p, cardCurrency), cardCurrency) })}</span>
                   </p>
                 )}
-                {/* Transfer and cash go to a Moroccan account, in dirhams. */}
-                {manualOffered && (
+                {/* Transfer and cash go to a Moroccan account, in dirhams. Without
+                    the card, the pack button above already is this path. */}
+                {CARD_PAYMENT_SHOWN && manualOffered && (
                 <button
                   onClick={() => handleManualOrder(p.id)}
                   disabled={loadingPack === `manual-${p.id}`}
@@ -542,7 +549,7 @@ export default function CreditsPage() {
         <div className="p-4 rounded-2xl bg-studio-panel/40 border border-studio-border flex flex-wrap items-center justify-between text-xs text-slate-600 dark:text-slate-400 gap-4">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-sky-400" aria-hidden="true" />
-            {cardProvider ? (
+            {CARD_PAYMENT_SHOWN && cardProvider ? (
               <span>
                 {secureBefore}
                 <strong>{PAYMENT_PROVIDER_NAMES[cardProvider]}</strong>

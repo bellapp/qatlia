@@ -727,7 +727,7 @@ export const ar: Catalog = {
     chooseAria: 'اختيار {pack}',
     redirecting: 'إعادة التوجيه إلى الدفع…',
     securePayment: 'دفع مؤمَّن عبر {provider} — بطاقات Visa / Mastercard، ويُخصم بالدرهم ({currency})',
-    manualPaymentOnly: 'الدفع عبر تحويل بنكي أو نقداً (كاش بلوس / وفاكاش)، بالدرهم ({currency})',
+    manualPaymentOnly: 'الدفع عبر كاش بلوس، بالدرهم ({currency})',
     securePaymentInternational:
       'دفع مؤمَّن عبر {provider} — بطاقات بنكية دولية وApple Pay وGoogle Pay، ويُخصم بالدولار ({currency})',
     securePaymentInternationalEur:
@@ -738,7 +738,7 @@ export const ar: Catalog = {
       button: 'الدفع نقداً / تحويل بنكي',
       dialogTitle: 'تم إنشاء الطلب — ادفع بهذا الرقم',
       orderNumberLabel: 'رقم الطلب (مرجع الدفع)',
-      step1: 'ادفع {amount} درهم عبر تحويل بنكي أو نقداً (وكالة كاش بلوس / وفاكاش).',
+      step1: 'خلّص {amount} درهم عبر كاش بلوس، من الوكالة ولا من التطبيق ديال كاش بلوس.',
       step2: 'استعمل رقم الطلب أعلاه كمرجع للدفع.',
       step3: 'تُضاف أرصدتك تلقائياً بعد التأكيد (عادة خلال ساعات).',
       keepReference: 'احتفظ بهذا الرقم أو التقط له صورة: إنه إثبات دفعك.',
@@ -759,8 +759,8 @@ export const ar: Catalog = {
       proofMessage: 'السلام عليكم QatliA، هذا إثبات الدفع لطلبي رقم {orderNumber}.',
       // Cash at a counter or from the apps: only the phone number is needed.
       wallet: {
-        title: 'كاش بلوس / وفاكاش',
-        send: 'صيفط {amount} درهم لهاد الرقم، من وكالة كاش بلوس ولا وفاكاش، ولا من التطبيق ديالهم.',
+        title: 'كاش بلوس',
+        send: 'صيفط {amount} درهم لهاد الرقم، من وكالة كاش بلوس ولا من التطبيق ديال كاش بلوس.',
         number: 'الرقم',
       },
       bank: {
@@ -775,7 +775,7 @@ export const ar: Catalog = {
       },
     },
     errors: {
-      manualMadOnly: 'التحويل البنكي والدفع نقداً يتمّان بالدرهم. غيّر عملتك إلى الدرهم لاستعمالهما.',
+      manualMadOnly: 'الدفع عبر كاش بلوس كيكون بالدرهم. بدّل العملة ديالك للدرهم باش تستعملو.',
       authRequired: 'سجّل الدخول لشراء الأرصدة.',
       invalidSelection: 'هذه الباقة لم تعد متوفرة. اختر باقة أخرى.',
       unavailable: 'الدفع غير متوفر مؤقتاً. أعد المحاولة لاحقاً.',
