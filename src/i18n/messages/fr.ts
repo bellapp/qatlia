@@ -803,7 +803,7 @@ export const fr = {
     redirecting: 'Redirection vers le paiement…',
     // Rendered around {provider} so the payment provider stays bold.
     securePayment: 'Paiement sécurisé par {provider} — cartes Visa / Mastercard, débitées en dirhams ({currency})',
-    manualPaymentOnly: 'Paiement par Cash Plus, en dirhams ({currency})',
+    manualPaymentOnly: 'Paiement par Cash Plus ou virement bancaire, en dirhams ({currency})',
     securePaymentInternational:
       'Paiement sécurisé par {provider} — cartes bancaires internationales, Apple Pay et Google Pay, débitées en dollars ({currency})',
     securePaymentInternationalEur:
@@ -815,7 +815,7 @@ export const fr = {
       button: 'Payer en espèces / virement',
       dialogTitle: 'Commande créée — payez avec ce numéro',
       orderNumberLabel: 'Numéro de commande (référence)',
-      step1: 'Payez {amount} MAD par Cash Plus, en agence ou depuis l’application Cash Plus.',
+      step1: 'Payez {amount} MAD par Cash Plus (en agence ou depuis l’application) ou par virement bancaire.',
       step2: 'Utilisez le numéro de commande ci-dessus comme référence du paiement.',
       step3: 'Vos crédits sont ajoutés automatiquement dès validation (souvent sous quelques heures).',
       keepReference: 'Notez ou capturez ce numéro : il est votre preuve de paiement.',
@@ -857,7 +857,7 @@ export const fr = {
      * their own language, and never the provider's own message.
      */
     errors: {
-      manualMadOnly: 'Le paiement par Cash Plus se fait en dirhams. Passez votre devise en DH pour l’utiliser.',
+      manualMadOnly: 'Le paiement par Cash Plus ou virement se fait en dirhams. Passez votre devise en DH pour l’utiliser.',
       authRequired: 'Connectez-vous pour acheter des crédits.',
       invalidSelection: 'Ce pack n’est plus disponible. Choisissez-en un autre.',
       unavailable: 'Le paiement est momentanément indisponible. Réessayez plus tard.',

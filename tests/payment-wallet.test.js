@@ -8,8 +8,8 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 // but only showed a RIB, so a customer at the counter did not know what to give.
 // The owner holds a wallet on the customer line: the phone number is all a
 // customer needs to pay.
-// 02/12/2026 (user decision): Cash Plus only, for now. The card is not activated
-// yet, and bank transfer and Wafacash are hidden (src/lib/billing/payment-methods.ts).
+// 02/12/2026 (user decision): Cash Plus and bank transfer. The card is not
+// activated yet, and Wafacash is hidden (src/lib/billing/payment-methods.ts).
 
 const support = loadTsModule('src/lib/support.ts');
 const methods = loadTsModule('src/lib/billing/payment-methods.ts');
@@ -35,7 +35,7 @@ test('the wallet line says the amount to send to the number, in plain words', ()
   assert.match(translate('ar', 'creditsPage.manual.wallet.send'), /كاش بلوس/);
 });
 
-test('no payment line on the credits page names Wafacash, a transfer or a card', () => {
+test('no payment line on the credits page names Wafacash or a card', () => {
   const keys = [
     'creditsPage.manualPaymentOnly',
     'creditsPage.manual.step1',
@@ -46,21 +46,31 @@ test('no payment line on the credits page names Wafacash, a transfer or a card',
   for (const locale of LOCALES) {
     for (const key of keys) {
       const line = translate(locale, key, { amount: '100', currency: 'MAD' });
-      assert.doesNotMatch(line, /wafa|وفاكاش|virement|transfer|تحويل|carte|card|بطاقة/i, `${locale} ${key}`);
+      assert.doesNotMatch(line, /wafa|وفاكاش|carte|card|بطاقة/i, `${locale} ${key}`);
     }
   }
 });
 
-test('the card and the RIB are hidden for now', () => {
+test('the banner and step 1 name both Cash Plus and the bank transfer', () => {
+  const words = { fr: [/Cash Plus/, /virement/], en: [/Cash Plus/, /transfer/], ar: [/كاش بلوس/, /التحويل البنكي/] };
+  for (const locale of LOCALES) {
+    for (const key of ['creditsPage.manualPaymentOnly', 'creditsPage.manual.step1']) {
+      const line = translate(locale, key, { amount: '100', currency: 'MAD' });
+      for (const word of words[locale]) assert.match(line, word, `${locale} ${key}`);
+    }
+  }
+});
+
+test('the card is hidden for now, the RIB is shown', () => {
   assert.equal(methods.CARD_PAYMENT_SHOWN, false);
-  assert.equal(methods.RIB_SHOWN, false);
+  assert.equal(methods.RIB_SHOWN, true);
   // The pack button opens the Cash Plus order while the card is off.
   assert.match(page, /onClick=\{\(\) => \(CARD_PAYMENT_SHOWN \? handleCheckout\(p\.id\) : handleManualOrder\(p\.id\)\)\}/);
   // The card price, the second button and the card banner wait for the card.
   assert.match(page, /\{CARD_PAYMENT_SHOWN && showCardPrice && \(/);
   assert.match(page, /\{CARD_PAYMENT_SHOWN && manualOffered && \(/);
   assert.match(page, /\{CARD_PAYMENT_SHOWN && cardProvider \? \(/);
-  // Every RIB block waits for the transfer.
+  // Every RIB block sits behind the switch.
   const ribs = page.match(/<BankTransferDetails bank=/g) || [];
   const gated = page.match(/\{RIB_SHOWN && bankDetails && <BankTransferDetails bank=/g) || [];
   assert.equal(ribs.length, 2);
