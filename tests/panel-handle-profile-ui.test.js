@@ -72,6 +72,20 @@ test('the atelier card has the box, the warning and a disabled horizontal grain 
   assert.match(src, /disabled=\{[^}]*hasHandleProfile[^}]*\}/);
 });
 
+test('the atelier card hides the handle box and its warning for bars (1D)', () => {
+  const src = read('src/app/(site)/atelier/page.tsx');
+  const box = src.indexOf('checked={!!activeSheet.hasHandleProfile}');
+  const warning = src.indexOf("t('atelier.stock.handleLying')");
+  assert.ok(box > 0 && warning > box);
+  // The whole row, box and warning, sits under one 2D-only condition.
+  const open = src.lastIndexOf("{cutMode !== '1d' && (", box);
+  assert.ok(open > 0, 'the row is under a 2D-only condition');
+  // The condition opens on the row itself (box first), not on an earlier block.
+  assert.match(src.slice(open, box), /^\{cutMode !== '1d' && \(\s*<div className="flex flex-wrap items-center gap-x-3[^"]*">\s*<label[^>]*>\s*<input\s*type="checkbox"\s*$/);
+  // And closes right after the warning: </p>, its own )}, the row's </div>, then )}.
+  assert.match(src.slice(warning, warning + 400), /<\/p>\s*\)\}\s*<\/div>\s*\)\}/);
+});
+
 test('the atelier carries hasHandleProfile from a saved panel, to the card panel and in the list labels', () => {
   const src = read('src/app/(site)/atelier/page.tsx');
   // Choosing a saved panel copies the handle attribute onto the sheet.

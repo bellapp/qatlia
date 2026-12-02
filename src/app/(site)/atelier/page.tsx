@@ -2348,7 +2348,9 @@ const commitPanelName = () => {
               </div>
 
               {/* Integrated J handle: the two sides along the panel's height
-                  carry a moulded handle (see src/lib/panel-preset-rules.ts). */}
+                  carry a moulded handle (see src/lib/panel-preset-rules.ts).
+                  A sheet only: never shown for bars. */}
+              {cutMode !== '1d' && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 -mt-1">
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
@@ -2373,6 +2375,7 @@ const commitPanelName = () => {
                   <p role="status" className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">{t('atelier.stock.handleLying')}</p>
                 )}
               </div>
+              )}
 
               {/* The panel's name (on the plan, the PDF and in the list when
                   saved), its colour and its price. */}
