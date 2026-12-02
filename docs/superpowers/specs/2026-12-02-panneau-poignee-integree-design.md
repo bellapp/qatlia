@@ -78,7 +78,10 @@ On ne réutilise pas les stratégies actuelles du placeur (rectangles libres, ba
 - **Empreinte du calcul** (`plan-inputs.ts`, ligne de `s.hasGrain`) : elle inclut ce champ, pour qu'un plan déjà calculé soit refait quand on coche la case.
 - **Projets enregistrés :** ils gardent `sheets` tel quel, donc le champ revient avec le projet.
 - **`PlacedPiece`** : nouveau champ `handleSide?: 'left' | 'right'`, le bord de la feuille contre lequel la pièce est posée. Il est absent sur un panneau ordinaire.
-- **Ramage :** quand la case poignée est cochée, les réglages de ramage du panneau et le réglage « grain » des pièces sont ignorés par le calcul. L'orientation est déjà imposée. La carte panneau masque ou grise le ramage dans ce cas.
+- **Ramage avec poignée** (confirmé par le propriétaire) :
+  - **La case ramage reste utilisable** (décor bois). Le ramage est dessiné sur le plan et mentionné dans le PDF, comme aujourd'hui.
+  - **Son sens est forcé** « dans le sens de la hauteur », le seul compatible avec la poignée. Le choix « largeur » est grisé quand la poignée est cochée. Un panneau enregistré avec ramage en largeur et poignée est lu comme ramage en hauteur.
+  - **Le réglage « grain » des pièces est ignoré par le calcul** (`none`, `horizontal` compris) : la première mesure suit toujours la hauteur de la feuille.
 
 ### Calcul (approche A)
 
