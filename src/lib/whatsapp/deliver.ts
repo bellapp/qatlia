@@ -15,7 +15,7 @@ import { SEND_FAILED_KIND, recordOutbound } from '@/lib/whatsapp/store';
 /** A message carrying the advisor's number (redirect mode). */
 export const ADVISOR_LINK_KIND = 'redirect';
 
-export type DeliverKind = 'fixed' | 'assistant' | 'image_hint' | typeof ADVISOR_LINK_KIND | PhotoMessageKind;
+export type DeliverKind = 'fixed' | 'assistant' | 'image_hint' | 'album_missing' | typeof ADVISOR_LINK_KIND | PhotoMessageKind;
 
 export function describeError(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error';

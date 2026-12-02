@@ -519,3 +519,12 @@ test('looksLikeMeasurements: two sizes side by side, or numbers with length and 
     assert.equal(looksLikeMeasurements(text), false, text);
   }
 });
+
+test('an album is handled on its own (the route waits for its photos), unless a human has the chat', () => {
+  assert.deepEqual(run({ event: { kind: 'album', text: null } }), { action: 'album' });
+  assert.deepEqual(run({ event: { kind: 'album', text: null }, contact: { greetedAt: null } }), { action: 'album' });
+  assert.deepEqual(
+    run({ event: { kind: 'album', text: null }, contact: { handoffUntil: new Date(NOW.getTime() + 3600_000) } }),
+    { action: 'silent' },
+  );
+});

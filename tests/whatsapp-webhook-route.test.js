@@ -248,6 +248,7 @@ const ENV_KEYS = [
   'OPENROUTER_API_KEY',
   'OPENROUTER_MODEL',
   'WHATSAPP_REPLY_SETTLE_MS',
+  'WHATSAPP_ALBUM_WAIT_MS',
   'NEXT_PUBLIC_SUPABASE_URL',
   'SUPABASE_SERVICE_ROLE_KEY',
 ];
@@ -257,6 +258,8 @@ const CONFIGURED = {
   WHATSAPP_BOT_SCOPE: 'all',
   // No wait for a following message in the tests; the default has its own test.
   WHATSAPP_REPLY_SETTLE_MS: '0',
+  // No wait for the photos of an album either; the default has its own test.
+  WHATSAPP_ALBUM_WAIT_MS: '0',
   WHATSAPP_APP_SECRET: APP_SECRET,
   WHATSAPP_VERIFY_TOKEN: VERIFY_TOKEN,
   WHATSAPP_ACCESS_TOKEN: 'wa_access_token_5h1',
@@ -2224,4 +2227,87 @@ test('the "your plan comes here" text promises no delay', () => {
   for (const text of Object.values(COPY.planComing)) {
     assert.ok(!/دابا|secondes|ثواني|tout de suite|très vite|فالحين/.test(text), text);
   }
+});
+
+// « الحمد لله », 01/12/2026 22:09: an album of photos came as one unsupported
+// message, no photo followed, and the bot stayed silent for hours. ismail,
+// 01/12/2026 00:10: the same album marker, then his three photos one by one.
+const albumMessage = (id, from) => ({
+  from,
+  id,
+  type: 'unsupported',
+  errors: [{ code: 131051, title: 'Message type unknown' }],
+  unsupported: { type: 'album' },
+});
+
+test('an album whose photos never come gets one reply asking for the sheets one by one', async () => {
+  resetState();
+  greetedFr();
+  await withEnv(CONFIGURED, async () => {
+    const before = Date.now();
+    await POST(signedPost(messagesPayload([albumMessage('wamid.al1', WA_ID)])));
+    assert.deepEqual(state.sent.map((m) => m.body), [COPY.albumMissing.fr]);
+    assert.equal(state.outbound.at(-1).kind, 'album_missing');
+    // The photos looked for: the ones sent with the album, just before it or after it.
+    const lookup = state.inboundCounts.find((c) => c.kind === 'image');
+    assert.ok(lookup, 'photos looked up');
+    assert.ok(lookup.since.getTime() <= before - 20_000, 'photos sent just before the album count');
+  });
+});
+
+test('an album whose photos came after it gets no reply of its own: the photos are answered', async () => {
+  resetState();
+  greetedFr();
+  state.imageCount = 1;
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([albumMessage('wamid.al2', WA_ID)])));
+    assert.equal(state.sent.length, 0);
+  });
+});
+
+test('an album delivered with its photos is left to the photos, without even looking', async () => {
+  resetState();
+  greetedFr();
+  state.photoOutcome = 'silent';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([albumMessage('wamid.al3', WA_ID), imageMessage('wamid.al3p', WA_ID)])));
+    assert.equal(state.sent.length, 0);
+    assert.equal(state.photoCalls.length, 1);
+    assert.equal(state.inboundCounts.filter((c) => c.kind === 'image').length, 0);
+  });
+});
+
+test('an album as the very first message gets the reply in darija, and the contact counts as greeted', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: null, handoffUntil: null });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([albumMessage('wamid.al4', WA_ID)])));
+    assert.deepEqual(state.sent.map((m) => m.body), [COPY.albumMissing.ar]);
+    assert.equal(state.updates.filter((u) => u.patch.greetedAt instanceof Date).length, 1);
+  });
+});
+
+test('the wait for the photos of an album defaults to 20 s and reads WHATSAPP_ALBUM_WAIT_MS', () => {
+  const { getWhatsAppConfig } = loadTsModule('src/lib/whatsapp/config.ts');
+  const env = {
+    WHATSAPP_APP_SECRET: APP_SECRET,
+    WHATSAPP_VERIFY_TOKEN: VERIFY_TOKEN,
+    WHATSAPP_ACCESS_TOKEN: 'tok',
+    WHATSAPP_PHONE_NUMBER_ID: PHONE_NUMBER_ID,
+  };
+  assert.equal(getWhatsAppConfig(env).albumWaitMs, 20_000);
+  assert.equal(getWhatsAppConfig({ ...env, WHATSAPP_ALBUM_WAIT_MS: '0' }).albumWaitMs, 0);
+  assert.equal(getWhatsAppConfig({ ...env, WHATSAPP_ALBUM_WAIT_MS: '15000' }).albumWaitMs, 15_000);
+  assert.equal(getWhatsAppConfig({ ...env, WHATSAPP_ALBUM_WAIT_MS: 'abc' }).albumWaitMs, 20_000);
+  assert.equal(getWhatsAppConfig({ ...env, WHATSAPP_ALBUM_WAIT_MS: '50000' }).albumWaitMs, 20_000, 'never more than 30 s');
+});
+
+test('an album delivered with a text but no photo still asks for the sheets', async () => {
+  resetState();
+  greetedFr();
+  state.assistantResult = () => ({ reply: 'Merci !', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([albumMessage('wamid.al5', WA_ID), textMessage('wamid.al5t', WA_ID, 'voilà mes fiches')])));
+    assert.equal(state.sent[0].body, COPY.albumMissing.fr);
+  });
 });

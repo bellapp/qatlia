@@ -227,6 +227,8 @@ export const COPY: {
   redirect: Record<Lang, string>;
   imageHint: Record<Lang, string>;
   mediaHandoff: Record<Lang, string>;
+  /** Photos sent as an album that never came through: the sheets one by one. */
+  albumMissing: Record<Lang, string>;
   /** A voice note the bot could not hear (download, format, transcription, daily cap). */
   voiceUnclear: Record<Lang, string>;
   fallback: Record<Lang, string>;
@@ -309,6 +311,12 @@ ${PACK_LINES_AR}
   mediaHandoff: {
     fr: `Je ne peux pas ouvrir ce message 🙏 Envoyez-moi plutôt la photo de votre fiche de débit, ou écrivez-moi. Un conseiller peut aussi vous répondre.`,
     ar: `ما قدرتش نحل هاد الرسالة 🙏 صيفط ليا تصويرة ورقة القياسات، ولا كتب ليا. ومستشار يقدر يجاوبك حتى هو.`,
+  },
+
+  // « الحمد لله », 01/12/2026: his album of photos never reached the bot.
+  albumMissing: {
+    fr: `Vos photos ne me sont pas arrivées 🙏 Envoyez chaque feuille à part, l'une après l'autre 📸`,
+    ar: `التصاور ما وصلاتنيش 🙏 صيفط كل ورقة بوحدها، وحدة من بعد وحدة 📸`,
   },
 
   voiceUnclear: {
