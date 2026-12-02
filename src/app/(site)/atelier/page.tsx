@@ -2807,42 +2807,21 @@ const commitPanelName = () => {
                           />
                         )}
 
-                        {/* Handle panel (J): the two profiled edges, drawn as solid dark
-                            bands — not dashed or blue, so they never read as chants. */}
-                        {activeSheet.hasHandleProfile && (
-                          <g data-testid="sheet-handle-profile" pointerEvents="none" fill={isDark ? '#94A3B8' : '#334155'}>
-                            <rect x="0" y="0" width="1.2" height={activeSheet.height} />
-                            <rect x={activeSheet.width - 1.2} y="0" width="1.2" height={activeSheet.height} />
+                        {/* Layers, bottom to top: offcut rects, piece rects (+ chants),
+                            the handle profile, then every text (offcut measures, piece
+                            labels), so the band covers the pieces' handle edge but never
+                            a measure. */}
+                        {result.offcuts && result.offcuts.filter(o => o.sheetIndex === activeSheetIndex).map((off) => (
+                          <g key={off.id} data-testid="offcut-svg-group" data-offcut-id={off.id}>
+                            <rect data-testid="offcut-svg-rect" data-offcut-id={off.id} data-offcut-width={off.width} data-offcut-height={off.height} x={off.x} y={off.y} width={off.width} height={off.height}
+                              fill={isDark ? 'url(#hatchD)' : 'url(#hatchL)'}
+                              stroke={isDark ? '#2D3A5C' : '#94A3B8'} strokeWidth="0.4" strokeDasharray="2 2" opacity="0.8" />
                           </g>
-                        )}
-
-                        {result.offcuts && result.offcuts.filter(o => o.sheetIndex === activeSheetIndex).map((off) => {
-                          const measures = sideMeasures(off, {
-                            width: shortMeasure(formatDisplayValue(off.width, displayUnit)),
-                            height: shortMeasure(formatDisplayValue(off.height, displayUnit)),
-                          }, SCREEN_MEASURES);
-                          return (
-                            <g key={off.id} data-testid="offcut-svg-group" data-offcut-id={off.id}>
-                              <rect data-testid="offcut-svg-rect" data-offcut-id={off.id} data-offcut-width={off.width} data-offcut-height={off.height} x={off.x} y={off.y} width={off.width} height={off.height}
-                                fill={isDark ? 'url(#hatchD)' : 'url(#hatchL)'}
-                                stroke={isDark ? '#2D3A5C' : '#94A3B8'} strokeWidth="0.4" strokeDasharray="2 2" opacity="0.8" />
-                              {off.width>=14 && off.height>=10 && (
-                                <PlanMeasures measures={measures} fill={isDark ? '#5B7DA6' : '#64748B'} />
-                              )}
-                            </g>
-                          );
-                        })}
+                        ))}
 
                         {result.placedPieces.filter(p => p.sheetIndex === activeSheetIndex).map((p) => {
                           const col = p.color || PIECE_COLOR_PALETTE[(p.pieceNumber - 1) % PIECE_COLOR_PALETTE.length];
                           const gradId = `g_${p.sheetIndex}_${p.pieceNumber}`;
-                          const minSide = Math.min(p.width, p.height);
-                          const ink = isDark ? '#050A14' : '#1E293B';
-                          // Each measure along its side, "#N" in the middle (src/lib/cutting/side-measures.ts).
-                          const measures = sideMeasures(p, {
-                            width: shortMeasure(formatDisplayValue(p.width, displayUnit)),
-                            height: shortMeasure(formatDisplayValue(p.height, displayUnit)),
-                          }, { ...SCREEN_MEASURES, number: { text: `#${p.pieceNumber}`, font: Math.min(5.5, Math.max(2.5, minSide / 12)) } });
                           const edgePath = (showEdges ? edgeLines(p) : []).map((l) => `M${l.x1} ${l.y1}L${l.x2} ${l.y2}`).join('');
                           return (
                             <g key={`${p.sheetIndex}_${p.pieceNumber}`}>
@@ -2860,12 +2839,47 @@ const commitPanelName = () => {
                                   <path d={edgePath} stroke={EDGE_COLOR} strokeWidth={EDGE_STROKE_CM} strokeDasharray={EDGE_DASH_CM.join(' ')} />
                                 </g>
                               )}
-                              {options.showLabels && (<>
-                                <text x={measures.number.x} y={measures.number.y} textAnchor="middle" dominantBaseline="central"
-                                  fill={ink} fontSize={measures.number.font}
-                                  fontWeight="black" fontFamily="monospace">#{p.pieceNumber}</text>
-                                <PlanMeasures measures={measures} fill={ink} />
-                              </>)}
+                            </g>
+                          );
+                        })}
+
+                        {/* Handle panel (J): the two profiled edges, solid dark bands over
+                            the pieces (the handle side is part of each edge piece) and
+                            under the texts. Not dashed or blue, so never read as chants. */}
+                        {activeSheet.hasHandleProfile && (
+                          <g data-testid="sheet-handle-profile" pointerEvents="none" fill={isDark ? '#94A3B8' : '#334155'}>
+                            <rect x="0" y="0" width="1.2" height={activeSheet.height} />
+                            <rect x={activeSheet.width - 1.2} y="0" width="1.2" height={activeSheet.height} />
+                          </g>
+                        )}
+
+                        {result.offcuts && result.offcuts.filter(o => o.sheetIndex === activeSheetIndex).map((off) => {
+                          if (!(off.width >= 14 && off.height >= 10)) return null;
+                          const measures = sideMeasures(off, {
+                            width: shortMeasure(formatDisplayValue(off.width, displayUnit)),
+                            height: shortMeasure(formatDisplayValue(off.height, displayUnit)),
+                          }, SCREEN_MEASURES);
+                          return (
+                            <g key={off.id} data-testid="offcut-svg-measures" data-offcut-id={off.id}>
+                              <PlanMeasures measures={measures} fill={isDark ? '#5B7DA6' : '#64748B'} />
+                            </g>
+                          );
+                        })}
+
+                        {options.showLabels && result.placedPieces.filter(p => p.sheetIndex === activeSheetIndex).map((p) => {
+                          const minSide = Math.min(p.width, p.height);
+                          const ink = isDark ? '#050A14' : '#1E293B';
+                          // Each measure along its side, "#N" in the middle (src/lib/cutting/side-measures.ts).
+                          const measures = sideMeasures(p, {
+                            width: shortMeasure(formatDisplayValue(p.width, displayUnit)),
+                            height: shortMeasure(formatDisplayValue(p.height, displayUnit)),
+                          }, { ...SCREEN_MEASURES, number: { text: `#${p.pieceNumber}`, font: Math.min(5.5, Math.max(2.5, minSide / 12)) } });
+                          return (
+                            <g key={`${p.sheetIndex}_${p.pieceNumber}`} data-testid="piece-svg-label">
+                              <text x={measures.number.x} y={measures.number.y} textAnchor="middle" dominantBaseline="central"
+                                fill={ink} fontSize={measures.number.font}
+                                fontWeight="black" fontFamily="monospace">#{p.pieceNumber}</text>
+                              <PlanMeasures measures={measures} fill={ink} />
                             </g>
                           );
                         })}

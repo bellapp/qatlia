@@ -31,11 +31,25 @@ test('the two bands sit at x=0 and at the right edge, 1.2 cm wide, over the shee
   assert.match(block, /pointerEvents="none"/);
 });
 
-test('the profile is drawn over the sheet, under the pieces', () => {
-  const bg = SVG.indexOf('sheetBgD)');
-  const profile = SVG.indexOf('data-testid="sheet-handle-profile"');
-  const pieces = SVG.indexOf('result.placedPieces.filter');
-  assert.ok(bg < profile && profile < pieces);
+test('the profile is drawn over the sheet and the pieces, under every text', () => {
+  const at = (marker) => {
+    const i = SVG.indexOf(marker);
+    assert.ok(i > 0, `${marker} is in the plan SVG`);
+    return i;
+  };
+  const bg = at('sheetBgD)');
+  const offcutRects = at('data-testid="offcut-svg-rect"');
+  const pieceRects = at('<rect x={p.x} y={p.y}');
+  const edges = at('data-testid="cut-plan-edges"');
+  const profile = at('data-testid="sheet-handle-profile"');
+  const offcutMeasures = at('data-testid="offcut-svg-measures"');
+  const pieceLabels = at('data-testid="piece-svg-label"');
+  assert.ok(bg < offcutRects && offcutRects < pieceRects && pieceRects < edges, 'rects first');
+  assert.ok(edges < profile, 'the band is over the pieces and their chants');
+  assert.ok(profile < offcutMeasures && profile < pieceLabels, 'the band is under offcut measures and piece labels');
+  // No text before the band: every <text> / PlanMeasures comes after it.
+  assert.equal(SVG.slice(0, profile).includes('<text'), false);
+  assert.equal(SVG.slice(0, profile).includes('<PlanMeasures'), false);
 });
 
 test('the plan legend names the handle panel', () => {
