@@ -30,6 +30,8 @@ export interface PanelPresetRow {
   grain_orientation: GrainOrientation | null;
   /** MAD per panel (migration 015); absent when that migration is not applied yet. */
   price_per_sheet?: number | string | null;
+  /** Integrated J handle (migration 024); absent when that migration is not applied yet. */
+  has_handle_profile?: boolean;
   created_at?: string;
 }
 
@@ -43,12 +45,15 @@ export interface AccountPanelPreset {
   color?: string;
   hasGrain?: boolean;
   grainOrientation?: GrainOrientation;
+  hasHandleProfile?: boolean;
   pricePerSheet?: number;
 }
 
 /** The columns before migration 015, read while it is not applied yet. */
 export const LEGACY_PRESET_COLUMNS = 'id, user_id, name, height, width, material, color, has_grain, grain_orientation, created_at';
-export const PRESET_COLUMNS = `${LEGACY_PRESET_COLUMNS}, price_per_sheet`;
+/** The columns of migration 015, read while migration 024 is not applied yet. */
+export const PRICE_PRESET_COLUMNS = `${LEGACY_PRESET_COLUMNS}, price_per_sheet`;
+export const PRESET_COLUMNS = `${PRICE_PRESET_COLUMNS}, has_handle_profile`;
 
 export function toAccountPreset(row: PanelPresetRow): AccountPanelPreset {
   return {
@@ -59,7 +64,11 @@ export function toAccountPreset(row: PanelPresetRow): AccountPanelPreset {
     width: Number(row.width),
     material: row.material,
     ...(row.color ? { color: row.color } : {}),
-    ...(row.has_grain ? { hasGrain: true, grainOrientation: row.grain_orientation === 'horizontal' ? 'horizontal' : 'vertical' } : {}),
+    ...(row.has_handle_profile ? { hasHandleProfile: true } : {}),
+    // A handle panel's grain always runs along its height.
+    ...(row.has_grain
+      ? { hasGrain: true, grainOrientation: row.grain_orientation === 'horizontal' && !row.has_handle_profile ? 'horizontal' : 'vertical' }
+      : {}),
     // NUMERIC comes back from PostgREST as a string.
     ...(row.price_per_sheet !== null && row.price_per_sheet !== undefined && Number.isFinite(Number(row.price_per_sheet))
       ? { pricePerSheet: Number(row.price_per_sheet) }
@@ -77,6 +86,8 @@ export const PresetInputSchema = z.object({
   color: z.string().max(PRESET_COLOR_MAX_CHARS).nullable().optional(),
   hasGrain: z.boolean().nullable().optional(),
   grainOrientation: z.enum(['vertical', 'horizontal']).nullable().optional(),
+  /** Integrated J handle on the two sides along the height. */
+  hasHandleProfile: z.boolean().nullable().optional(),
   /** MAD per panel; null or absent: the catalog price per m² applies. */
   pricePerSheet: z.number().finite().min(0).max(MAX_UNIT_PRICE).nullable().optional(),
 });
@@ -92,6 +103,7 @@ export type PresetInput = z.infer<typeof PresetInputSchema>;
 export function toPresetRow(userId: string, input: PresetInput): Omit<PanelPresetRow, 'id' | 'created_at'> {
   const color = input.color?.trim().replace(/\s+/g, ' ') || null;
   const hasGrain = input.hasGrain === true;
+  const hasHandleProfile = input.hasHandleProfile === true;
   return {
     user_id: userId,
     name: input.name,
@@ -100,21 +112,29 @@ export function toPresetRow(userId: string, input: PresetInput): Omit<PanelPrese
     material: input.material || 'mdf',
     color,
     has_grain: hasGrain,
-    grain_orientation: hasGrain ? (input.grainOrientation === 'horizontal' ? 'horizontal' : 'vertical') : null,
+    // A handle panel's grain always runs along its height.
+    grain_orientation: hasGrain ? (input.grainOrientation === 'horizontal' && !hasHandleProfile ? 'horizontal' : 'vertical') : null,
     // Only sent when set, so a save without a price still works before migration 015.
     ...(typeof input.pricePerSheet === 'number' ? { price_per_sheet: toStoredPrice(input.pricePerSheet) } : {}),
+    // Only sent when ticked, so a save without it still works before migration 024.
+    ...(hasHandleProfile ? { has_handle_profile: true } : {}),
   };
 }
 
 /**
  * The columns an edit of a whole panel writes: every attribute, the price
- * included (`null` when the edit has none, which takes it off). The id, the
- * owner and the creation date stay as they are.
+ * included (`null` when the edit has none, which takes it off) and the handle
+ * (`false` when unticked, so unticking is saved). The id, the owner and the
+ * creation date stay as they are.
  */
 export function toPresetUpdate(input: PresetInput): Omit<PanelPresetRow, 'id' | 'user_id' | 'created_at'> {
   const { user_id: _owner, ...row } = toPresetRow('', input);
   void _owner;
-  return { ...row, price_per_sheet: typeof input.pricePerSheet === 'number' ? toStoredPrice(input.pricePerSheet) : null };
+  return {
+    ...row,
+    price_per_sheet: typeof input.pricePerSheet === 'number' ? toStoredPrice(input.pricePerSheet) : null,
+    has_handle_profile: input.hasHandleProfile === true,
+  };
 }
 
 /** Writes need the service role; without it the account store is "not ready". */
@@ -123,7 +143,7 @@ export function createPresetsDb(): SupabaseClient | null {
   return config ? createAdminClient(config.url, config.serviceRoleKey) : null;
 }
 
-/** True when a column does not exist yet (migration 015 not applied). */
+/** True when a column does not exist yet (migration 015 or 024 not applied). */
 export function isMissingColumnError(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
   if (error.code === '42703' || error.code === 'PGRST204') return true;
@@ -131,15 +151,42 @@ export function isMissingColumnError(error: { code?: string; message?: string } 
 }
 
 /**
- * The artisan's presets, oldest first. Before migration 015 the price column
- * does not exist: the presets are then read without it rather than lost.
+ * The artisan's presets, oldest first. Before migration 024 the handle column
+ * does not exist, and before 015 the price column either: the presets are then
+ * read without them rather than lost.
  */
 export async function selectUserPresets(db: SupabaseClient, userId: string) {
   const query = (columns: string) =>
     db.from('panel_presets').select(columns).eq('user_id', userId).order('created_at', { ascending: true });
   const first = await query(PRESET_COLUMNS);
   if (!first.error || !isMissingColumnError(first.error)) return first;
+  const second = await query(PRICE_PRESET_COLUMNS);
+  if (!second.error || !isMissingColumnError(second.error)) return second;
   return query(LEGACY_PRESET_COLUMNS);
+}
+
+/**
+ * Inserts presets and returns them. While migration 024 is not applied, rows
+ * without the handle go in all the same, read back without that column; while
+ * 015 is not applied either, they go in without their price. A row with the
+ * handle needs 024 and fails until then.
+ */
+export async function insertUserPresets(db: SupabaseClient, rows: Array<Record<string, unknown>>) {
+  const insert = (values: Array<Record<string, unknown>>, columns: string) =>
+    db.from('panel_presets').insert(values).select(columns);
+  const first = await insert(rows, PRESET_COLUMNS);
+  if (!first.error || !isMissingColumnError(first.error)) return first;
+  if (!rows.some((row) => row.has_handle_profile)) {
+    const second = await insert(rows, PRICE_PRESET_COLUMNS);
+    if (!second.error || !isMissingColumnError(second.error)) return second;
+  }
+  return insert(
+    rows.map(({ price_per_sheet: _price, ...row }) => {
+      void _price;
+      return row;
+    }),
+    LEGACY_PRESET_COLUMNS,
+  );
 }
 
 /** True when the table does not exist yet (migration 011 not applied). */

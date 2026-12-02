@@ -59,7 +59,7 @@ import {
 } from '@/lib/panel-presets';
 import { listPanelFor, saveActionFor, typedPanelPrice } from '@/lib/atelier-panel-choice';
 import { STOCK_MATERIAL_VALUES } from '@/lib/panel-form';
-import { savedPriceChange } from '@/lib/panel-preset-rules';
+import { isLyingHandlePanel, savedPriceChange } from '@/lib/panel-preset-rules';
 import { usePanelPresets } from '@/lib/use-panel-presets';
 import { OptionsPanel } from '@/components/OptionsPanel';
 import { PiecesManager } from '@/components/PiecesManager';
@@ -460,7 +460,8 @@ export default function Dashboard() {
     material: activeSheet.material ?? undefined,
     color: activeSheet.color?.trim() || undefined,
     hasGrain: !!activeSheet.hasGrain,
-    grainOrientation: activeSheet.hasGrain ? (activeSheet.grainOrientation ?? 'vertical') : undefined,
+    grainOrientation: activeSheet.hasGrain ? (activeSheet.hasHandleProfile ? 'vertical' : (activeSheet.grainOrientation ?? 'vertical')) : undefined,
+    ...(activeSheet.hasHandleProfile ? { hasHandleProfile: true } : {}),
     pricePerSheet: typedPanelPrice(panelPriceDraft, activeSheet.pricePerSheet),
   };
   const listPanel = listPanelFor(cardPanel, savedPresets, pickedPresetId);
@@ -528,7 +529,8 @@ const commitPanelName = () => {
   const presetDetails = (p: PanelPreset) =>
     [
       p.color?.trim(),
-      p.hasGrain ? t(p.grainOrientation === 'horizontal' ? 'atelier.stock.grainHorizontal' : 'atelier.stock.grainVertical') : null,
+      p.hasGrain ? t(p.grainOrientation === 'horizontal' && !p.hasHandleProfile ? 'atelier.stock.grainHorizontal' : 'atelier.stock.grainVertical') : null,
+      p.hasHandleProfile ? t('atelier.stock.handleBadge') : null,
       isPanelPrice(p.pricePerSheet) ? t('atelier.stock.presetPriceTag', { price: n(p.pricePerSheet) }) : null,
     ]
       .filter(Boolean)
@@ -2202,10 +2204,14 @@ const commitPanelName = () => {
                     onChange={(e) => {
                       const preset = allPresets.find((p) => p.id === e.target.value);
                       if (!preset) return;
-                      // A saved panel brings its grain, its colour and its price back.
-                      const grain = { hasGrain: !!preset.hasGrain, grainOrientation: preset.hasGrain ? preset.grainOrientation ?? 'vertical' : undefined };
-                      const { pricePerSheet: _previousPrice, ...withoutPrice } = activeSheet;
+                      // A saved panel brings its grain, its handle, its colour and its price back.
+                      const grain = {
+                        hasGrain: !!preset.hasGrain,
+                        grainOrientation: preset.hasGrain ? (preset.hasHandleProfile ? 'vertical' : preset.grainOrientation ?? 'vertical') : undefined,
+                      };
+                      const { pricePerSheet: _previousPrice, hasHandleProfile: _previousHandle, ...withoutPrice } = activeSheet;
                       void _previousPrice;
+                      void _previousHandle;
                       const nextSheet: Sheet = {
                         ...withoutPrice,
                         label: preset.name,
@@ -2213,6 +2219,7 @@ const commitPanelName = () => {
                         width: preset.width,
                         material: (preset.material as MaterialType) || activeSheet.material,
                         ...grain,
+                        ...(preset.hasHandleProfile ? { hasHandleProfile: true } : {}),
                         color: preset.color || undefined,
                         ...(isPanelPrice(preset.pricePerSheet) ? { pricePerSheet: preset.pricePerSheet } : {}),
                       };
@@ -2325,15 +2332,44 @@ const commitPanelName = () => {
                         key={dir}
                         type="button"
                         onClick={() => setSheets([{ ...activeSheet, grainOrientation: dir }])}
+                        // A handle panel's grain always runs along its height.
+                        disabled={dir === 'horizontal' && !!activeSheet.hasHandleProfile}
                         // No direction set yet (just ticked) is vertical, as
                         // the plan and the panel drawing already treat it.
                         aria-pressed={(activeSheet.grainOrientation ?? 'vertical') === dir}
-                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${(activeSheet.grainOrientation ?? 'vertical') === dir ? 'bg-brand-400 text-slate-950' : 'text-slate-500 hover:text-slate-300'}`}
+                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed ${(activeSheet.grainOrientation ?? 'vertical') === dir ? 'bg-brand-400 text-slate-950' : 'text-slate-500 hover:text-slate-300'}`}
                       >
                         {t(`atelier.stock.grain${dir === 'vertical' ? 'Vertical' : 'Horizontal'}`)}
                       </button>
                     ))}
                   </div>
+                )}
+              </div>
+
+              {/* Integrated J handle: the two sides along the panel's height
+                  carry a moulded handle (see src/lib/panel-preset-rules.ts). */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 -mt-1">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={!!activeSheet.hasHandleProfile}
+                    onChange={(e) => {
+                      const { hasHandleProfile: _previousHandle, ...withoutHandle } = activeSheet;
+                      void _previousHandle;
+                      // Ticked, the grain (if any, even one switched off) goes back along the height.
+                      setSheets([
+                        e.target.checked
+                          ? { ...withoutHandle, hasHandleProfile: true, ...(activeSheet.grainOrientation ? { grainOrientation: 'vertical' as const } : {}) }
+                          : withoutHandle,
+                      ]);
+                    }}
+                    aria-label={t('atelier.stock.handleToggleAria')}
+                    className="rounded text-brand-500 bg-studio-field border-studio-border-hover w-3.5 h-3.5"
+                  />
+                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">{t('atelier.stock.handleToggle')}</span>
+                </label>
+                {isLyingHandlePanel(activeSheet) && (
+                  <p role="status" className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">{t('atelier.stock.handleLying')}</p>
                 )}
               </div>
 

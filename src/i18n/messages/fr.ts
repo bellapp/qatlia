@@ -322,6 +322,10 @@ export const fr = {
       grainOrientationAria: 'Sens du ramage du panneau',
       grainVertical: 'Ramage vertical',
       grainHorizontal: 'Ramage horizontal',
+      handleToggle: 'Poignée intégrée (J)',
+      handleToggleAria: 'Le panneau a une poignée J sur les deux côtés de sa hauteur',
+      handleLying: 'La poignée suit la hauteur : mettez la grande mesure en premier.',
+      handleBadge: 'Poignée J',
       heightLabel: 'Hauteur (Y) — {unit}',
       widthLabel: 'Largeur (X) — {unit}',
       lengthLabel: 'Longueur ({unit})',
@@ -398,6 +402,7 @@ export const fr = {
       fallbackName: 'Pièce {index}',
       noStock: 'pas assez de panneaux en stock',
       more: '+ {count} autres pièces non placées',
+      handleBothSides: 'aussi large que le panneau : elle toucherait les deux poignées',
     },
     plan: {
       sheetTab: 'Panneau {index}',
@@ -410,6 +415,7 @@ export const fr = {
       zoomLevelAria: 'Niveau de zoom',
       edgeLegend: 'Chant à plaquer',
       edgeToggle: 'Afficher et imprimer les chants',
+      handlePanel: 'Panneau à poignée J',
     },
     exports: {
       csv: 'CSV',

@@ -38,6 +38,7 @@ export function PanelRow({ preset, unit, confirmingDelete, disabled = false, onE
           {preset.hasGrain ? (
             <span className={TAG}>{t(preset.grainOrientation === 'horizontal' ? 'atelier.stock.grainHorizontal' : 'atelier.stock.grainVertical')}</span>
           ) : null}
+          {preset.hasHandleProfile ? <span className={TAG}>{t('atelier.stock.handleBadge')}</span> : null}
           {isPanelPrice(preset.pricePerSheet) ? (
             <span className="px-2 py-0.5 rounded-md bg-brand-400/10 border border-brand-500/25 text-[11px] font-mono font-bold text-brand-600 dark:text-brand-400">
               {t('atelier.stock.presetPriceTag', { price: n(preset.pricePerSheet) })}

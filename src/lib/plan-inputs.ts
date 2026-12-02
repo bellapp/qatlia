@@ -42,6 +42,8 @@ export function planInputsKey({ pieces, sheets, options, cutMode }: PlanInputs):
   });
   const sheetKeys = sheets.map((s) => [
     s.height, s.width, s.margin ?? 0, s.material ?? '', s.quantity ?? 1, !!s.hasGrain, s.hasGrain ? s.grainOrientation ?? '' : '',
+    // Only when ticked: the key of a project without a handle panel does not change.
+    ...(s.hasHandleProfile ? [true] : []),
   ]);
   const optionKey = [
     options.kerfWidth, !!options.singleSheetOnly, !!options.considerMaterial, !!options.edgeBanding, !!options.grainDirection,

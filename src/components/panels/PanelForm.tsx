@@ -5,9 +5,9 @@ import { useLocale } from '@/components/LocaleProvider';
 import { materialLabelKey } from '@/i18n/domain';
 import type { TranslationKey } from '@/i18n';
 import { PANEL_NAME_MAX_CHARS, STOCK_MATERIAL_VALUES, applyShortcut, parsePanelForm, type PanelFormError, type PanelFormValues } from '@/lib/panel-form';
-import { PRESET_COLOR_MAX_CHARS } from '@/lib/panel-preset-rules';
+import { PRESET_COLOR_MAX_CHARS, isLyingHandlePanel } from '@/lib/panel-preset-rules';
 import type { NewPanelPreset, PanelPreset } from '@/lib/panel-presets';
-import type { DisplayUnit } from '@/lib/units';
+import { parseDisplayInputToCanonical, type DisplayUnit } from '@/lib/units';
 
 interface PanelFormProps {
   /** Prefix of the field ids, unique on the page (two forms can be open). */
@@ -50,6 +50,14 @@ export function PanelForm({ idPrefix, initial, unit, submitLabel, busy, error, o
   const materials: readonly string[] = STOCK_MATERIAL_VALUES.includes(values.material as (typeof STOCK_MATERIAL_VALUES)[number])
     ? STOCK_MATERIAL_VALUES
     : [...STOCK_MATERIAL_VALUES, values.material];
+
+  // The size as typed (a decimal comma reads as a point), to tell a handle panel lying down.
+  const typedCm = (value: string) => parseDisplayInputToCanonical(value.trim().replace(',', '.'), unit);
+  const typedHeight = typedCm(values.height);
+  const typedWidth = typedCm(values.width);
+  const handleLying =
+    typedHeight !== null && typedWidth !== null &&
+    isLyingHandlePanel({ height: typedHeight, width: typedWidth, hasHandleProfile: values.hasHandleProfile });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -178,15 +186,45 @@ export function PanelForm({ idPrefix, initial, unit, submitLabel, busy, error, o
                     name={id('grain-orientation')}
                     checked={values.grainOrientation === orientation}
                     onChange={() => set('grainOrientation', orientation)}
-                    className="w-4 h-4 accent-brand-500"
+                    // A handle panel's grain always runs along its height.
+                    disabled={orientation === 'horizontal' && values.hasHandleProfile}
+                    className="w-4 h-4 accent-brand-500 disabled:opacity-50"
                   />
-                  <label htmlFor={id(`grain-${orientation}`)} className="text-sm text-slate-800 dark:text-slate-200">
+                  <label
+                    htmlFor={id(`grain-${orientation}`)}
+                    className={`text-sm text-slate-800 dark:text-slate-200 ${orientation === 'horizontal' && values.hasHandleProfile ? 'opacity-50' : ''}`}
+                  >
                     {t(orientation === 'horizontal' ? 'atelier.stock.grainHorizontal' : 'atelier.stock.grainVertical')}
                   </label>
                 </div>
               ))}
             </div>
           </fieldset>
+        ) : null}
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex min-h-10 items-center gap-2.5">
+          <input
+            id={id('handle')}
+            type="checkbox"
+            checked={values.hasHandleProfile}
+            aria-describedby={handleLying ? id('handle-lying') : undefined}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              // Ticked, the grain (if any) goes back along the height.
+              setValues((current) => ({
+                ...current,
+                hasHandleProfile: checked,
+                grainOrientation: checked ? 'vertical' : current.grainOrientation,
+              }));
+            }}
+            className="w-4 h-4 accent-brand-500"
+          />
+          <label htmlFor={id('handle')} className="text-sm text-slate-800 dark:text-slate-200">{t('atelier.stock.handleToggle')}</label>
+        </div>
+        {handleLying ? (
+          <p id={id('handle-lying')} role="status" className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">{t('atelier.stock.handleLying')}</p>
         ) : null}
       </div>
 

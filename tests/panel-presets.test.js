@@ -14,14 +14,17 @@ const OTHER_UUID = '99999999-8888-7777-6666-555555555555';
 const PRESET_ID = '22222222-3333-4444-8888-555555555555';
 const OTHER_PRESET_ID = '33333333-3333-4444-8888-555555555555';
 
-const state = { user: null, rows: [], tableMissing: false, nextId: 1 };
+const state = { user: null, rows: [], tableMissing: false, handleColumnMissing: false, nextId: 1 };
 
 function resetState() {
   state.user = null;
   state.rows = [];
   state.tableMissing = false;
+  state.handleColumnMissing = false;
   state.nextId = 1;
 }
+
+const MISSING_HANDLE_COLUMN = { code: '42703', message: 'column panel_presets.has_handle_profile does not exist' };
 
 const MISSING = { code: 'PGRST205', message: "Could not find the table 'public.panel_presets' in the schema cache" };
 
@@ -29,8 +32,13 @@ const MISSING = { code: 'PGRST205', message: "Could not find the table 'public.p
 function panelPresetsTable() {
   const filters = [];
   let action = { kind: 'select' };
+  let columns = '';
   const run = () => {
     if (state.tableMissing) return { data: null, error: MISSING };
+    const writesHandle = action.kind === 'insert' && action.rows.some((row) => 'has_handle_profile' in row);
+    if (state.handleColumnMissing && (columns.includes('has_handle_profile') || writesHandle)) {
+      return { data: null, error: MISSING_HANDLE_COLUMN };
+    }
     const match = (row) => filters.every(([col, value]) => row[col] === value);
     if (action.kind === 'insert') {
       const created = action.rows.map((row) => ({ id: `00000000-0000-4000-8000-${String(state.nextId++).padStart(12, '0')}`, created_at: new Date().toISOString(), ...row }));
@@ -45,7 +53,7 @@ function panelPresetsTable() {
     return { data: state.rows.filter(match), error: null };
   };
   const query = {
-    select: () => query,
+    select: (cols = '') => ((columns = cols), query),
     eq: (col, value) => {
       filters.push([col, value]);
       return query;
@@ -191,6 +199,28 @@ test('an identical panel is reported as a duplicate and not stored', async () =>
   assert.deepEqual(body.created, []);
   assert.deepEqual(body.duplicates, [{ name: 'Copie', existingName: 'MDF blanc' }]);
   assert.equal(state.rows.length, 1);
+});
+
+test('before the handle column exists, panels without the handle are still saved and listed', async () => {
+  resetState();
+  state.user = { id: UUID };
+  state.handleColumnMissing = true;
+  const created = await (await listRoute().POST(post([{ name: 'MDF blanc', ...MDF_WHITE }]))).json();
+  assert.equal(created.created.length, 1);
+  assert.equal(state.rows.length, 1);
+
+  const listed = await (await listRoute().GET(new Request('https://qatlia.example/api/panel-presets'))).json();
+  assert.equal(listed.success, true);
+  assert.ok(listed.presets.some((preset) => preset.name === 'MDF blanc'));
+});
+
+test('before the handle column exists, a panel with the handle is refused, not half saved', async () => {
+  resetState();
+  state.user = { id: UUID };
+  state.handleColumnMissing = true;
+  const res = await listRoute().POST(post([{ name: 'Poignée J', ...MDF_WHITE, hasHandleProfile: true }]));
+  assert.equal(res.status, 503);
+  assert.equal(state.rows.length, 0);
 });
 
 test('another artisan\'s identical panel is not a duplicate of mine', async () => {
