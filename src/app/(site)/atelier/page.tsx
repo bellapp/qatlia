@@ -2807,6 +2807,15 @@ const commitPanelName = () => {
                           />
                         )}
 
+                        {/* Handle panel (J): the two profiled edges, drawn as solid dark
+                            bands — not dashed or blue, so they never read as chants. */}
+                        {activeSheet.hasHandleProfile && (
+                          <g data-testid="sheet-handle-profile" pointerEvents="none" fill={isDark ? '#94A3B8' : '#334155'}>
+                            <rect x="0" y="0" width="1.2" height={activeSheet.height} />
+                            <rect x={activeSheet.width - 1.2} y="0" width="1.2" height={activeSheet.height} />
+                          </g>
+                        )}
+
                         {result.offcuts && result.offcuts.filter(o => o.sheetIndex === activeSheetIndex).map((off) => {
                           const measures = sideMeasures(off, {
                             width: shortMeasure(formatDisplayValue(off.width, displayUnit)),
@@ -2884,6 +2893,12 @@ const commitPanelName = () => {
                         </p>
                       )}
                     </div>
+                  )}
+                  {activeSheet.hasHandleProfile && (
+                    <p data-testid="cut-plan-handle-legend" className="flex items-center gap-2 border-t border-studio-border px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <span aria-hidden="true" className="inline-block h-4 w-1.5 rounded-sm bg-slate-700 dark:bg-slate-400" />
+                      {t('atelier.plan.handlePanel')}
+                    </p>
                   )}
                 </div>
 
