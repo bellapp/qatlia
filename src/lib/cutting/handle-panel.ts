@@ -1,0 +1,207 @@
+// Panneau à poignée intégrée (J).
+//
+// A stock panel whose two sides along its height (x = 0 and x = width) carry a
+// moulded J handle. Every piece cut from it must touch one of those two edges
+// with its first measure (height) running along the edge, so pieces are never
+// turned. A sheet is laid out as two vertical bands: one against each profiled
+// edge, with a free strip between them.
+//
+// Pure module: units are cm, no runtime import from binpacking.ts (binpacking
+// imports this module, a runtime import back would be a cycle).
+
+import type { EdgeBandingConfig } from './binpacking';
+
+export type HandleSide = 'left' | 'right';
+
+/** height = first measure, runs along the panel height. */
+export interface HandleItem { id: string; height: number; width: number }
+export interface HandleSheetSpec { width: number; height: number; kerf: number; margin: number }
+export interface HandlePlacement { id: string; x: number; y: number; width: number; height: number; side: HandleSide }
+export interface HandleRect { x: number; y: number; width: number; height: number }
+/** 'vertical' = a saw line parallel to the panel height. */
+export interface HandleCut { axis: 'horizontal' | 'vertical'; lengthCm: number }
+export interface HandleSheetLayout {
+  placements: HandlePlacement[];
+  cuts: HandleCut[];
+  freeRects: HandleRect[];
+  usedArea: number;
+}
+export interface HandleUnplaced { id: string; reason: 'handle_both_sides' | 'oversize' | 'no_room' }
+export interface HandleLayout { sheets: HandleSheetLayout[]; unplaced: HandleUnplaced[] }
+
+const EPS = 1e-6;
+
+interface Band {
+  width: number;
+  items: HandleItem[];
+  /** Length used along the height, kerfs between pieces included. */
+  used: number;
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function buildBands(items: HandleItem[], usableHeight: number, kerf: number): Band[] {
+  const sorted = [...items].sort(
+    (a, b) => b.width - a.width || b.height - a.height || compareText(a.id, b.id),
+  );
+  const bands: Band[] = [];
+  for (const item of sorted) {
+    let best: Band | null = null;
+    for (const band of bands) {
+      if (band.width < item.width - EPS) continue;
+      const needed = band.used + (band.items.length > 0 ? kerf : 0) + item.height;
+      if (needed > usableHeight + EPS) continue;
+      if (!best) { best = band; continue; }
+      const bestEqual = Math.abs(best.width - item.width) <= EPS;
+      const equal = Math.abs(band.width - item.width) <= EPS;
+      if (bestEqual) continue; // first equal-width band wins
+      if (equal || band.width < best.width) best = band;
+    }
+    if (best) {
+      best.used += (best.items.length > 0 ? kerf : 0) + item.height;
+      best.items.push(item);
+    } else {
+      bands.push({ width: item.width, items: [item], used: item.height });
+    }
+  }
+  return bands;
+}
+
+interface PlacedBand {
+  band: Band;
+  side: HandleSide;
+  placements: HandlePlacement[];
+}
+
+function placeBand(band: Band, side: HandleSide, sheet: HandleSheetSpec): PlacedBand {
+  const placements: HandlePlacement[] = [];
+  let y = sheet.margin;
+  for (const item of band.items) {
+    placements.push({
+      id: item.id,
+      x: side === 'left' ? 0 : sheet.width - item.width,
+      y,
+      width: item.width,
+      height: item.height,
+      side,
+    });
+    y += item.height + sheet.kerf;
+  }
+  return { band, side, placements };
+}
+
+function buildSheet(left: Band, right: Band | null, sheet: HandleSheetSpec): HandleSheetLayout {
+  const { width, height, kerf, margin } = sheet;
+  const usableHeight = height - 2 * margin;
+  const bottom = margin + usableHeight;
+
+  const placed: PlacedBand[] = [placeBand(left, 'left', sheet)];
+  if (right) placed.push(placeBand(right, 'right', sheet));
+
+  const wL = left.width;
+  const wR = right ? right.width : 0;
+
+  const cuts: HandleCut[] = [];
+  const freeRects: HandleRect[] = [];
+
+  // Rips between the bands and the middle strip.
+  // One rip at x = wL, and a second at x = width - wR unless the two bands
+  // leave only the kerf between them (then the one cut separates both).
+  cuts.push({ axis: 'vertical', lengthCm: height });
+  if (right && Math.abs(wL + kerf + wR - width) > EPS) {
+    cuts.push({ axis: 'vertical', lengthCm: height });
+  }
+  const stripWidth = width - wL - wR - (right ? 2 : 1) * kerf;
+  if (stripWidth > EPS) {
+    freeRects.push({ x: wL + kerf, y: margin, width: stripWidth, height: usableHeight });
+  }
+
+  // Crosscuts inside each band, and the offcut at its end.
+  for (const { band, placements } of placed) {
+    const bandX = placements[0].side === 'left' ? 0 : width - band.width;
+    for (const p of placements) {
+      if (bottom - (p.y + p.height) > EPS) cuts.push({ axis: 'horizontal', lengthCm: band.width });
+    }
+    const last = placements[placements.length - 1];
+    const remaining = bottom - (last.y + last.height);
+    if (remaining - kerf > EPS) {
+      freeRects.push({ x: bandX, y: last.y + last.height + kerf, width: band.width, height: remaining - kerf });
+    }
+  }
+
+  // Trim next to each piece narrower than its band, on the inner side.
+  for (const { band, side, placements } of placed) {
+    for (const p of placements) {
+      if (band.width - p.width <= EPS) continue;
+      cuts.push({ axis: 'vertical', lengthCm: p.height });
+      const trimWidth = band.width - p.width - kerf;
+      if (trimWidth > EPS) {
+        freeRects.push({
+          x: side === 'left' ? p.width + kerf : width - band.width,
+          y: p.y,
+          width: trimWidth,
+          height: p.height,
+        });
+      }
+    }
+  }
+
+  const sheetPlacements = placed.flatMap((pb) => pb.placements);
+  const usedArea = sheetPlacements.reduce((sum, p) => sum + p.width * p.height, 0);
+  return { placements: sheetPlacements, cuts, freeRects, usedArea };
+}
+
+export function layoutHandleSheets(
+  items: HandleItem[],
+  sheet: HandleSheetSpec,
+  maxSheets: number,
+): HandleLayout {
+  const usableHeight = sheet.height - 2 * sheet.margin;
+  const unplaced: HandleUnplaced[] = [];
+  const fitting: HandleItem[] = [];
+
+  for (const item of items) {
+    // The API already refuses such sizes; a piece with none is never laid out.
+    const sized = Number.isFinite(item.width) && Number.isFinite(item.height) && item.width > 0 && item.height > 0;
+    if (!sized) unplaced.push({ id: item.id, reason: 'no_room' });
+    else if (item.width >= sheet.width - EPS) unplaced.push({ id: item.id, reason: 'handle_both_sides' });
+    else if (item.height > usableHeight + EPS) unplaced.push({ id: item.id, reason: 'oversize' });
+    else fitting.push(item);
+  }
+
+  // Widest bands first; Array.sort is stable so creation order breaks ties.
+  const free = buildBands(fitting, usableHeight, sheet.kerf)
+    .sort((a, b) => b.width - a.width);
+
+  const sheets: HandleSheetLayout[] = [];
+  while (free.length > 0 && sheets.length < maxSheets) {
+    const left = free.shift() as Band;
+    const rightIndex = free.findIndex((b) => left.width + sheet.kerf + b.width <= sheet.width + EPS);
+    const right = rightIndex >= 0 ? free.splice(rightIndex, 1)[0] : null;
+    sheets.push(buildSheet(left, right, sheet));
+  }
+
+  for (const band of free) {
+    for (const item of band.items) unplaced.push({ id: item.id, reason: 'no_room' });
+  }
+
+  return { sheets, unplaced };
+}
+
+/**
+ * On a handle panel a piece keeps exactly one long side banded: the one
+ * opposite the handle it touches. Marking either long side asks for banding;
+ * marking neither asks for none. Top and bottom are unchanged.
+ */
+export function handleSideEdges(
+  edges: EdgeBandingConfig | undefined,
+  side: HandleSide,
+): EdgeBandingConfig | undefined {
+  if (!edges) return undefined;
+  const free = !!(edges.left || edges.right);
+  return side === 'left'
+    ? { ...edges, left: false, right: free }
+    : { ...edges, left: free, right: false };
+}

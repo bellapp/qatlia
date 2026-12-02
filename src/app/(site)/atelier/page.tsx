@@ -2666,7 +2666,7 @@ const commitPanelName = () => {
                       {result.unplacedPieces.slice(0, 8).map((u, i) => (
                         <li key={u.id || i} className="text-[11px] text-slate-600 dark:text-slate-300 flex items-start gap-1.5">
                           <span className="font-mono font-bold text-slate-500 shrink-0">{formatDisplayValue(u.height, displayUnit)}×{formatDisplayValue(u.width, displayUnit)}{displayUnit}</span>
-                          <span className="truncate">{u.baseName || t('atelier.unplaced.fallbackName', { index: u.originalIndex + 1 })} — {u.unplacedReason || t('atelier.unplaced.noStock')}</span>
+                          <span className="truncate">{u.baseName || t('atelier.unplaced.fallbackName', { index: u.originalIndex + 1 })} — {u.unplacedReasonCode === 'handle_both_sides' ? t('atelier.unplaced.handleBothSides') : u.unplacedReason || t('atelier.unplaced.noStock')}</span>
                         </li>
                       ))}
                       {result.unplacedPieces.length > 8 && (
