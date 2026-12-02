@@ -1,0 +1,159 @@
+# Panneau à poignée intégrée (poignée J) : design
+
+Date : 2026-12-02. Demandé par un client et défini avec le propriétaire dans la conversation.
+
+## Intention
+
+Certains panneaux de façade de cuisine arrivent de l'usine déjà profilés. Ce sont souvent des panneaux laqués brillant. Ils ont une **poignée J moulée tout le long des deux côtés qui suivent la hauteur de la feuille**. Une porte ou un tiroir coupé dans ce panneau n'a de poignée que si l'un de ses côtés touche un de ces bords profilés.
+
+Aujourd'hui QatliA place les pièces librement. Il peut poser une façade au milieu de la feuille, sans poignée, ce qui la rend inutilisable. Un client a demandé que QatliA sache débiter ces panneaux.
+
+## Règles données par le propriétaire
+
+1. **Réglage sur le panneau.** On coche « poignée intégrée » quand on ajoute ou modifie un panneau, à côté de la case ramage. Le réglage se fait dans la liste des panneaux et sur la carte panneau de l'atelier.
+2. **Toutes les pièces coupées dans ce panneau ont une poignée.** On ne marque rien sur la fiche.
+3. **Le côté poignée est la première mesure** de la pièce, celle écrite à gauche en français : pour « 600 × 200 », la poignée est sur le côté de 600. **Ce n'est pas forcément le plus long côté** : pour « 300 × 700 », la poignée est sur un côté de 300. C'est la même convention que le ramage, où la première mesure (la hauteur de la pièce) suit la hauteur de la feuille. Pour l'arabe (écriture de droite à gauche), on applique la même règle (première mesure lue) et on reverra plus tard si besoin.
+4. **Les profils sont sur les deux côtés de la feuille qui suivent sa hauteur.**
+7. **Chant sur les côtés de la première mesure** (confirmé par le propriétaire). Une pièce a deux côtés de la première mesure : l'un est la poignée, l'autre est libre.
+   - Un seul des deux marqué : on compte un chant, sur le côté libre.
+   - Les deux marqués : on compte quand même un seul chant, car l'autre est la poignée.
+   - Aucun marqué : pas de chant de ce côté-là.
+   - Les côtés de la deuxième mesure restent comme aujourd'hui.
+   - La règle vaut par pièce, quelle que soit la bande où le calcul la place.
+5. **Calcul en deux bandes (approche A, choisie).**
+6. **Repère visible à l'écran et dans le PDF.** Le profil est dessiné le long des deux bords, avec la mention « Panneau à poignée J ».
+
+## Objectifs
+
+- **Placement.** Avec un panneau « poignée intégrée », chaque pièce est posée contre l'un des deux bords profilés. Sa première mesure (hauteur) longe le bord : la pièce n'est jamais tournée de 90°. Une pièce peut aller dans la bande gauche ou la bande droite. Tournée d'un demi-tour à plat, sa poignée passe de l'autre côté, donc l'artisan n'a pas à choisir.
+- **Atelier.** Le plan se découpe comme en atelier : 2 coupes en long, puis des coupes en travers dans chaque bande.
+- **Chant.** Le côté poignée n'est jamais plaqué : ni compté dans le devis, ni dessiné en trait de chant.
+- **Repère.** L'écran et le PDF montrent clairement qu'il s'agit d'un panneau à poignée J, et de quel côté chaque pièce a sa poignée.
+- **Aucun changement pour les panneaux sans la case cochée.** Mêmes plans, mêmes résultats qu'aujourd'hui.
+
+## Non-objectifs (v1)
+
+- **Pièces sans poignée sur ce panneau** (joues, fileurs). Rien sur la fiche ne permet de les distinguer, et le propriétaire ne connaît pas ce besoin. La bande du milieu est de la chute. Plus tard, une case « sans poignée » sur la pièce suffirait.
+- **Panneau profilé sur un seul côté**, ou profilé sur les côtés de la largeur. Le propriétaire a dit « normalement » deux côtés.
+- **Panneau mixte dans un même projet.** L'atelier n'a qu'un panneau par projet (`setSheets([...])`), donc tout le projet est en mode poignée.
+- **Lecture de la fiche.** La lecture photo ne change pas : rien n'est à lire en plus.
+- **Export DXF.** Il garde les rectangles tels quels.
+- **WhatsApp.** L'aperçu WhatsApp n'utilise pas les panneaux de l'artisan.
+
+## Anti-objectifs (échec même si « ça marche »)
+
+- **Une pièce placée sans toucher un profil.** C'est une façade perdue.
+- **Un plan qui rogne le profil.** La marge de bord (`margin`) ne doit pas s'appliquer sur les deux côtés profilés, seulement en haut et en bas.
+- **Une pièce aussi large que la feuille utile.** Elle toucherait les deux profils et aurait deux poignées. Elle n'est pas placée et elle est signalée.
+- **Toute différence sur un plan de panneau ordinaire.**
+
+## Approches considérées
+
+**A. Deux bandes par feuille (choisie par le propriétaire).**
+- **Coupe :** on détache une bande le long de chaque profil, d'une largeur fixe pour toute la hauteur, puis on coupe les pièces en travers dans chaque bande.
+- **Bande du milieu :** c'est de la chute.
+- **Regroupement :** on groupe dans une même bande les pièces de même largeur.
+- **Avantage :** c'est la découpe que fait l'atelier, simple à suivre et simple à fiabiliser.
+- **Coût :** un peu de perte quand les largeurs varient.
+
+**B. Placement libre contre les bords** : chaque pièce est posée contre un profil, à la hauteur où elle rentre le mieux, et la largeur varie le long d'un même bord.
+- **Avantage :** un peu moins de perte.
+- **Écartée :** la découpe en escalier est plus dure à suivre, et le développement est plus long et plus risqué.
+
+On ne réutilise pas les stratégies actuelles du placeur (rectangles libres, bandes partagées) en y ajoutant la contrainte « toucher un bord ». Elles ne savent pas ancrer une pièce à un bord, et les modifier ferait courir un risque aux plans ordinaires (anti-objectif).
+
+## Conception
+
+### Données
+
+- **`Sheet`** (`src/lib/cutting/binpacking.ts`) : nouveau champ `handleProfile?: boolean`. Vrai quand le panneau a la poignée J sur les deux côtés qui suivent la hauteur de la feuille (`height`) : les bords x = 0 et x = width.
+- **Panneau saisi plus large que haut** *(choix de l'assistant)* : si la case est cochée et que la largeur dépasse la hauteur, le formulaire avertit : « la poignée suit la hauteur, mettez la grande mesure en premier ». Le calcul garde la règle telle quelle (profils à x = 0 et x = width). L'avertissement apparaît aux trois endroits de saisie : liste des panneaux, carte panneau de l'atelier, panneaux de l'appareil.
+- **Schéma `/api/optimize`** (`src/lib/cutting/optimize-schema.ts`) : il accepte ce champ.
+- **Panneaux enregistrés :**
+  - colonne `has_handle_profile boolean not null default false` dans `panel_presets` (migration **024**), reportée dans `FULL_DATABASE_SETUP.sql` ;
+  - le champ est lu et écrit dans `panel-presets-store.ts` ;
+  - lecture de repli sans la colonne tant que la migration n'est pas appliquée, sur le modèle de `price_per_sheet` et `isMissingColumnError` ;
+  - mêmes ajouts dans `panel-presets.ts` (panneaux de l'appareil) et `panel-form.ts`.
+- **Doublons :** `isSamePanel` et `findDuplicatePreset` comptent ce champ. Un panneau à poignée et le même sans poignée sont deux panneaux différents.
+- **Empreinte du calcul** (`plan-inputs.ts`, ligne de `s.hasGrain`) : elle inclut ce champ, pour qu'un plan déjà calculé soit refait quand on coche la case.
+- **Projets enregistrés :** ils gardent `sheets` tel quel, donc le champ revient avec le projet.
+- **`PlacedPiece`** : nouveau champ `handleSide?: 'left' | 'right'`, le bord de la feuille contre lequel la pièce est posée. Il est absent sur un panneau ordinaire.
+- **Ramage :** quand la case poignée est cochée, les réglages de ramage du panneau et le réglage « grain » des pièces sont ignorés par le calcul. L'orientation est déjà imposée. La carte panneau masque ou grise le ramage dans ce cas.
+
+### Calcul (approche A)
+
+Il est déclenché dans `optimizeCutting2D` quand le panneau a `handleProfile`. C'est une fonction de placement à part ; les plans ordinaires ne passent pas par elle.
+
+1. **Surface utile.** Elle va sur toute la largeur `W`, car on ne rogne pas les profils. En hauteur, on retire la marge de bord en haut et en bas : `H - 2 × margin`.
+2. **Chaque pièce** est posée avec sa hauteur (première mesure) le long de la hauteur de la feuille, sans rotation à 90°.
+3. **Pièces écartées.** Une pièce dont la largeur est ≥ `W` n'est pas placée.
+   - Nouveau motif `handle_both_sides` dans `UnplacedReasonCode`, avec un texte fr, en et ar : « touche les deux poignées ».
+   - Une pièce plus haute que la hauteur utile garde le motif existant `oversize`.
+4. **Chaque feuille** a une bande gauche de largeur `wL` et une bande droite de largeur `wR`, avec `wL + kerf + wR ≤ W`.
+   - Si `wL + wR = W` à un trait de scie près, il n'y a pas de bande du milieu : une seule coupe en long.
+   - Une bande peut rester vide si une seule bande suffit.
+5. **Dans une bande,** les pièces sont empilées bout à bout. La somme des hauteurs plus les traits de scie reste ≤ hauteur utile.
+   - Une pièce plus étroite que sa bande est recoupée en largeur ; la recoupe est de la chute.
+   - Le calcul préfère des bandes de pièces de même largeur.
+6. **Ordre des objectifs :** d'abord le moins de feuilles, puis le moins de recoupes (largeurs identiques par bande), puis la plus grande chute réutilisable.
+   - La méthode exacte est laissée au constructeur. Point de départ raisonnable : grouper par largeur ; remplir les bandes par la méthode « première bande où ça rentre, plus grandes hauteurs d'abord » ; associer deux bandes par feuille quand leurs largeurs tiennent ensemble.
+   - Les options de priorité (`optimizationPriority`) ne s'appliquent pas à ce mode.
+   - `singleSheetOnly` est respecté : ce qui ne tient pas est non placé avec le motif existant.
+7. **Coupes (`CutInstruction`)**, dans l'ordre :
+   - les coupes en long sur toute la hauteur, à x = `wL` et à x = `W - wR` ;
+   - les coupes en travers dans chaque bande ;
+   - les recoupes de largeur.
+   - Le métrage de coupe se calcule comme aujourd'hui, à partir de ces coupes.
+8. **Chutes (`Offcut`)** : la bande du milieu, le bout de chaque bande, et les recoupes. On garde la règle actuelle de chute réutilisable (`minReusableOffcutWidth` et `minReusableOffcutHeight`).
+9. **`handleSide`** : il vaut `'left'` pour la bande gauche, `'right'` pour la bande droite.
+
+### Chant
+
+- **Règle (confirmée, voir règle 7) :** elle s'applique par pièce, jamais par bande. Les côtés de la première mesure sont `left` et `right` de la pièce non tournée dans `EdgeBandingConfig`. Le lecteur de fiche range un trait unique sur la longueur toujours en `left` (`src/lib/pieces/edge-marks.ts`).
+  - Sur un panneau à poignée, `left` et `right` deviennent ensemble « un côté libre plaqué » si au moins l'un des deux est marqué, sinon « aucun ».
+  - Le chant est dessiné sur le côté opposé à `handleSide` : côté `right` de la pièce pour la bande gauche, côté `left` pour la bande droite.
+  - Le côté poignée n'est jamais compté ni dessiné.
+- **Pourquoi par pièce :** deux exemplaires d'une même pièce doivent avoir le même prix de chant, quelle que soit la bande où le calcul les met.
+- **Endroit du changement :** une fonction pure « côtés plaqués effectifs d'une pièce sur panneau à poignée » sert à tous ceux qui lisent les côtés d'une pièce :
+  - le coût du chant (`edgeSegmentOf` / `bandedLengthM`) et le recalcul (`repriceCostingInput`) ;
+  - les métrages non comptés (`src/lib/uncounted-edges.ts`) ;
+  - la liste des pièces exportée (`src/lib/exports/piece-list.ts`), qui garde ainsi un chiffre par ligne ;
+  - le dessin des traits (`src/lib/cutting/edge-lines.ts`, qui reçoit en plus `handleSide`).
+- **Le calcul en bandes ne regarde pas le chant.**
+
+### Affichage (écran, PDF, admin)
+
+- **Le long des deux bords profilés de la feuille :** une bande dessinée, avec un motif distinct du trait de chant bleu, par exemple un aplat gris foncé de 1 à 1,5 cm à l'échelle avec une petite forme de J. La forme exacte est laissée au constructeur ; elle doit rester lisible en noir et blanc dans le PDF.
+- **En-tête de la feuille :** la mention « Panneau à poignée J », en fr, en et ar, à l'écran et dans le PDF, là où s'affiche aujourd'hui la mention de ramage (`export-pdf/route.ts`, autour de `grainLabelBelow`).
+- **Sur chaque pièce,** le côté poignée est marqué. Comme la pièce touche le profil dessiné, cela peut suffire ; sinon on ajoute un petit repère sur ce côté.
+- **Page projet de l'admin :** elle montre la même chose si elle réutilise le même dessin.
+- **`pdf-schema.ts`** porte `handleProfile` sur la feuille et `handleSide` sur la pièce.
+
+### Saisie
+
+- **Liste des panneaux** (`src/components/panels/PanelForm.tsx`, `PanelRow.tsx`) : une case « Poignée intégrée (J) » à côté de la case ramage. La ligne du panneau affiche un petit badge.
+- **Carte panneau de l'atelier** (`src/app/(site)/atelier/page.tsx`, près de la case ramage, ligne ~2315) : la même case.
+- **Textes** dans les trois catalogues `src/i18n/messages/{fr,en,ar}.ts`.
+
+### Tests (à écrire avant le code)
+
+- Panneau à poignée : chaque pièce placée touche x = 0 ou x = W, n'est pas tournée à 90°, et a le bon `handleSide`.
+- Deux bandes sur une feuille : `wL + kerf + wR ≤ W`, et aucun chevauchement.
+- La marge de bord ne s'applique qu'en haut et en bas.
+- Une pièce de largeur ≥ W n'est pas placée, avec le motif `handle_both_sides`.
+- Chant sur les côtés de la première mesure :
+  - un marqué, un compté ; deux marqués, un compté ; aucun marqué, zéro ;
+  - même prix pour deux exemplaires placés l'un dans la bande gauche, l'autre dans la bande droite ;
+  - le trait de chant est dessiné sur le côté libre ;
+  - la liste des pièces exportée et les métrages non comptés donnent le même total que le devis.
+- Avertissement quand la case est cochée sur un panneau plus large que haut.
+- Un plan de panneau ordinaire est identique à celui d'avant, en comparant le plan de quelques cas existants.
+- Panneaux enregistrés : la colonne est écrite et relue, la lecture de repli fonctionne sans la migration, et les doublons tiennent compte de la case.
+- L'empreinte du calcul change quand on coche la case.
+- Le PDF : la mention et la bande de profil sont présentes quand la case est cochée, absentes sinon.
+
+## Laissé au constructeur
+
+- L'algorithme exact de répartition en bandes, dans le respect de l'ordre des objectifs ci-dessus.
+- Le dessin exact du profil J et du repère sur la pièce.
+- Le découpage en PR. Suggestion : (1) données, migration et saisie ; (2) calcul et chant ; (3) affichage écran et PDF. Chaque PR vise `main`.
