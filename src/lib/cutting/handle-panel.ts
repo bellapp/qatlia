@@ -191,6 +191,19 @@ export function layoutHandleSheets(
 }
 
 /**
+ * Whether plan sheet `sheetIndex` was laid out on a handle panel: at least one
+ * piece on it lies against a handle. Read from the computed plan, never from the
+ * panel card, which can be ticked or unticked after the plan was computed. The
+ * screen plan and the PDF draw the handle profile and its mention from this.
+ */
+export function isHandlePlanSheet(
+  placedPieces: ReadonlyArray<{ sheetIndex: number; handleSide?: HandleSide | null }>,
+  sheetIndex: number,
+): boolean {
+  return placedPieces.some((p) => p.sheetIndex === sheetIndex && !!p.handleSide);
+}
+
+/**
  * On a handle panel a piece keeps exactly one long side banded: the one
  * opposite the handle it touches. Marking either long side asks for banding;
  * marking neither asks for none. Top and bottom are unchanged.

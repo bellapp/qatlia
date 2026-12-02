@@ -4,6 +4,7 @@ import autoTable from 'jspdf-autotable';
 import { fromCanonicalCm } from '@/lib/units';
 import { EDGE_COLOR, EDGE_DASH_CM, EDGE_INSET_PDF_CM, EDGE_STROKE_CM, edgeLines, edgeSidesOnPlan, hasEdgeLines } from '@/lib/cutting/edge-lines';
 import { PDF_MEASURES, scaleMeasures, shortMeasure, sideMeasures } from '@/lib/cutting/side-measures';
+import { isHandlePlanSheet } from '@/lib/cutting/handle-panel';
 import { ExportSchema } from '@/lib/exports/pdf-schema';
 import { computeCostBreakdown } from '@/lib/costing';
 import { buildCostDetail, hasLaborCharge } from '@/lib/cost-detail';
@@ -132,8 +133,8 @@ export async function POST(req: Request) {
           // The chants count too: two panels cut alike but banded differently are two drawings.
           const sides = edgeSidesOnPlan(p);
           const banded = `${sides.top ? 't' : ''}${sides.right ? 'r' : ''}${sides.bottom ? 'b' : ''}${sides.left ? 'l' : ''}`;
-          // On a handle panel the profiled side counts too; a plain panel's signature is unchanged.
-          const handle = sheet.hasHandleProfile && p.handleSide ? `h${p.handleSide[0]}` : '';
+          // On a handle plan the profiled side counts too; a plain plan's signature is unchanged.
+          const handle = p.handleSide ? `h${p.handleSide[0]}` : '';
           return `${Math.round(p.width * 10)}x${Math.round(p.height * 10)}@${Math.round(p.x)}_${Math.round(p.y)}${banded}${handle}`;
         })
         .sort()
@@ -866,8 +867,10 @@ export async function POST(req: Request) {
 
       // The handle panel (J) mention, on the same line, right of the sheet title
       // and ending before the chant legend's dash. The ramage label is beside or
-      // under the drawing, never on this line.
-      if (sheet.hasHandleProfile) {
+      // under the drawing, never on this line. Read from the computed plan, never
+      // from the panel card (see isHandlePlanSheet): the saw needs the plan.
+      const handlePlanSheet = isHandlePlanSheet(result.placedPieces, pat.sheetIndices[0]);
+      if (handlePlanSheet) {
         doc.setFont(BASE_FONT, 'bold');
         doc.setFontSize(8);
         doc.setTextColor(0, 0, 0);
@@ -976,7 +979,7 @@ export async function POST(req: Request) {
       // 2b. Panneau à poignée J: the two profiled edges of the sheet, over the
       // background, the ramage and the offcuts, UNDER the pieces (like the atelier
       // plan). See-through, so a measure over it stays readable in print.
-      if (sheet.hasHandleProfile) {
+      if (handlePlanSheet) {
         setHandleTint(true);
         doc.rect(drawX, drawY, HANDLE_PROFILE_CM * scale, canvasH, 'F');
         doc.rect(drawX + canvasW - HANDLE_PROFILE_CM * scale, drawY, HANDLE_PROFILE_CM * scale, canvasH, 'F');
@@ -1009,7 +1012,7 @@ export async function POST(req: Request) {
 
         // Panneau à poignée J: the piece's own handle edge, over its rectangle and
         // chants, under its measures. Solid and grey, never the blue dashes.
-        if (sheet.hasHandleProfile && p.handleSide) {
+        if (p.handleSide) {
           const stripW = HANDLE_PROFILE_CM * scale;
           setHandleTint(true);
           doc.rect(p.handleSide === 'left' ? px : px + pw - stripW, py, stripW, ph, 'F');

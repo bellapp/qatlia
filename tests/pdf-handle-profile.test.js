@@ -143,11 +143,28 @@ test('a plain panel draws no profile: no dark grey fill, no see-through state', 
   assert.doesNotMatch(raw, /\/ca 0\.\d/);
 });
 
-test('a stray handleSide on a piece of a plain panel is ignored: the PDF is the plain one', async (t) => {
+// The PDF follows the computed plan, never the panel card: the box can be
+// ticked or unticked after the plan was computed, the saw needs the plan.
+test('a plain plan on a panel ticked afterwards: no mention, no profile, the plain PDF', async (t) => {
   const POST = routeWith(t);
   const plain = await pdfOf(POST, body());
-  const stray = await pdfOf(POST, body({ result: resultOf(PLAIN_PIECES.map((p) => ({ ...p, handleSide: 'left' }))) }));
-  assert.equal(stable(stray), stable(plain));
+  const ticked = await pdfOf(POST, body({ sheet: sheetOf({ hasHandleProfile: true }), result: resultOf(PLAIN_PIECES) }));
+  assert.ok(!ticked.includes(MENTION));
+  assert.doesNotMatch(ticked, DARK_GREY_FILL);
+  assert.doesNotMatch(ticked, /\/ca 0\.\d/);
+  assert.equal(stable(ticked), stable(plain));
+});
+
+test('a handle plan on a panel unticked afterwards: mention, sheet edges and piece strips stay', async (t) => {
+  const POST = routeWith(t);
+  const unticked = await pdfOf(POST, body({ result: resultOf(HANDLE_PIECES) }));
+  const ticked = await pdfOf(POST, body({ sheet: sheetOf({ hasHandleProfile: true }), result: resultOf(HANDLE_PIECES) }));
+  assert.ok(unticked.includes(MENTION));
+  assert.match(unticked, DARK_GREY_FILL);
+  const plain = await pdfOf(POST, body());
+  const filledRects = (pdf) => (pdf.match(/ re\nf\n/g) || []).length;
+  assert.equal(filledRects(unticked) - filledRects(plain), 4, 'two sheet edges + one strip per piece');
+  assert.equal(stable(unticked), stable(ticked));
 });
 
 test('the mention moves nothing: every other text of the schema page stays where it was', async (t) => {
@@ -155,7 +172,8 @@ test('the mention moves nothing: every other text of the schema page stays where
   // Horizontal ramage: its label is drawn unrotated, so its position can be read back.
   const grain = { hasGrain: true, grainOrientation: 'horizontal' };
   const plain = await pdfOf(POST, body({ sheet: sheetOf(grain) }));
-  const handle = await pdfOf(POST, body({ sheet: sheetOf({ ...grain, hasHandleProfile: true }), result: resultOf(PLAIN_PIECES) }));
+  const handle = await pdfOf(POST, body({ sheet: sheetOf({ ...grain, hasHandleProfile: true }), result: resultOf(HANDLE_PIECES) }));
+  assert.ok(handle.includes(MENTION), 'the mention is drawn');
   const a = runOf(plain, 'Sens du ramage');
   const b = runOf(handle, 'Sens du ramage');
   assert.deepEqual(b, a);

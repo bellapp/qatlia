@@ -100,6 +100,7 @@ import { uncountedEdgeMetres } from '@/lib/uncounted-edges';
 import { readShowEdges, saveShowEdges } from '@/lib/show-edges';
 import { EDGE_COLOR, EDGE_DASH_CM, EDGE_HALO, EDGE_HALO_CM, EDGE_STROKE_CM, edgeLines, hasEdgeLines } from '@/lib/cutting/edge-lines';
 import { SCREEN_MEASURES, shortMeasure, sideMeasures } from '@/lib/cutting/side-measures';
+import { isHandlePlanSheet } from '@/lib/cutting/handle-panel';
 import PlanMeasures from '@/components/PlanMeasures';
 import { buildPersistedProjectPayload } from '@/lib/projects/persistence-payload';
 import {
@@ -2809,8 +2810,9 @@ const commitPanelName = () => {
 
                         {/* Handle panel (J): the two profiled edges, drawn as solid grey
                             bands — not dashed or blue, so they never read as chants. They
-                            show in gaps and offcuts; each piece draws its own strip. */}
-                        {activeSheet.hasHandleProfile && (
+                            show in gaps and offcuts; each piece draws its own strip. Read
+                            from the computed plan, not the panel card (see isHandlePlanSheet). */}
+                        {isHandlePlanSheet(result.placedPieces, activeSheetIndex) && (
                           <g data-testid="sheet-handle-profile" pointerEvents="none" fill={isDark ? '#94A3B8' : '#334155'} fillOpacity={isDark ? 0.6 : 0.45}>
                             <rect x="0" y="0" width="1.2" height={activeSheet.height} />
                             <rect x={activeSheet.width - 1.2} y="0" width="1.2" height={activeSheet.height} />
@@ -2904,7 +2906,7 @@ const commitPanelName = () => {
                       )}
                     </div>
                   )}
-                  {activeSheet.hasHandleProfile && (
+                  {isHandlePlanSheet(result.placedPieces, activeSheetIndex) && (
                     <p data-testid="cut-plan-handle-legend" className="flex items-center gap-2 border-t border-studio-border px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
                       <span aria-hidden="true" className="inline-block h-4 w-1.5 rounded-sm bg-slate-700 dark:bg-slate-400" />
                       {t('atelier.plan.handlePanel')}

@@ -12,11 +12,23 @@ const SVG_START = SOURCE.search(/<svg\s+data-testid="cut-plan-svg"/);
 const SVG_END = SOURCE.indexOf('</svg>', SVG_START);
 const SVG = SOURCE.slice(SVG_START, SVG_END);
 
-test('the plan SVG draws the handle profile only for a handle panel', () => {
+test('the plan SVG draws the handle profile only on a sheet the plan laid out as a handle sheet', () => {
   assert.ok(SVG_START > 0);
   const at = SVG.indexOf('data-testid="sheet-handle-profile"');
   assert.ok(at > 0, 'the profile is in the plan SVG');
-  assert.match(SVG.slice(0, at), /activeSheet\.hasHandleProfile && \(\s*<g\s*$/, 'under the handle condition');
+  // Read from the computed plan, never from the panel card: ticking the box
+  // after a plain plan must not draw handles over its pieces, and unticking it
+  // after a handle plan must not take them away.
+  assert.match(SVG.slice(0, at), /\{isHandlePlanSheet\(result\.placedPieces, activeSheetIndex\) && \(\s*<g\s*$/, 'under the plan condition');
+  assert.doesNotMatch(SVG, /activeSheet\.hasHandleProfile/);
+});
+
+test('the handle legend follows the computed plan too, not the panel card', () => {
+  const at = SOURCE.indexOf('data-testid="cut-plan-handle-legend"');
+  assert.ok(at > 0);
+  const before = SOURCE.slice(SOURCE.lastIndexOf('{', SOURCE.lastIndexOf('<p', at)), at);
+  assert.match(before, /^\{isHandlePlanSheet\(result\.placedPieces, activeSheetIndex\) && \(\s*<p\s*$/);
+  assert.match(SOURCE, /import \{[^}]*\bisHandlePlanSheet\b[^}]*\} from '@\/lib\/cutting\/handle-panel'/);
 });
 
 test('the two bands sit at x=0 and at the right edge, 1.2 cm wide, over the sheet height', () => {
