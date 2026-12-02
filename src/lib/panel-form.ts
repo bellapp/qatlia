@@ -31,6 +31,8 @@ export interface PanelFormValues {
   color: string;
   hasGrain: boolean;
   grainOrientation: GrainOrientation;
+  /** The panel has the integrated J handle on its two sides along the height. */
+  hasHandleProfile: boolean;
   price: string;
 }
 
@@ -44,6 +46,7 @@ export const EMPTY_PANEL_FORM: PanelFormValues = {
   color: '',
   hasGrain: false,
   grainOrientation: 'vertical',
+  hasHandleProfile: false,
   price: '',
 };
 
@@ -60,6 +63,7 @@ export function panelToForm(preset: PanelPreset, unit: DisplayUnit): PanelFormVa
     color: preset.color ?? '',
     hasGrain: preset.hasGrain === true,
     grainOrientation: preset.grainOrientation === 'horizontal' ? 'horizontal' : 'vertical',
+    hasHandleProfile: preset.hasHandleProfile === true,
     price: isPanelPrice(preset.pricePerSheet) ? String(preset.pricePerSheet) : '',
   };
 }
@@ -96,7 +100,11 @@ export function parsePanelForm(
       width,
       material,
       ...(color ? { color } : {}),
-      ...(values.hasGrain ? { hasGrain: true, grainOrientation: values.grainOrientation } : {}),
+      ...(values.hasHandleProfile ? { hasHandleProfile: true } : {}),
+      // A handle panel's grain always runs along its height.
+      ...(values.hasGrain
+        ? { hasGrain: true, grainOrientation: values.hasHandleProfile ? 'vertical' : values.grainOrientation }
+        : {}),
       ...(price !== null ? { pricePerSheet: price } : {}),
     },
   };

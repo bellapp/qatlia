@@ -66,6 +66,8 @@ export const SheetSchema = z.object({
   // measure along it. Dropped before 2026-11-25, so a grained panel locked nothing.
   hasGrain: z.boolean().optional(),
   grainOrientation: z.enum(['vertical', 'horizontal']).optional(),
+  // The panel's integrated J handle on its two sides along the height.
+  hasHandleProfile: z.boolean().optional(),
 });
 
 export const OptimizeSchema = z.object({

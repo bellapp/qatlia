@@ -175,6 +175,8 @@ export interface Sheet {
   hasGrain?: boolean;
   /** Direction of the panel's grain: 'vertical' = along height, 'horizontal' = along width. */
   grainOrientation?: 'vertical' | 'horizontal';
+  /** True when the two sides along the height carry a moulded J handle (panneau à poignée intégrée). */
+  hasHandleProfile?: boolean;
   /** Colour or décor of the panel (« Blanc », « Noyer »), shown in the price detail. */
   color?: string;
   /** What the artisan pays for one such panel, MAD. Absent: the catalog price per m² applies. */
