@@ -344,6 +344,9 @@ test('PiecesManager swaps the grain button for the handle button only on a J pan
   // source text: the grain button is rendered when !handlePanel, the handle button when handlePanel,
   // both inside the same actions track (no new grid column, WIDE_SPAN unchanged)
   // the handle button uses pieces.row.handleTitle.* and pieces.row.handleAria
+test('a row without a handle gets the light background, on a J panel only', ...)
+  // source text: the row class adds the light background when handlePanel && pieceHandleState(piece) !== 'handle',
+  // and the selected background still wins
 test('atelier passes handlePanel only in 2D on a J panel', ...)
   // source text: handlePanel={cutMode !== '1d' && !!activeSheet.hasHandleProfile}
 test('the profile width field shows only when the J box is ticked', ...)
@@ -359,6 +362,7 @@ test('the new keys exist in fr, en and ar', ...)
     - même taille et mêmes classes que le bouton de ramage (`w-[18px] h-[18px] sm:w-5 sm:h-5`) ;
     - allumé (`bg-amber-600 text-white`) en état `handle`, éteint dans les deux autres ;
     - icônes lucide déjà importées ou proches : par exemple `Magnet` ou `GripVertical` pour `handle`, `MoveVertical` pour `fixed`, `Waves` pour `free`.
+  - **Ligne sans poignée** (états `fixed` et `free`, sur panneau J seulement) : fond gris clair (`bg-slate-50 dark:bg-slate-800/40`, ou l'équivalent du thème) pour la repérer d'un coup d'œil, comme sur la maquette validée par le propriétaire. Une ligne sélectionnée garde son fond de sélection.
   - **Champ de largeur :** saisi dans l'unité d'affichage, `placeholder` = 3 cm converti dans cette unité. Une valeur invalide sur la carte de l'atelier n'est pas appliquée, et le texte d'erreur est affiché.
 
 - [ ] **Étape 4 :**
