@@ -122,6 +122,15 @@ test('the assistant writes for people not at ease with technology', () => {
   assert.ok(!prompt.includes('Invite la personne à essayer, avec le lien'));
 });
 
+// adqri, 30/11/2026: the person said a screenshot can be written on, the
+// assistant answered « كتوفر الوقت ديال الكتانة » (a typo for « الكتابة »,
+// writing it down by hand). The prompt names the right word.
+test('the assistant writes « الكتابة » for writing by hand, never « الكتانة »', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes('« الكتابة »'));
+  assert.ok(prompt.includes('jamais « الكتانة »'));
+});
+
 test('the missing album reply asks for the sheets one by one, in everyday words', () => {
   assert.doesNotMatch(COPY.albumMissing.fr, JARGON_FR);
   assert.doesNotMatch(COPY.albumMissing.ar, JARGON_AR);
