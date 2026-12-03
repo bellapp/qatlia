@@ -76,7 +76,7 @@ test('a piece read from a photo ({ noHandle } alone) reads as the calculation tr
 test('the cycle does not touch the other fields of the piece or the piece it is given', () => {
   const piece = { ...base, material: 'mdf', color: '#112233', rotatable: false, edges: { left: true }, scanIndex: 2 };
   const frozen = JSON.stringify(piece);
-  const next = nextHandleState(piece);
+  const next = nextHandleState(piece, false);
   assert.equal(JSON.stringify(piece), frozen);
   assert.deepEqual(next.edges, { left: true });
   assert.equal(next.color, '#112233');
@@ -114,18 +114,21 @@ test('PiecesManager swaps the grain button for the handle button only on a J pan
   for (const button of [handleButton, grainButton]) {
     assert.match(button, /w-\[18px\] h-\[18px\] sm:w-5 sm:h-5/);
   }
-  assert.match(handleButton, /pieceHandleState\(piece, panelHasGrain\) === 'handle'\s*\?\s*'bg-amber-600 text-white'/);
+  assert.match(handleButton, /pieceHandleState\(piece, panelHasGrain, grainLocked\) === 'handle'\s*\?\s*'bg-amber-600 text-white'/);
   // The button goes through the pure state module, and respects `disabled`.
-  assert.match(PIECES_SRC, /nextHandleState\(piece, panelHasGrain\)/);
-  // Every read of the state knows the panel's grain: none is left without it.
+  assert.match(PIECES_SRC, /nextHandleState\(piece, panelHasGrain, grainLocked\)/);
+  // Every read of the state knows the panel's grain and the global lock: none is left without them.
   assert.doesNotMatch(PIECES_SRC, /(?:pieceHandleState|nextHandleState)\(piece\)/);
+  assert.doesNotMatch(PIECES_SRC, /(?:pieceHandleState|nextHandleState)\(piece, panelHasGrain\)/);
+  assert.match(PIECES_SRC, /grainLocked\?: boolean;/);
+  assert.match(PIECES_SRC, /grainLocked = false,/);
   assert.match(handleButton, /disabled=\{disabled\}/);
 });
 
 test('a row without a handle gets the light background, on a J panel only', () => {
   assert.match(
     PIECES_SRC,
-    /isSelected \? 'bg-brand-400\/10' : handlePanel && pieceHandleState\(piece, panelHasGrain\) !== 'handle' \? '[^']*\bbg-slate-\d+\b[^']*\bdark:bg-slate-800\/40\b[^']*' : 'hover:bg-studio-field\/60'/,
+    /isSelected \? 'bg-brand-400\/10' : handlePanel && pieceHandleState\(piece, panelHasGrain, grainLocked\) !== 'handle' \? '[^']*\bbg-slate-\d+\b[^']*\bdark:bg-slate-800\/40\b[^']*' : 'hover:bg-studio-field\/60'/,
   );
 });
 
@@ -134,6 +137,8 @@ test('atelier passes handlePanel only in 2D on a J panel', () => {
   assert.ok(manager > 0);
   const tag = ATELIER_SRC.slice(manager, ATELIER_SRC.indexOf('/>', manager));
   assert.match(tag, /handlePanel=\{cutMode !== '1d' && !!activeSheet\.hasHandleProfile\}/);
+  // The global « Respect du fil » switch reaches the row buttons: the calculation never turns a piece under it.
+  assert.match(tag, /grainLocked=\{!!options\.grainDirection\}/);
 });
 
 test('the profile width field shows only when the J box is ticked', () => {

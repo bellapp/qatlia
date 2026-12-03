@@ -2213,6 +2213,7 @@ const commitPanelName = () => {
                 disabled={isOptimizing}
                 showScanMarks={scanSheets.length > 1}
                 panelHasGrain={cutMode !== '1d' && !!activeSheet.hasGrain}
+                grainLocked={!!options.grainDirection}
                 handlePanel={cutMode !== '1d' && !!activeSheet.hasHandleProfile}
               />
             </div>
