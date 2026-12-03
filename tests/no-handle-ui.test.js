@@ -88,8 +88,9 @@ test('PiecesManager swaps the grain button for the handle button only on a J pan
   assert.match(PIECES_SRC, /panelHasGrain\?: boolean;\s*\/\*\*[\s\S]*?\*\/\s*handlePanel\?: boolean;/);
   assert.match(PIECES_SRC, /import \{[^}]*\bnextHandleState\b[^}]*\bpieceHandleState\b[^}]*\} from '@\/lib\/pieces\/handle-state'/);
 
-  // Same actions track as before: no new grid column, WIDE_SPAN and the phone grid unchanged.
-  assert.match(PIECES_SRC, /const WIDE_SPAN = 'col-span-4 min-\[360px\]:col-span-1 sm:col-span-3';/);
+  // Same actions track as before: no new grid column, the phone grid unchanged. From `sm` every
+  // cell is one track of the desktop template (tests/pieces-buttons-ui.test.js pins that one).
+  assert.match(PIECES_SRC, /const WIDE_SPAN = 'col-span-4 min-\[360px\]:col-span-1';/);
   assert.match(PIECES_SRC, /cm: 'min-\[360px\]:grid-cols-\[16px_minmax\(0,1fr\)_72px_24px_18px_98px\]'/);
 
   const track = PIECES_SRC.indexOf('Five buttons in the 98px actions track');

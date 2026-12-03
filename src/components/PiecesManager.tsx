@@ -10,8 +10,8 @@ import {
   CheckSquare,
   Square,
   Library,
-  ArrowLeftRight,
-  GripVertical,
+  RotateCw,
+  Lock,
   MoveVertical,
   MoveHorizontal,
   Waves,
@@ -52,10 +52,35 @@ const PIECES_GRID_PHONE: Record<DisplayUnit, string> = {
   mm: 'min-[360px]:grid-cols-[16px_minmax(0,1fr)_76px_24px_18px_98px] min-[390px]:grid-cols-[16px_minmax(0,1fr)_84px_24px_18px_98px]',
 };
 
+/**
+ * The pieces table from `sm` up: number, name, dimensions, quantity, edges,
+ * actions. The number, quantity, edges and actions tracks are fixed (a 28px
+ * input holds three digits): the actions track holds all five buttons for
+ * good (the duplicate and delete buttons only fade in, they never take room
+ * when the row is hovered), so it is sized to them, not to a share of the row.
+ * The name (1.5fr) and the dimensions (1fr, never under their floor) share
+ * what is left, so the name gets the larger part at wide widths.
+ * - sm and xl: 36px number, 32px quantity, 32px edges, 20/20/20/24/22px
+ *   buttons and four 2px gaps = 114px; the gap is 6px (`sm:gap-1.5`, kept
+ *   at xl by `xl:gap-1.5`);
+ * - lg (1024 to 1279px, where the table sits in a 5/12 column and the row is
+ *   only 336px wide at 1024): 24px number, 28px quantity, 28px edges, 18px
+ *   buttons, 98px, the phone geometry, 4px gaps;
+ * - the dimensions floor follows the unit and the type size: at lg (10px
+ *   mono) "230.0 × 120.0" is 70px and "2780.0 × 2080.0" is 82px, so 72px in
+ *   cm and 84px in mm; at sm and xl (11px and 12px) it stays at 84px.
+ * The class names are spelled out whole so Tailwind can find them.
+ */
+const PIECES_GRID_DESKTOP: Record<DisplayUnit, string> = {
+  cm: 'sm:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px] lg:grid-cols-[24px_minmax(0,1.5fr)_minmax(72px,1fr)_28px_28px_98px] xl:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px]',
+  mm: 'sm:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px] lg:grid-cols-[24px_minmax(0,1.5fr)_minmax(84px,1fr)_28px_28px_98px] xl:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px]',
+};
+
 /** Grid shared by the header, every row and the direct-entry line, so their
- *  columns stay aligned. `sm` and up keep the twelve-track desktop geometry. */
+ *  columns stay aligned. Below 360px the twelve equal tracks stay, from 360px
+ *  the phone template, from `sm` the desktop one. */
 function piecesGridClass(unit: DisplayUnit): string {
-  return `grid grid-cols-12 ${PIECES_GRID_PHONE[unit]} sm:grid-cols-12 gap-1 sm:gap-1.5 px-2 sm:px-3`;
+  return `grid grid-cols-12 ${PIECES_GRID_PHONE[unit]} ${PIECES_GRID_DESKTOP[unit]} gap-1 sm:gap-1.5 lg:gap-1 xl:gap-1.5 px-2 sm:px-3`;
 }
 
 /** Type size of the two figures. Millimetres carry one more digit, so they
@@ -65,9 +90,10 @@ const DIMENSIONS_FONT: Record<DisplayUnit, string> = {
   mm: 'text-[9px] min-[390px]:text-[10px] sm:text-[11px] lg:text-[10px] xl:text-xs',
 };
 
-/** Spans of the cells that are wider than one track outside the phone grid. */
-const NAME_SPAN = 'col-span-2 min-[360px]:col-span-1 sm:col-span-3';
-const WIDE_SPAN = 'col-span-4 min-[360px]:col-span-1 sm:col-span-3';
+/** Spans of the cells that are wider than one track in the twelve-track grid
+ *  below 360px; from 360px every cell is one track of its own template. */
+const NAME_SPAN = 'col-span-2 min-[360px]:col-span-1';
+const WIDE_SPAN = 'col-span-4 min-[360px]:col-span-1';
 
 const EDGE_SIDES: readonly EdgeSide[] = ['left', 'right', 'top', 'bottom'];
 
@@ -766,7 +792,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
             title={t('pieces.swapAllTitle')}
             aria-label={t('pieces.swapAllAria')}
           >
-            <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+            <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
             {t('pieces.swapAll')}
           </button>
 
@@ -1076,20 +1102,24 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                   {/* Five buttons in the 98px actions track of the phone grid:
                       uniform 18px boxes (18×5 + 4 gaps of 2px = 98px) instead
                       of the 20/24/22px mix, which needed 114px and squeezed
-                      the grain icon out. Every `sm:` size below restores the
-                      validated desktop geometry exactly. */}
-                  <div className={`${WIDE_SPAN} min-w-0 overflow-visible flex items-center justify-end gap-0.5 sm:gap-1`}>
-                    {/* Swap H<->W for this piece; the icon is the accessible
-                        name's symbol, the title carries the translated wording. */}
+                      the grain icon out. `sm:` and `xl:` restore the 20/24/22px
+                      boxes (114px track), `lg:` goes back to 18px (98px track,
+                      see PIECES_GRID_DESKTOP). All five buttons keep their
+                      place for good: nothing in the track changes width on
+                      hover or selection, duplicate and delete only fade in. */}
+                  <div className={`${WIDE_SPAN} min-w-0 overflow-visible flex items-center justify-end gap-0.5`}>
+                    {/* Swap H<->W for this piece, which turns it by 90°: the
+                        rotation icon is the symbol, the title carries the
+                        translated wording. */}
                     <button
                       type="button"
                       onClick={() => handleSwapDimensions(piece.id || '')}
                       disabled={disabled}
-                      className="w-[18px] h-[18px] sm:w-5 sm:h-5 rounded bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-brand-400 hover:text-slate-950 transition-colors flex items-center justify-center disabled:opacity-40 shrink-0"
+                      className="w-[18px] h-[18px] sm:w-5 sm:h-5 lg:w-[18px] lg:h-[18px] xl:w-5 xl:h-5 rounded bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-brand-400 hover:text-slate-950 transition-colors flex items-center justify-center disabled:opacity-40 shrink-0"
                       title={t('pieces.row.swapTitle')}
                       aria-label={t('pieces.row.swapAria', { name: piece.name || String(index + 1) })}
                     >
-                      <ArrowLeftRight className="w-3 h-3" />
+                      <RotateCw className="w-3 h-3" aria-hidden="true" />
                     </button>
                     {/* Same place, same 18px box: on a J panel the grain button
                         is the handle button (its grain is always along the
@@ -1102,7 +1132,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         data-testid="piece-handle"
                         onClick={() => handleCycleHandle(piece.id || '')}
                         disabled={disabled}
-                        className={`w-[18px] h-[18px] sm:w-5 sm:h-5 rounded transition-colors flex items-center justify-center disabled:opacity-40 shrink-0 ${
+                        className={`relative w-[18px] h-[18px] sm:w-5 sm:h-5 lg:w-[18px] lg:h-[18px] xl:w-5 xl:h-5 rounded transition-colors flex items-center justify-center disabled:opacity-40 shrink-0 ${
                           pieceHandleState(piece, panelHasGrain, grainLocked) === 'handle'
                             ? 'bg-amber-600 text-white'
                             : 'bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-studio-border'
@@ -1110,12 +1140,26 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         title={t(`pieces.row.handleTitle.${pieceHandleState(piece, panelHasGrain, grainLocked)}`)}
                         aria-label={t('pieces.row.handleAria', { name: piece.name || String(index + 1) })}
                       >
-                        {pieceHandleState(piece, panelHasGrain, grainLocked) === 'handle' ? (
-                          <GripVertical className="w-3 h-3" />
-                        ) : pieceHandleState(piece, panelHasGrain, grainLocked) === 'fixed' ? (
-                          <MoveVertical className="w-3 h-3" />
-                        ) : (
-                          <Waves className="w-3 h-3" />
+                        {/* The bold « J » names the button at a glance, plain
+                            and at full contrast in the three states: the
+                            meaning is in the background (amber with the
+                            handle) and in a small mark in the bottom corner,
+                            which the J is nudged away from: a lock when the
+                            piece keeps its direction, a turn arrow when it
+                            may be turned. The title carries the full wording. */}
+                        <span
+                          aria-hidden="true"
+                          className={`text-[11px] sm:text-xs lg:text-[11px] xl:text-xs font-black leading-none ${
+                            pieceHandleState(piece, panelHasGrain, grainLocked) === 'handle' ? '' : '-translate-x-px -translate-y-px'
+                          }`}
+                        >
+                          J
+                        </span>
+                        {pieceHandleState(piece, panelHasGrain, grainLocked) === 'fixed' && (
+                          <Lock className="absolute bottom-0 right-0 w-[7px] h-[7px]" strokeWidth={3} aria-hidden="true" />
+                        )}
+                        {pieceHandleState(piece, panelHasGrain, grainLocked) === 'free' && (
+                          <RotateCw className="absolute bottom-0 right-0 w-[7px] h-[7px]" strokeWidth={3} aria-hidden="true" />
                         )}
                       </button>
                     ) : (
@@ -1125,7 +1169,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         type="button"
                         onClick={() => handleCycleGrain(piece.id || '')}
                         disabled={disabled}
-                        className={`w-[18px] h-[18px] sm:w-5 sm:h-5 rounded transition-colors flex items-center justify-center disabled:opacity-40 shrink-0 ${
+                        className={`w-[18px] h-[18px] sm:w-5 sm:h-5 lg:w-[18px] lg:h-[18px] xl:w-5 xl:h-5 rounded transition-colors flex items-center justify-center disabled:opacity-40 shrink-0 ${
                           shownGrain(piece) !== 'none'
                             ? 'bg-amber-600 text-white'
                             : 'bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-studio-border'
@@ -1143,24 +1187,25 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                       </button>
                     )}
                     {/* Insert a copy of this piece right after it, via the
-                        same id-generation path used to add pieces. Hover-reveal
-                        on sm+ (width collapses to 0 so it never contests space
-                        with the other 4 buttons); always visible on touch/mobile
-                        where the row gets a wider actions column. */}
+                        same id-generation path used to add pieces. Its place is
+                        reserved for good: on sm+ it fades in with the row's
+                        hover or focus (opacity only, never a width, so the
+                        other buttons do not move under the pointer); always
+                        visible on a phone. */}
                     <button
                       type="button"
                       data-testid="piece-duplicate"
                       onClick={() => handleDuplicate(piece.id || '')}
                       disabled={disabled}
-                      className="w-[18px] h-[18px] shrink-0 rounded bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-brand-400 hover:text-slate-950 transition-all duration-150 flex items-center justify-center disabled:opacity-40 sm:h-5 sm:w-0 sm:min-w-0 sm:shrink sm:opacity-0 sm:overflow-hidden sm:group-hover:w-5 sm:group-hover:opacity-100"
+                      className="w-[18px] h-[18px] sm:w-5 sm:h-5 lg:w-[18px] lg:h-[18px] xl:w-5 xl:h-5 shrink-0 rounded bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-brand-400 hover:text-slate-950 transition-opacity duration-150 flex items-center justify-center disabled:opacity-40 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                       title={t('pieces.row.duplicateTitle')}
                       aria-label={t('pieces.row.duplicateAria', { name: piece.name || String(index + 1) })}
                     >
                       <Copy className="w-3 h-3 shrink-0" />
                     </button>
-                    <div className="relative w-[18px] h-[18px] sm:w-6 sm:h-6 shrink-0">
+                    <div className="relative w-[18px] h-[18px] sm:w-6 sm:h-6 lg:w-[18px] lg:h-[18px] xl:w-6 xl:h-6 shrink-0">
                       <div className="w-full h-full rounded-md border border-studio-border flex items-center justify-center">
-                        <Palette className="w-3 h-3 sm:w-3.5 sm:h-3.5" style={{ color: rowColor }} aria-hidden="true" />
+                        <Palette className="w-3 h-3 sm:w-3.5 sm:h-3.5 lg:w-3 lg:h-3 xl:w-3.5 xl:h-3.5" style={{ color: rowColor }} aria-hidden="true" />
                         <span
                           className="absolute bottom-0 end-0 w-1.5 h-1.5 rounded-full border border-studio-panel"
                           style={{ backgroundColor: rowColor }}
@@ -1184,10 +1229,10 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemove(piece.id || '')}
-                      className="w-[18px] h-[18px] sm:w-[22px] sm:h-[22px] shrink-0 flex items-center justify-center rounded-md text-slate-600 hover:text-rose-400 hover:bg-rose-500/10 opacity-100 sm:opacity-0 group-hover:opacity-100 transition-all"
+                      className="w-[18px] h-[18px] sm:w-[22px] sm:h-[22px] lg:w-[18px] lg:h-[18px] xl:w-[22px] xl:h-[22px] shrink-0 flex items-center justify-center rounded-md text-slate-600 hover:text-rose-400 hover:bg-rose-500/10 opacity-100 sm:opacity-0 group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
                       aria-label={t('pieces.row.deleteAria')}
                     >
-                      <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
+                      <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 lg:w-3 lg:h-3 xl:w-3.5 xl:h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
