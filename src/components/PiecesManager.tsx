@@ -602,7 +602,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
    *  without it, fixed -> without it, free -> with a handle (see
    *  src/lib/pieces/handle-state.ts). */
   const handleCycleHandle = (id: string) => {
-    onUpdatePieces(pieces.map((piece) => (piece.id === id ? nextHandleState(piece) : piece)));
+    onUpdatePieces(pieces.map((piece) => (piece.id === id ? nextHandleState(piece, panelHasGrain) : piece)));
   };
 
   const handleToggleEdge = (id: string, side: 'left' | 'right' | 'top' | 'bottom') => {
@@ -940,7 +940,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                   onMouseEnter={() => setFocusedRow(piece.id || null)}
                   onMouseLeave={() => setFocusedRow(null)}
                   className={`${piecesGridClass(displayUnit)} items-center py-2.5 transition-colors group ${
-                    isSelected ? 'bg-brand-400/10' : handlePanel && pieceHandleState(piece) !== 'handle' ? 'bg-slate-100 dark:bg-slate-800/40' : 'hover:bg-studio-field/60'
+                    isSelected ? 'bg-brand-400/10' : handlePanel && pieceHandleState(piece, panelHasGrain) !== 'handle' ? 'bg-slate-100 dark:bg-slate-800/40' : 'hover:bg-studio-field/60'
                   }`}
                 >
                   <div className="col-span-1 flex items-center justify-end gap-1 pe-1">
@@ -1097,16 +1097,16 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         onClick={() => handleCycleHandle(piece.id || '')}
                         disabled={disabled}
                         className={`w-[18px] h-[18px] sm:w-5 sm:h-5 rounded transition-colors flex items-center justify-center disabled:opacity-40 shrink-0 ${
-                          pieceHandleState(piece) === 'handle'
+                          pieceHandleState(piece, panelHasGrain) === 'handle'
                             ? 'bg-amber-600 text-white'
                             : 'bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-studio-border'
                         }`}
-                        title={t(`pieces.row.handleTitle.${pieceHandleState(piece)}`)}
+                        title={t(`pieces.row.handleTitle.${pieceHandleState(piece, panelHasGrain)}`)}
                         aria-label={t('pieces.row.handleAria', { name: piece.name || String(index + 1) })}
                       >
-                        {pieceHandleState(piece) === 'handle' ? (
+                        {pieceHandleState(piece, panelHasGrain) === 'handle' ? (
                           <GripVertical className="w-3 h-3" />
-                        ) : pieceHandleState(piece) === 'fixed' ? (
+                        ) : pieceHandleState(piece, panelHasGrain) === 'fixed' ? (
                           <MoveVertical className="w-3 h-3" />
                         ) : (
                           <Waves className="w-3 h-3" />

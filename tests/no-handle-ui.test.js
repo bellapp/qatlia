@@ -22,32 +22,55 @@ const FORM_SRC = read('src/components/panels/PanelForm.tsx');
 
 const base = { id: 'p1', name: 'Côté', height: 200, width: 60, quantity: 1 };
 
-test('handle state cycles handle → fixed → free → handle', () => {
-  assert.equal(pieceHandleState(base), 'handle');
-  assert.equal(pieceHandleState({ ...base, noHandle: false }), 'handle');
+test('handle state cycles handle → fixed → free → handle, on a panel with or without grain', () => {
+  for (const grained of [false, true]) {
+    assert.equal(pieceHandleState(base, grained), 'handle');
+    assert.equal(pieceHandleState({ ...base, noHandle: false }, grained), 'handle');
 
-  const fixed = nextHandleState(base);
-  assert.deepEqual(fixed, { ...base, noHandle: true, grain: 'vertical', grainDirection: true });
-  assert.equal(pieceHandleState(fixed), 'fixed');
+    const fixed = nextHandleState(base, grained);
+    assert.deepEqual(fixed, { ...base, noHandle: true, grain: 'vertical', grainDirection: true });
+    assert.equal(pieceHandleState(fixed, grained), 'fixed');
 
-  const free = nextHandleState(fixed);
-  assert.deepEqual(free, { ...base, noHandle: true, grain: 'none', grainDirection: false });
-  assert.equal(pieceHandleState(free), 'free');
+    const free = nextHandleState(fixed, grained);
+    assert.deepEqual(free, { ...base, noHandle: true, grain: 'none', grainDirection: false });
+    assert.equal(pieceHandleState(free, grained), 'free');
 
-  const back = nextHandleState(free);
-  assert.equal('noHandle' in back, false);
-  assert.equal('grain' in back, false);
-  assert.equal('grainDirection' in back, false);
-  assert.deepEqual(back, base);
-  assert.equal(pieceHandleState(back), 'handle');
+    const back = nextHandleState(free, grained);
+    assert.equal('noHandle' in back, false);
+    assert.equal('grain' in back, false);
+    assert.equal('grainDirection' in back, false);
+    assert.deepEqual(back, base);
+    assert.equal(pieceHandleState(back, grained), 'handle');
+  }
 });
 
 test('a piece without a handle set to horizontal grain reads as fixed, and the cycle goes on from there', () => {
   const lying = { ...base, noHandle: true, grain: 'horizontal' };
-  assert.equal(pieceHandleState(lying), 'fixed');
-  assert.equal(pieceHandleState({ ...base, noHandle: true, grain: 'vertical' }), 'fixed');
-  assert.equal(pieceHandleState({ ...base, noHandle: true, grain: 'none' }), 'free');
-  assert.deepEqual(nextHandleState(lying), { ...base, noHandle: true, grain: 'none', grainDirection: false });
+  for (const grained of [false, true]) {
+    assert.equal(pieceHandleState(lying, grained), 'fixed');
+    assert.equal(pieceHandleState({ ...base, noHandle: true, grain: 'vertical' }, grained), 'fixed');
+    assert.equal(pieceHandleState({ ...base, noHandle: true, grain: 'none' }, grained), 'free');
+    assert.deepEqual(nextHandleState(lying, grained), { ...base, noHandle: true, grain: 'none', grainDirection: false });
+  }
+});
+
+test('a piece read from a photo ({ noHandle } alone) reads as the calculation treats it', () => {
+  const read = { ...base, noHandle: true };
+  // Panel without grain: nothing fixes the piece, it may turn.
+  assert.equal(pieceHandleState(read, false), 'free');
+  // Panel with grain: its first measure follows the grain.
+  assert.equal(pieceHandleState(read, true), 'fixed');
+  // A fixed direction set by hand holds the piece, grain or not.
+  assert.equal(pieceHandleState({ ...read, grainDirection: true }, false), 'fixed');
+  assert.equal(pieceHandleState({ ...read, grainDirection: true }, true), 'fixed');
+  // An explicit 'none' is free on both.
+  assert.equal(pieceHandleState({ ...read, grain: 'none' }, true), 'free');
+
+  // The press goes from the state it reads: from a free read, back to the handle;
+  // from a fixed read, to free.
+  const backFromFree = nextHandleState(read, false);
+  assert.deepEqual(backFromFree, base);
+  assert.deepEqual(nextHandleState(read, true), { ...base, noHandle: true, grain: 'none', grainDirection: false });
 });
 
 test('the cycle does not touch the other fields of the piece or the piece it is given', () => {
@@ -91,16 +114,18 @@ test('PiecesManager swaps the grain button for the handle button only on a J pan
   for (const button of [handleButton, grainButton]) {
     assert.match(button, /w-\[18px\] h-\[18px\] sm:w-5 sm:h-5/);
   }
-  assert.match(handleButton, /pieceHandleState\(piece\) === 'handle'\s*\?\s*'bg-amber-600 text-white'/);
+  assert.match(handleButton, /pieceHandleState\(piece, panelHasGrain\) === 'handle'\s*\?\s*'bg-amber-600 text-white'/);
   // The button goes through the pure state module, and respects `disabled`.
-  assert.match(PIECES_SRC, /nextHandleState\(piece\)/);
+  assert.match(PIECES_SRC, /nextHandleState\(piece, panelHasGrain\)/);
+  // Every read of the state knows the panel's grain: none is left without it.
+  assert.doesNotMatch(PIECES_SRC, /(?:pieceHandleState|nextHandleState)\(piece\)/);
   assert.match(handleButton, /disabled=\{disabled\}/);
 });
 
 test('a row without a handle gets the light background, on a J panel only', () => {
   assert.match(
     PIECES_SRC,
-    /isSelected \? 'bg-brand-400\/10' : handlePanel && pieceHandleState\(piece\) !== 'handle' \? '[^']*\bbg-slate-\d+\b[^']*\bdark:bg-slate-800\/40\b[^']*' : 'hover:bg-studio-field\/60'/,
+    /isSelected \? 'bg-brand-400\/10' : handlePanel && pieceHandleState\(piece, panelHasGrain\) !== 'handle' \? '[^']*\bbg-slate-\d+\b[^']*\bdark:bg-slate-800\/40\b[^']*' : 'hover:bg-studio-field\/60'/,
   );
 });
 
