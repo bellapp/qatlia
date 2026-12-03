@@ -7,6 +7,8 @@
  * Pure: the atelier passes the marker and the sign-in state.
  */
 
+import { isOutdatedHandlePlan } from '@/lib/cutting/handle-panel';
+
 export type PhotoPreviewStep = 'run' | 'banner' | 'wait' | 'none';
 
 export function photoPreviewStep(input: { preview: boolean; signedIn: boolean | null }): PhotoPreviewStep {
@@ -27,4 +29,16 @@ export type PreviewExportGate = 'allow' | 'run' | 'sign-in';
 export function previewExportGate(input: { preview: boolean; signedIn: boolean }): PreviewExportGate {
   if (!input.preview) return 'allow';
   return input.signedIn ? 'run' : 'sign-in';
+}
+
+export type ExportGate = PreviewExportGate | 'outdated-handle';
+
+/**
+ * previewExportGate, plus the plan itself: a J plan computed before the handle
+ * followed the second measure (isOutdatedHandlePlan) never leaves as a file,
+ * whatever the preview and the sign-in; it is recalculated first.
+ */
+export function exportGate(input: { result: unknown; preview: boolean; signedIn: boolean }): ExportGate {
+  if (isOutdatedHandlePlan(input.result)) return 'outdated-handle';
+  return previewExportGate(input);
 }

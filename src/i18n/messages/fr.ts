@@ -362,6 +362,7 @@ export const fr = {
       first: 'Calculer le plan',
       again: 'Recalculer le plan',
       stale: 'Le plan n’est plus à jour : les pièces ou les réglages ont changé.',
+      outdatedHandlePlan: 'Ce plan a été calculé avant une correction des panneaux à poignée J (poignée sur le mauvais côté). Recalculez avant d’imprimer ou de couper.',
     },
     cost: {
       bannerLabel: 'Coût total estimé',

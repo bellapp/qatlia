@@ -321,6 +321,7 @@ export const en: Catalog = {
       first: 'Compute the plan',
       again: 'Compute again',
       stale: 'The plan is out of date: the pieces or the settings have changed.',
+      outdatedHandlePlan: 'This plan was computed before a fix to J-handle panels (handle on the wrong side). Recalculate before printing or cutting.',
     },
     cost: {
       bannerLabel: 'Estimated total cost',
