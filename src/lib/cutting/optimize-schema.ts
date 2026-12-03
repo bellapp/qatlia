@@ -68,6 +68,9 @@ export const SheetSchema = z.object({
   grainOrientation: z.enum(['vertical', 'horizontal']).optional(),
   // The panel's integrated J handle on its two sides along the height.
   hasHandleProfile: z.boolean().optional(),
+  // Width of each handle profile, cm (from 0.5 to 10). Unusable for the panel's
+  // own width (not less than half of it): the optimizer reads it as 3.
+  handleProfileWidth: z.number().finite().min(0.5).max(10).optional(),
 });
 
 export const OptimizeSchema = z.object({
@@ -85,6 +88,8 @@ export const OptimizeSchema = z.object({
       quantity: z.coerce.number().int().positive().max(MAX_PIECE_QUANTITY).default(1),
       material: z.string().optional().nullable(),
       rotatable: z.boolean().optional(),
+      // On a handle panel: this piece takes no handle and stays off the profiles.
+      noHandle: z.boolean().optional(),
       color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
       edges: EdgeBandingConfigSchema.optional(),
     }).passthrough()

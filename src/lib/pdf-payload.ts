@@ -11,6 +11,8 @@ export interface PdfPayloadSheet {
   grainOrientation?: 'vertical' | 'horizontal';
   /** The panel has an integrated J handle (only present when true). */
   hasHandleProfile?: boolean;
+  /** Width of each handle profile, cm (only present on a handle panel that sets one). */
+  handleProfileWidth?: number;
 }
 
 export interface PdfExportPayload {
@@ -72,6 +74,7 @@ export function buildPdfPayload(
       hasGrain: !!activeSheet.hasGrain,
       grainOrientation: activeSheet.grainOrientation === 'horizontal' ? 'horizontal' : 'vertical',
       ...(activeSheet.hasHandleProfile ? { hasHandleProfile: true } : {}),
+      ...(activeSheet.hasHandleProfile && activeSheet.handleProfileWidth != null ? { handleProfileWidth: activeSheet.handleProfileWidth } : {}),
     },
     pieces,
     result,

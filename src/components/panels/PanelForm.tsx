@@ -28,6 +28,7 @@ const ERROR_KEYS: Record<PanelFormError, TranslationKey> = {
   name: 'panelsPage.errorName',
   height: 'panelsPage.errorHeight',
   width: 'panelsPage.errorWidth',
+  handleProfileWidth: 'atelier.stock.handleProfileWidthError',
   price: 'panelsPage.errorPrice',
 };
 

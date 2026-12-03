@@ -38,12 +38,16 @@ export function planInputsKey({ pieces, sheets, options, cutMode }: PlanInputs):
     return JSON.stringify([
       p.name ?? '', p.height, p.width, p.quantity, p.material ?? '', p.rotatable !== false, !!p.grainDirection,
       p.grain ?? 'none', !!e.left, !!e.right, !!e.top, !!e.bottom, p.preCut?.height ?? 0, p.preCut?.width ?? 0,
+      // Only when set: the key of a project without such a piece does not change.
+      ...(p.noHandle ? ['noHandle'] : []),
     ]);
   });
   const sheetKeys = sheets.map((s) => [
     s.height, s.width, s.margin ?? 0, s.material ?? '', s.quantity ?? 1, !!s.hasGrain, s.hasGrain ? s.grainOrientation ?? '' : '',
     // Only when ticked: the key of a project without a handle panel does not change.
     ...(s.hasHandleProfile ? [true] : []),
+    // Same for the profile width, which only a handle panel has.
+    ...(s.hasHandleProfile && s.handleProfileWidth != null ? [s.handleProfileWidth] : []),
   ]);
   const optionKey = [
     options.kerfWidth, !!options.singleSheetOnly, !!options.considerMaterial, !!options.edgeBanding, !!options.grainDirection,

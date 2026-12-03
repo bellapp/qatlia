@@ -15,6 +15,7 @@
 
 import { findDuplicatePreset, type GrainOrientation, type PanelPresetAttributes } from './panel-preset-rules';
 import { PANEL_CATALOG_VERSION, isUntouchedCatalogPanel, missingCatalogPanels } from './panel-catalog';
+import { isValidHandleProfileWidth } from './cutting/handle-panel';
 import type { AppCurrency } from './currency';
 
 export { findDuplicatePreset };
@@ -28,6 +29,8 @@ export interface PanelPreset extends PanelPresetAttributes {
   grainOrientation?: GrainOrientation;
   /** The two sides along the height carry a moulded J handle. */
   hasHandleProfile?: boolean;
+  /** Width of each handle profile, cm. Only on a J panel; absent: 3. */
+  handleProfileWidth?: number;
   /** What the artisan pays for one such panel, MAD. Absent: catalog price per m². */
   pricePerSheet?: number;
   builtIn?: boolean;
@@ -54,6 +57,9 @@ function cleanPreset(preset: NewPanelPreset): NewPanelPreset {
     ...(preset.material ? { material: preset.material } : {}),
     ...(color ? { color } : {}),
     ...(preset.hasHandleProfile ? { hasHandleProfile: true } : {}),
+    ...(preset.hasHandleProfile && typeof preset.handleProfileWidth === 'number' && isValidHandleProfileWidth(preset.handleProfileWidth, preset.width)
+      ? { handleProfileWidth: preset.handleProfileWidth }
+      : {}),
     // A handle panel's grain always runs along its height.
     ...(preset.hasGrain
       ? { hasGrain: true, grainOrientation: preset.hasHandleProfile || preset.grainOrientation !== 'horizontal' ? 'vertical' : 'horizontal' }

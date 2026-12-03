@@ -286,6 +286,7 @@ export const ar: Catalog = {
       handleToggleAria: 'اللوحة فيها مقبض J على جوج جوانب الارتفاع',
       handleLying: 'المقبض كيمشي مع الارتفاع: دير القياس الكبير هو الأول.',
       handleBadge: 'مقبض J',
+      handleProfileWidthError: 'من 0,5 حتى 10 سم، وأقل من نص عرض اللوح.',
       heightLabel: 'الارتفاع (Y) — {unit}',
       widthLabel: 'العرض (X) — {unit}',
       lengthLabel: 'الطول ({unit})',

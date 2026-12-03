@@ -168,6 +168,11 @@ export interface Piece {
   grain?: 'none' | 'vertical' | 'horizontal';
   /** The cut-list sheet (from 1) this piece was read from; absent for a piece added by hand. */
   scanIndex?: number;
+  /**
+   * On a handle panel (`Sheet.hasHandleProfile`): this piece takes no handle, so
+   * it stays out of both profiles. Absent or false: it lies against one, as before.
+   */
+  noHandle?: boolean;
 }
 export interface Sheet {
   id?: string; height: number; width: number; kerf: number; margin?: number;
@@ -178,6 +183,8 @@ export interface Sheet {
   grainOrientation?: 'vertical' | 'horizontal';
   /** True when the two sides along the height carry a moulded J handle (panneau à poignée intégrée). */
   hasHandleProfile?: boolean;
+  /** Width of each handle profile, cm. Absent or unusable: 3 (see `handleProfileWidthOf`). */
+  handleProfileWidth?: number;
   /** Colour or décor of the panel (« Blanc », « Noyer »), shown in the price detail. */
   color?: string;
   /** What the artisan pays for one such panel, MAD. Absent: the catalog price per m² applies. */
@@ -330,6 +337,8 @@ export interface OptimizationResult {
   costingInput?: CostBreakdownInput;
   materialStats?: MaterialStats[];
   explanation?: OptimizationExplanation;
+  /** Width (cm) of the handle profiles this plan was laid out with. Present on a handle-panel plan only. */
+  handleProfileWidth?: number;
 }
 
 /**

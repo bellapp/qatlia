@@ -326,6 +326,7 @@ export const fr = {
       handleToggleAria: 'Le panneau a une poignée J sur les deux côtés de sa hauteur',
       handleLying: 'La poignée suit la hauteur : mettez la grande mesure en premier.',
       handleBadge: 'Poignée J',
+      handleProfileWidthError: 'Entre 0,5 et 10 cm, et moins de la moitié de la largeur du panneau.',
       heightLabel: 'Hauteur (Y) — {unit}',
       widthLabel: 'Largeur (X) — {unit}',
       lengthLabel: 'Longueur ({unit})',

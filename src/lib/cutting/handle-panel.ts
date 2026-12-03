@@ -31,6 +31,32 @@ export interface HandleLayout { sheets: HandleSheetLayout[]; unplaced: HandleUnp
 
 const EPS = 1e-6;
 
+/** Width of each handle profile (cm) when the panel does not say, or says something unusable. */
+export const DEFAULT_HANDLE_PROFILE_WIDTH_CM = 3;
+const MIN_HANDLE_PROFILE_WIDTH_CM = 0.5;
+const MAX_HANDLE_PROFILE_WIDTH_CM = 10;
+
+/**
+ * A usable profile width for a panel `panelWidth` wide: from 0.5 to 10 cm, and
+ * less than half the panel, so the two profiles never meet. The bounds carry a
+ * hair of tolerance: 5 mm typed in a form comes back as 0.5 cm.
+ */
+export function isValidHandleProfileWidth(value: number, panelWidth: number): boolean {
+  return (
+    Number.isFinite(value) &&
+    Number.isFinite(panelWidth) &&
+    value >= MIN_HANDLE_PROFILE_WIDTH_CM - 1e-9 &&
+    value <= MAX_HANDLE_PROFILE_WIDTH_CM + 1e-9 &&
+    value < panelWidth / 2
+  );
+}
+
+/** The profile width of a J panel, in cm: its own when valid, else the default. */
+export function handleProfileWidthOf(sheet: { width: number; handleProfileWidth?: number | null }): number {
+  const value = sheet.handleProfileWidth;
+  return typeof value === 'number' && isValidHandleProfileWidth(value, sheet.width) ? value : DEFAULT_HANDLE_PROFILE_WIDTH_CM;
+}
+
 interface Band {
   width: number;
   items: HandleItem[];

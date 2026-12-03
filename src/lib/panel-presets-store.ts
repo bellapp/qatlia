@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { createClient as createAdminClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { MATERIAL_TYPE_VALUES } from '@/lib/cutting/binpacking';
+import { isValidHandleProfileWidth } from '@/lib/cutting/handle-panel';
 import { MAX_GEOMETRY, MAX_UNIT_PRICE } from '@/lib/cutting/optimize-schema';
 import { PRESET_COLOR_MAX_CHARS, type GrainOrientation } from '@/lib/panel-preset-rules';
 
@@ -32,6 +33,8 @@ export interface PanelPresetRow {
   price_per_sheet?: number | string | null;
   /** Integrated J handle (migration 024); absent when that migration is not applied yet. */
   has_handle_profile?: boolean;
+  /** Width of each handle profile, cm (migration 025); NULL: the default, 3. Absent while 025 is not applied. */
+  handle_profile_width?: number | string | null;
   created_at?: string;
 }
 
@@ -46,6 +49,7 @@ export interface AccountPanelPreset {
   hasGrain?: boolean;
   grainOrientation?: GrainOrientation;
   hasHandleProfile?: boolean;
+  handleProfileWidth?: number;
   pricePerSheet?: number;
 }
 
@@ -53,7 +57,9 @@ export interface AccountPanelPreset {
 export const LEGACY_PRESET_COLUMNS = 'id, user_id, name, height, width, material, color, has_grain, grain_orientation, created_at';
 /** The columns of migration 015, read while migration 024 is not applied yet. */
 export const PRICE_PRESET_COLUMNS = `${LEGACY_PRESET_COLUMNS}, price_per_sheet`;
-export const PRESET_COLUMNS = `${PRICE_PRESET_COLUMNS}, has_handle_profile`;
+/** The columns of migration 024, read while migration 025 is not applied yet. */
+export const HANDLE_PRESET_COLUMNS = `${PRICE_PRESET_COLUMNS}, has_handle_profile`;
+export const PRESET_COLUMNS = `${HANDLE_PRESET_COLUMNS}, handle_profile_width`;
 
 export function toAccountPreset(row: PanelPresetRow): AccountPanelPreset {
   return {
@@ -65,6 +71,13 @@ export function toAccountPreset(row: PanelPresetRow): AccountPanelPreset {
     material: row.material,
     ...(row.color ? { color: row.color } : {}),
     ...(row.has_handle_profile ? { hasHandleProfile: true } : {}),
+    // NUMERIC comes back as a string. Only a J panel has a profile, and an unusable width reads as none.
+    ...(row.has_handle_profile &&
+    row.handle_profile_width !== null &&
+    row.handle_profile_width !== undefined &&
+    isValidHandleProfileWidth(Number(row.handle_profile_width), Number(row.width))
+      ? { handleProfileWidth: Number(row.handle_profile_width) }
+      : {}),
     // A handle panel's grain always runs along its height.
     ...(row.has_grain
       ? { hasGrain: true, grainOrientation: row.grain_orientation === 'horizontal' && !row.has_handle_profile ? 'horizontal' : 'vertical' }
@@ -88,6 +101,8 @@ export const PresetInputSchema = z.object({
   grainOrientation: z.enum(['vertical', 'horizontal']).nullable().optional(),
   /** Integrated J handle on the two sides along the height. */
   hasHandleProfile: z.boolean().nullable().optional(),
+  /** Width of each handle profile, cm; null or absent: 3. Kept on a J panel only. */
+  handleProfileWidth: z.number().finite().min(0.5).max(10).nullable().optional(),
   /** MAD per panel; null or absent: the catalog price per m² applies. */
   pricePerSheet: z.number().finite().min(0).max(MAX_UNIT_PRICE).nullable().optional(),
 });
@@ -118,13 +133,18 @@ export function toPresetRow(userId: string, input: PresetInput): Omit<PanelPrese
     ...(typeof input.pricePerSheet === 'number' ? { price_per_sheet: toStoredPrice(input.pricePerSheet) } : {}),
     // Only sent when ticked, so a save without it still works before migration 024.
     ...(hasHandleProfile ? { has_handle_profile: true } : {}),
+    // Only sent when given on a J panel, so a save without it still works before migration 025.
+    ...(hasHandleProfile && typeof input.handleProfileWidth === 'number' && isValidHandleProfileWidth(input.handleProfileWidth, input.width)
+      ? { handle_profile_width: input.handleProfileWidth }
+      : {}),
   };
 }
 
 /**
  * The columns an edit of a whole panel writes: every attribute, the price
- * included (`null` when the edit has none, which takes it off) and the handle
- * (`false` when unticked, so unticking is saved). The id, the owner and the
+ * included (`null` when the edit has none, which takes it off), the handle
+ * (`false` when unticked, so unticking is saved) and the profile width (`null`
+ * when the edit has none, so clearing it is saved). The id, the owner and the
  * creation date stay as they are.
  */
 export function toPresetUpdate(input: PresetInput): Omit<PanelPresetRow, 'id' | 'user_id' | 'created_at'> {
@@ -134,6 +154,7 @@ export function toPresetUpdate(input: PresetInput): Omit<PanelPresetRow, 'id' | 
     ...row,
     price_per_sheet: typeof input.pricePerSheet === 'number' ? toStoredPrice(input.pricePerSheet) : null,
     has_handle_profile: input.hasHandleProfile === true,
+    handle_profile_width: row.handle_profile_width ?? null,
   };
 }
 
@@ -143,7 +164,7 @@ export function createPresetsDb(): SupabaseClient | null {
   return config ? createAdminClient(config.url, config.serviceRoleKey) : null;
 }
 
-/** True when a column does not exist yet (migration 015 or 024 not applied). */
+/** True when a column does not exist yet (migration 015, 024 or 025 not applied). */
 export function isMissingColumnError(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
   if (error.code === '42703' || error.code === 'PGRST204') return true;
@@ -151,34 +172,41 @@ export function isMissingColumnError(error: { code?: string; message?: string } 
 }
 
 /**
- * The artisan's presets, oldest first. Before migration 024 the handle column
- * does not exist, and before 015 the price column either: the presets are then
- * read without them rather than lost.
+ * The artisan's presets, oldest first. Before migration 025 the profile width
+ * column does not exist, before 024 the handle column either, and before 015
+ * the price column: the presets are then read without them rather than lost.
  */
 export async function selectUserPresets(db: SupabaseClient, userId: string) {
   const query = (columns: string) =>
     db.from('panel_presets').select(columns).eq('user_id', userId).order('created_at', { ascending: true });
   const first = await query(PRESET_COLUMNS);
   if (!first.error || !isMissingColumnError(first.error)) return first;
-  const second = await query(PRICE_PRESET_COLUMNS);
+  const second = await query(HANDLE_PRESET_COLUMNS);
   if (!second.error || !isMissingColumnError(second.error)) return second;
+  const third = await query(PRICE_PRESET_COLUMNS);
+  if (!third.error || !isMissingColumnError(third.error)) return third;
   return query(LEGACY_PRESET_COLUMNS);
 }
 
 /**
- * Inserts presets and returns them. While migration 024 is not applied, rows
- * without the handle go in all the same, read back without that column; while
- * 015 is not applied either, they go in without their price. A row with the
- * handle needs 024 and fails until then.
+ * Inserts presets and returns them. While migration 025 is not applied, rows
+ * without a profile width go in all the same, read back without that column;
+ * while 024 is not applied either, rows without the handle go in without it;
+ * while 015 is not applied too, they go in without their price. A row with a
+ * width needs 025, and a row with the handle needs 024: they fail until then.
  */
 export async function insertUserPresets(db: SupabaseClient, rows: Array<Record<string, unknown>>) {
   const insert = (values: Array<Record<string, unknown>>, columns: string) =>
     db.from('panel_presets').insert(values).select(columns);
   const first = await insert(rows, PRESET_COLUMNS);
   if (!first.error || !isMissingColumnError(first.error)) return first;
+  // A width has nowhere to go before 025: the insert is refused as it is.
+  if (rows.some((row) => row.handle_profile_width !== undefined && row.handle_profile_width !== null)) return first;
+  const second = await insert(rows, HANDLE_PRESET_COLUMNS);
+  if (!second.error || !isMissingColumnError(second.error)) return second;
   if (!rows.some((row) => row.has_handle_profile)) {
-    const second = await insert(rows, PRICE_PRESET_COLUMNS);
-    if (!second.error || !isMissingColumnError(second.error)) return second;
+    const third = await insert(rows, PRICE_PRESET_COLUMNS);
+    if (!third.error || !isMissingColumnError(third.error)) return third;
   }
   return insert(
     rows.map(({ price_per_sheet: _price, ...row }) => {
