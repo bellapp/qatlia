@@ -26,6 +26,7 @@ import { ensureUniquePieceId, getResolvedPieceColor } from '@/lib/pieces/catalog
 import { nextHandleState, pieceHandleState } from '@/lib/pieces/handle-state';
 import { parseDisplayInputToCanonical, formatDisplayValue, type DisplayUnit } from '@/lib/units';
 import { useLocale } from '@/components/LocaleProvider';
+import QuarterTurnIcon from './QuarterTurnIcon';
 import { EDGE_SIDE_KEYS, edgeBandingLabelKey, materialLabelKey, type EdgeSide } from '@/i18n/domain';
 
 /**
@@ -792,7 +793,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
             title={t('pieces.swapAllTitle')}
             aria-label={t('pieces.swapAllAria')}
           >
-            <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <QuarterTurnIcon className="w-3.5 h-3.5" aria-hidden="true" />
             {t('pieces.swapAll')}
           </button>
 
@@ -1109,8 +1110,10 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                       hover or selection, duplicate and delete only fade in. */}
                   <div className={`${WIDE_SPAN} min-w-0 overflow-visible flex items-center justify-end gap-0.5`}>
                     {/* Swap H<->W for this piece, which turns it by 90°: the
-                        rotation icon is the symbol, the title carries the
-                        translated wording. */}
+                        quarter-turn icon (right angle + arrow) is the symbol,
+                        the title carries the translated wording. 14px, one
+                        step up from the other icons, so its corner square
+                        stays readable in the 18px box. */}
                     <button
                       type="button"
                       onClick={() => handleSwapDimensions(piece.id || '')}
@@ -1119,7 +1122,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                       title={t('pieces.row.swapTitle')}
                       aria-label={t('pieces.row.swapAria', { name: piece.name || String(index + 1) })}
                     >
-                      <RotateCw className="w-3 h-3" aria-hidden="true" />
+                      <QuarterTurnIcon className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                     {/* Same place, same 18px box: on a J panel the grain button
                         is the handle button (its grain is always along the

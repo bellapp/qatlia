@@ -65,21 +65,41 @@ test('the handle button shows a bold J, plain in the three states, with a corner
   assert.doesNotMatch(source, /GripVertical/);
 });
 
-test('both swap buttons use the rotation icon, not the left-right arrows', () => {
-  assert.match(source, /import \{[^}]*\bRotateCw\b[^}]*\} from 'lucide-react'/);
+// Owner, 2026-12-03 (second round): the circle arrow did not say « 90° ». Both
+// swap buttons now show a quarter turn with its right-angle square, and the
+// circle arrow is left to the J button's « may be turned » mark alone.
+test('both swap buttons use the quarter-turn icon, not the circle arrow nor the left-right arrows', () => {
+  assert.match(source, /import QuarterTurnIcon from '\.\/QuarterTurnIcon'/);
   assert.doesNotMatch(source, /ArrowLeftRight/);
 
   const row = source.match(/onClick=\{\(\) => handleSwapDimensions\([^]*?<\/button>/);
   assert.ok(row, 'the row swap button');
-  assert.match(row[0], /<RotateCw\b/);
+  assert.match(row[0], /<QuarterTurnIcon className="w-3\.5 h-3\.5" aria-hidden="true" \/>/);
+  assert.doesNotMatch(row[0], /<RotateCw\b/);
   assert.match(row[0], /pieces\.row\.swapTitle/);
   assert.match(row[0], /pieces\.row\.swapAria/);
 
   const toolbar = source.match(/onClick=\{handleSwapAll\}[^]*?<\/button>/);
   assert.ok(toolbar, 'the « Tout permuter » button');
-  assert.match(toolbar[0], /<RotateCw\b/);
+  assert.match(toolbar[0], /<QuarterTurnIcon className="w-3\.5 h-3\.5" aria-hidden="true" \/>/);
+  assert.doesNotMatch(toolbar[0], /<RotateCw\b/);
   assert.match(toolbar[0], /pieces\.swapAllTitle/);
   assert.match(toolbar[0], /pieces\.swapAllAria/);
+});
+
+test('the quarter-turn icon draws a right angle, its corner square and a quarter-circle arrow', () => {
+  const icon = fs.readFileSync(path.resolve('src/components/QuarterTurnIcon.tsx'), 'utf8');
+  // Drawn like the lucide icons next to it: 24 × 24, stroke in the text colour.
+  assert.match(icon, /viewBox="0 0 24 24"/);
+  assert.match(icon, /stroke="currentColor"/);
+  assert.match(icon, /fill="none"/);
+  // The caller's className and aria-hidden reach the svg.
+  assert.match(icon, /\{\.\.\.props\}/);
+  assert.match(icon, /d="M4 20V5"/, 'the upright side');
+  assert.match(icon, /d="M4 20H19"/, 'the lying side');
+  assert.match(icon, /d="M4 15H9V20"/, 'the right-angle square in the corner');
+  assert.match(icon, /d="M4 5A15 15 0 0 1 19 20"/, 'a quarter circle from one side to the other');
+  assert.match(icon, /d="M15\.5 17L19 20\.5L22 16\.8"/, 'the arrowhead at the end of the turn');
 });
 
 test('no button of the actions track changes width on hover or selection', () => {
