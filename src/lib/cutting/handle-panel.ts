@@ -245,17 +245,40 @@ export function layoutHandleSheets(
   return { sheets, unplaced };
 }
 
+/** The profile width the first version of the plan drew, and what a plan saved before the width existed is drawn with. */
+const LEGACY_PLAN_PROFILE_WIDTH_CM = 1.2;
+
+function hasPlanProfileWidth(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
 /**
- * Whether plan sheet `sheetIndex` was laid out on a handle panel: at least one
- * piece on it lies against a handle. Read from the computed plan, never from the
- * panel card, which can be ticked or unticked after the plan was computed. The
+ * Whether plan sheet `sheetIndex` was laid out on a handle panel. Read from the
+ * computed plan, never from the panel card, which can be ticked or unticked
+ * after the plan was computed. A plan computed on a handle panel carries its
+ * profile width, which makes every one of its sheets a handle sheet, even one
+ * holding only pieces without a handle. A plan saved before the width existed
+ * has none: its handle sheets are the ones with a piece against a handle. The
  * screen plan and the PDF draw the handle profile and its mention from this.
  */
 export function isHandlePlanSheet(
-  placedPieces: ReadonlyArray<{ sheetIndex: number; handleSide?: HandleSide | null }>,
+  result: {
+    handleProfileWidth?: number | null;
+    placedPieces: ReadonlyArray<{ sheetIndex: number; handleSide?: HandleSide | null }>;
+  },
   sheetIndex: number,
 ): boolean {
-  return placedPieces.some((p) => p.sheetIndex === sheetIndex && !!p.handleSide);
+  if (hasPlanProfileWidth(result.handleProfileWidth)) return true;
+  return result.placedPieces.some((p) => p.sheetIndex === sheetIndex && !!p.handleSide);
+}
+
+/**
+ * The width (cm) at which the screen plan and the PDF draw the profiles of a
+ * handle sheet: the one the plan was laid out with, else 1.2 (the width drawn
+ * before the plan carried one).
+ */
+export function planProfileWidth(result: { handleProfileWidth?: number | null }): number {
+  return hasPlanProfileWidth(result.handleProfileWidth) ? result.handleProfileWidth : LEGACY_PLAN_PROFILE_WIDTH_CM;
 }
 
 /**
