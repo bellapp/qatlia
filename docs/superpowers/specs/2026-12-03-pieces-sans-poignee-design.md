@@ -67,7 +67,7 @@ Ces panneaux coûtent cher (exemple de devis : Alvic Zenit à poignée intégré
   - Doublons (`isSamePanel`, `findDuplicatePreset`) : deux panneaux J qui ne diffèrent que par la largeur de profil sont deux panneaux différents *(choix de l'assistant)*.
   - Empreinte du calcul : incluse quand le panneau est J et que la valeur est donnée.
   - Bornes *(choix de l'assistant)* : de 0,5 à 10 cm, et strictement moins de la moitié de la largeur du panneau.
-- **`SheetResult.handlePanel?: boolean`** : vrai sur toute feuille produite par le calcul J, y compris une feuille qui ne contient que des pièces sans poignée. Voir « Affichage ».
+- **`OptimizationResult.handleProfileWidth?: number`** (cm) : présent seulement quand le plan vient du calcul J ; vaut la largeur de profil utilisée. Comme l'atelier n'a qu'un panneau par projet, toutes les feuilles d'un plan J sont des feuilles J, y compris une feuille qui ne contient que des pièces sans poignée. Un champ au niveau du plan suffit (le PDF n'a pas de liste de feuilles, seulement des pièces et des chutes). Voir « Affichage ».
 
 ### Calcul
 
@@ -87,20 +87,20 @@ Dans `optimizeCutting2D`, branche panneau J (`runHandlePanelPlan`), après le tr
    - On y place les pièces avec le calcul ordinaire (recherche de stratégies), sur une feuille virtuelle de largeur W − 2p, puis on décale les positions de p.
    - Les options de l'artisan s'appliquent à ce calcul comme sur un panneau ordinaire : priorité (`optimizationPriority`) et ramage. La séparation par matière est déjà faite avant (`runHandlePanelWithMaterials`) *(choix de l'assistant)*.
    - On ajoute les deux coupes en long qui retirent les profils (à x = p et x = W − p, sur toute la hauteur) ; les deux profils sont des chutes non réutilisables.
-   - La marge de bord ne s'applique pas une seconde fois sur les côtés : la coupe du profil fait déjà le bord propre *(choix de l'assistant ; le constructeur peut appliquer la marge sur les quatre côtés de la feuille virtuelle si c'est plus simple, au prix de 2 × margin de largeur)*.
+   - La feuille virtuelle va de x = p + kerf à x = W − p − kerf (la coupe de profil se fait à p et le trait de scie est pris côté pièce, comme au point 3), et garde la marge de bord sur ses quatre côtés comme une feuille ordinaire *(choix de l'assistant : plus simple, au prix de 2 × margin de largeur)*.
    - `singleSheetOnly` est respecté : ce qui ne tient pas sur la première feuille est non placé avec le motif existant.
 5. **Rotation et ramage des pièces sans poignée** : règles d'un panneau normal. Le ramage du panneau J est toujours lu « dans la hauteur » (`panelGrainOf`, inchangé). Dans `expandPieces`, l'interdiction de tourner sur un panneau J ne s'applique plus qu'aux pièces avec poignée.
-6. **Pièce sans poignée trop grande** pour W − 2p dans tous les sens permis : motif existant `oversize`, avec le texte ordinaire (`UNPLACED_REASON_TEXT.oversize`, qui parle de pièce « même pivotée ») si elle pouvait tourner, et le texte J (`HANDLE_OVERSIZE_TEXT`) si elle est en sens fixe.
+6. **Pièce sans poignée trop grande** pour la feuille sans profils dans tous les sens permis : motif et texte que donne le calcul ordinaire pour cette feuille, sans changement (`oversize`).
 7. **Chant** : une pièce sans poignée garde ses côtés plaqués tels quels (pas de `handleSideEdges`). Une pièce avec poignée garde la règle v1.
-8. **`handleSide`** reste absent sur les pièces sans poignée. Toutes les feuilles du plan J ont `handlePanel: true`.
+8. **`handleSide`** reste absent sur les pièces sans poignée. Le plan J porte `handleProfileWidth`.
 9. **Ordre des objectifs** : inchangé pour les pièces avec poignée ; puis aucune feuille en plus tant qu'une pièce sans poignée tient dans une feuille ouverte ; puis le moins de feuilles en plus.
 
 ### Affichage (écran, PDF)
 
-- **Repère de feuille J** : aujourd'hui `isHandlePlanSheet(placedPieces, i)` regarde si une pièce de la feuille a `handleSide`. Une feuille qui ne contient que des pièces sans poignée ne serait plus reconnue. Le repère devient : `SheetResult.handlePanel` vrai, **ou** (anciens plans enregistrés) une pièce de la feuille a `handleSide`. Il reste lu depuis le plan calculé, jamais depuis la carte panneau (règle de la v1).
-- **Bandes de profil dessinées** le long des deux bords : largeur **p** (la largeur de profil du panneau) au lieu de la constante 1,2 cm actuelle (`page.tsx` et `HANDLE_PROFILE_CM` dans `export-pdf/route.ts`). Le trait sur chaque pièce à poignée reste tel quel. La largeur p doit venir du plan calculé *(choix de l'assistant : `SheetResult.handleProfileWidth`, même raison que `handlePanel`)* ; ancien plan sans la valeur → 1,2 cm comme aujourd'hui.
+- **Repère de feuille J** : aujourd'hui `isHandlePlanSheet(placedPieces, i)` regarde si une pièce de la feuille a `handleSide`. Une feuille qui ne contient que des pièces sans poignée ne serait plus reconnue. Le repère devient : le plan porte `handleProfileWidth`, **ou** (anciens plans enregistrés) une pièce de la feuille a `handleSide`. Il reste lu depuis le plan calculé, jamais depuis la carte panneau (règle de la v1).
+- **Bandes de profil dessinées** le long des deux bords : largeur **p** = `handleProfileWidth` du plan, au lieu de la constante 1,2 cm actuelle (`page.tsx` et `HANDLE_PROFILE_CM` dans `export-pdf/route.ts`). Ancien plan sans la valeur → 1,2 cm comme aujourd'hui. Le trait sur chaque pièce à poignée reste tel quel.
 - **Pièce sans poignée** : rien de spécial, elle se dessine comme sur un panneau ordinaire (pas de trait de poignée).
-- **Mention « Panneau à poignée J »** : sur toutes les feuilles `handlePanel`, comme aujourd'hui.
+- **Mention « Panneau à poignée J »** : sur toutes les feuilles d'un plan J, comme aujourd'hui.
 
 ### Saisie
 
@@ -130,7 +130,7 @@ Dans `optimizeCutting2D`, branche panneau J (`runHandlePanelPlan`), après le tr
 - **Rotation** : panneau J sans ramage, plinthe 7 × 263,2 sur un panneau 275 × 120,1 → placée en long ; avec ramage et pièce non libre → `oversize` ; pièce à poignée jamais tournée (comme aujourd'hui).
 - **Largeur du profil** : p = 3 par défaut ; p = 5 réduit la zone utile en conséquence ; bornes refusées.
 - **Chant** : une pièce sans poignée garde ses quatre côtés marqués ; devis, métrages non comptés et liste exportée concordent.
-- **Feuille de pièces sans poignée seulement** : `handlePanel` vrai ; l'écran et le PDF dessinent les profils et la mention.
+- **Feuille de pièces sans poignée seulement** : le plan porte `handleProfileWidth` ; l'écran et le PDF dessinent les profils et la mention.
 - **Panneaux enregistrés** : la colonne `handle_profile_width` est écrite et relue ; lecture de repli sans la migration.
 - **Empreinte du calcul** : change quand on décoche une pièce ou qu'on change p ; ne change pas pour un projet existant.
 - **Lecture photo** : une réponse avec `handle: false` donne `noHandle: true` ; sans le champ, rien ; le prompt mentionne la colonne de poignée et le piège du tiret.
@@ -141,4 +141,4 @@ Dans `optimizeCutting2D`, branche panneau J (`runHandlePanelPlan`), après le tr
 
 - L'ordre exact de remplissage des feuilles ouvertes (plus grandes pièces d'abord, plus grandes zones d'abord, etc.), dans le respect de l'ordre des objectifs.
 - La place du bouton poignée sur la rangée téléphone.
-- Le découpage en PR. Suggestion : (1) données, migration, saisie et lecture photo ; (2) calcul et affichage. Chaque PR vise `main`.
+- Le découpage en PR. Suggestion : (1) données, migration, calcul et affichage ; (2) saisie et lecture photo. Dans cet ordre, la production n'a jamais un bouton qui ne fait rien. Chaque PR vise `main`.
