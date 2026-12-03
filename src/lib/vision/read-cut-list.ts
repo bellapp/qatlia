@@ -22,6 +22,8 @@ export interface ReadPiece {
   width: number;
   quantity: number;
   edges?: EdgeBandingConfig;
+  /** The sheet's handle column was blank on this line: the piece takes no handle (a J panel's profile). */
+  noHandle?: true;
 }
 
 export interface ReadSheet {
@@ -83,7 +85,8 @@ Règles impératives :
     { "name": "", "height": 53.1, "width": 48, "quantity": 4, "edgesHeight": 0, "edgesWidth": 1 },
     { "name": "", "height": 51.3, "width": 48, "quantity": 2, "edgesHeight": 2, "edgesWidth": 2 }
   ]
-}`;
+}
+6. Poignée : si la fiche a une colonne de poignée (en-tête اليد, يد, Poignée ou P), ajoute à CHAQUE ligne un champ "handle" : true si la case de cette colonne porte une marque (tiret, trait, croix, coche), false si elle est vide. La marque de la colonne de poignée n'est JAMAIS un chant et n'est jamais une quantité : les chants se lisent seulement selon la règle 4. Si la fiche n'a pas de colonne de poignée, n'ajoute PAS de champ "handle".`;
 
 const USER_PROMPT = `Extrais la liste des pièces de cette image sous format JSON {"pieces": [...]}.`;
 
@@ -107,6 +110,8 @@ type RawPiece = {
   quantity?: number | string;
   edgesHeight?: unknown;
   edgesWidth?: unknown;
+  /** The handle column's mark: true when marked, false when blank. Absent without such a column. */
+  handle?: unknown;
 };
 
 function extractJson(text: string): { pieces?: RawPiece[]; sheet?: unknown } | null {
@@ -199,7 +204,24 @@ function normalizePiece(p: RawPiece): ReadPiece {
     width: Math.abs(parseFloat(String(p.width || 10))),
     quantity: Math.max(1, parseInt(String(p.quantity || 1), 10) || 1),
     ...(edges ? { edges } : {}),
+    // Only a literal false (a blank case in the handle column) counts: a
+    // string, 0 or null from the model never takes a handle off a piece.
+    ...(p.handle === false ? { noHandle: true as const } : {}),
   };
+}
+
+/**
+ * A handle column where no line is marked is a column read wrongly (or a
+ * sheet whose column is not about this panel): taking the handle off every
+ * piece would be a guess. When every piece has `noHandle` it is removed from
+ * all; any other list is returned as it is.
+ */
+export function applyHandleColumnGuard(pieces: ReadPiece[]): ReadPiece[] {
+  if (pieces.length === 0 || !pieces.every((piece) => piece.noHandle)) return pieces;
+  return pieces.map(({ noHandle: _noHandle, ...rest }) => {
+    void _noHandle;
+    return rest;
+  });
 }
 
 /** The model provider from the environment (OpenRouter first), or null without a real key. */
@@ -349,7 +371,7 @@ export async function readCutList(
   return withDiag(
     {
       status: 'ok',
-      pieces: parsed.pieces.map(normalizePiece),
+      pieces: applyHandleColumnGuard(parsed.pieces.map(normalizePiece)),
       sheet: options.readPanel ? readSheet(parsed.sheet) : null,
     },
     answerDiag(data, parsed),

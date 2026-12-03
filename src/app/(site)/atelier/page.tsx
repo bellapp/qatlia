@@ -1507,7 +1507,7 @@ const commitPanelName = () => {
         void downscaleDataUrl(scanImage, 600, 0.7).then((thumb) => {
           if (thumb) setScanSheets(scanSheetsRef.current.map((s) => (s === sheet ? { ...s, thumb } : s)));
         });
-        const readPieces = (offset: number): Piece[] => data.pieces.map((p: { name?: string; width?: number | string; height?: number | string; quantity?: number | string; material?: string; color?: string }, i: number) => {
+        const readPieces = (offset: number): Piece[] => data.pieces.map((p: { name?: string; width?: number | string; height?: number | string; quantity?: number | string; material?: string; color?: string; noHandle?: boolean }, i: number) => {
           // /api/vision always extracts and returns canonical centimetres
           // (see its prompt), so no magnitude-based mm heuristic is applied
           // here — a legitimate 600 cm bar must survive untouched. Only a
@@ -1530,6 +1530,10 @@ const commitPanelName = () => {
             // Chants read from the sheet's edge column, like a manual
             // toggle: sides only, no banding type chosen yet.
             ...(scannedEdges(p) ? { edges: scannedEdges(p) } : {}),
+            // A blank case in the sheet's handle column: no handle. Nothing
+            // else is set (no grain), so the piece follows the panel: it is
+            // fixed on a grained panel and free on a plain one.
+            ...(p.noHandle === true ? { noHandle: true } : {}),
             color: getResolvedPieceColor({
               color: p.color,
               id: `ext_${Date.now()}_${i}`,
