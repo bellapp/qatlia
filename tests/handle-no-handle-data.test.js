@@ -95,8 +95,12 @@ test('optimize schema keeps noHandle on a piece and handleProfileWidth on a shee
   assert.equal('noHandle' in OptimizeSchema.parse(body(piece, SHEET)).pieces[0], false);
 
   assert.equal(SheetSchema.parse({ ...SHEET, hasHandleProfile: true, handleProfileWidth: 4 }).handleProfileWidth, 4);
-  assert.equal(SheetSchema.safeParse({ ...SHEET, hasHandleProfile: true, handleProfileWidth: 0 }).success, false);
-  assert.equal(SheetSchema.safeParse({ ...SHEET, hasHandleProfile: true, handleProfileWidth: 20 }).success, false);
+  // An out-of-range width is dropped (the calculation reads 3), never a refused request.
+  for (const bad of [0, 20]) {
+    const parsed = SheetSchema.safeParse({ ...SHEET, hasHandleProfile: true, handleProfileWidth: bad });
+    assert.equal(parsed.success, true);
+    assert.equal(parsed.data.handleProfileWidth, undefined);
+  }
   assert.equal('handleProfileWidth' in SheetSchema.parse(SHEET), false);
 });
 
@@ -342,7 +346,8 @@ test('the new error message exists in the three catalogs', () => {
   }
   assert.equal(
     loadTsModule('src/i18n/messages/fr.ts').fr.atelier.stock.handleProfileWidthError,
-    'Entre 0,5 et 10 cm, et moins de la moitié de la largeur du panneau.',
+    // The bounds come from the caller, in the display unit (cm or mm).
+    'Entre {min} et {max} {unit}, et moins de la moitié de la largeur du panneau.',
   );
 });
 

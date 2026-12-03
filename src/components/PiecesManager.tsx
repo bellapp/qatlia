@@ -11,6 +11,7 @@ import {
   Square,
   Library,
   ArrowLeftRight,
+  GripVertical,
   MoveVertical,
   MoveHorizontal,
   Waves,
@@ -22,6 +23,7 @@ import { Piece, MaterialType, EdgeBandingConfig, MATERIAL_LIBRARY, EDGEBANDING_P
 import { parsePiecesImport } from '@/lib/pieces/import-parser';
 import { createFurnitureTemplatePieces, FURNITURE_TEMPLATES, type TemplateName } from '@/lib/pieces/templates';
 import { ensureUniquePieceId, getResolvedPieceColor } from '@/lib/pieces/catalog';
+import { nextHandleState, pieceHandleState } from '@/lib/pieces/handle-state';
 import { parseDisplayInputToCanonical, formatDisplayValue, type DisplayUnit } from '@/lib/units';
 import { useLocale } from '@/components/LocaleProvider';
 import { EDGE_SIDE_KEYS, edgeBandingLabelKey, materialLabelKey, type EdgeSide } from '@/i18n/domain';
@@ -264,6 +266,12 @@ interface PiecesManagerProps {
   showScanMarks?: boolean;
   /** The panel has grain: a piece left unset keeps its first measure along it (shown as vertical). */
   panelHasGrain?: boolean;
+  /**
+   * A handle panel (J) in 2D: the grain button of each row becomes the handle
+   * button (with a handle, without it and fixed, without it and free). On any
+   * other panel the row keeps its grain button.
+   */
+  handlePanel?: boolean;
 }
 
 type ActivePanel = 'quick-add' | 'import' | 'template' | null;
@@ -305,6 +313,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
   disabled = false,
   showScanMarks = false,
   panelHasGrain = false,
+  handlePanel = false,
 }) => {
   const { t, tn } = useLocale();
   /** The grain the plan applies to a piece (src/lib/cutting/binpacking.ts, effectivePieceGrain). */
@@ -587,6 +596,13 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
       } as Piece;
     });
     onUpdatePieces(updated);
+  };
+
+  /** Goes to the next handle state of a piece on a J panel: with a handle ->
+   *  without it, fixed -> without it, free -> with a handle (see
+   *  src/lib/pieces/handle-state.ts). */
+  const handleCycleHandle = (id: string) => {
+    onUpdatePieces(pieces.map((piece) => (piece.id === id ? nextHandleState(piece) : piece)));
   };
 
   const handleToggleEdge = (id: string, side: 'left' | 'right' | 'top' | 'bottom') => {
@@ -924,7 +940,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                   onMouseEnter={() => setFocusedRow(piece.id || null)}
                   onMouseLeave={() => setFocusedRow(null)}
                   className={`${piecesGridClass(displayUnit)} items-center py-2.5 transition-colors group ${
-                    isSelected ? 'bg-brand-400/10' : 'hover:bg-studio-field/60'
+                    isSelected ? 'bg-brand-400/10' : handlePanel && pieceHandleState(piece) !== 'handle' ? 'bg-slate-100 dark:bg-slate-800/40' : 'hover:bg-studio-field/60'
                   }`}
                 >
                   <div className="col-span-1 flex items-center justify-end gap-1 pe-1">
@@ -1069,28 +1085,57 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                     >
                       <ArrowLeftRight className="w-3 h-3" />
                     </button>
-                    {/* Grain (ramage) toggle: icon glyph varies by state; the
-                        accessible name carries the localized wording. */}
-                    <button
-                      type="button"
-                      onClick={() => handleCycleGrain(piece.id || '')}
-                      disabled={disabled}
-                      className={`w-[18px] h-[18px] sm:w-5 sm:h-5 rounded transition-colors flex items-center justify-center disabled:opacity-40 shrink-0 ${
-                        shownGrain(piece) !== 'none'
-                          ? 'bg-amber-600 text-white'
-                          : 'bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-studio-border'
-                      }`}
-                      title={t(`pieces.row.grainTitle.${shownGrain(piece)}`)}
-                      aria-label={t('pieces.row.grainAria', { name: piece.name || String(index + 1) })}
-                    >
-                      {shownGrain(piece) === 'vertical' ? (
-                        <MoveVertical className="w-3 h-3" />
-                      ) : shownGrain(piece) === 'horizontal' ? (
-                        <MoveHorizontal className="w-3 h-3" />
-                      ) : (
-                        <Waves className="w-3 h-3" />
-                      )}
-                    </button>
+                    {/* Same place, same 18px box: on a J panel the grain button
+                        is the handle button (its grain is always along the
+                        height, so it has nothing left to say there). Lit when
+                        the piece takes its handle; the glyph and the title
+                        tell the three states. */}
+                    {handlePanel ? (
+                      <button
+                        type="button"
+                        data-testid="piece-handle"
+                        onClick={() => handleCycleHandle(piece.id || '')}
+                        disabled={disabled}
+                        className={`w-[18px] h-[18px] sm:w-5 sm:h-5 rounded transition-colors flex items-center justify-center disabled:opacity-40 shrink-0 ${
+                          pieceHandleState(piece) === 'handle'
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-studio-border'
+                        }`}
+                        title={t(`pieces.row.handleTitle.${pieceHandleState(piece)}`)}
+                        aria-label={t('pieces.row.handleAria', { name: piece.name || String(index + 1) })}
+                      >
+                        {pieceHandleState(piece) === 'handle' ? (
+                          <GripVertical className="w-3 h-3" />
+                        ) : pieceHandleState(piece) === 'fixed' ? (
+                          <MoveVertical className="w-3 h-3" />
+                        ) : (
+                          <Waves className="w-3 h-3" />
+                        )}
+                      </button>
+                    ) : (
+                      /* Grain (ramage) toggle: icon glyph varies by state; the
+                         accessible name carries the localized wording. */
+                      <button
+                        type="button"
+                        onClick={() => handleCycleGrain(piece.id || '')}
+                        disabled={disabled}
+                        className={`w-[18px] h-[18px] sm:w-5 sm:h-5 rounded transition-colors flex items-center justify-center disabled:opacity-40 shrink-0 ${
+                          shownGrain(piece) !== 'none'
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-studio-border'
+                        }`}
+                        title={t(`pieces.row.grainTitle.${shownGrain(piece)}`)}
+                        aria-label={t('pieces.row.grainAria', { name: piece.name || String(index + 1) })}
+                      >
+                        {shownGrain(piece) === 'vertical' ? (
+                          <MoveVertical className="w-3 h-3" />
+                        ) : shownGrain(piece) === 'horizontal' ? (
+                          <MoveHorizontal className="w-3 h-3" />
+                        ) : (
+                          <Waves className="w-3 h-3" />
+                        )}
+                      </button>
+                    )}
                     {/* Insert a copy of this piece right after it, via the
                         same id-generation path used to add pieces. Hover-reveal
                         on sm+ (width collapses to 0 so it never contests space

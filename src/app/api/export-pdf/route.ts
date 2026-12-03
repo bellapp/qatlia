@@ -4,7 +4,7 @@ import autoTable from 'jspdf-autotable';
 import { fromCanonicalCm } from '@/lib/units';
 import { EDGE_COLOR, EDGE_DASH_CM, EDGE_INSET_PDF_CM, EDGE_STROKE_CM, edgeLines, edgeSidesOnPlan, hasEdgeLines } from '@/lib/cutting/edge-lines';
 import { PDF_MEASURES, scaleMeasures, shortMeasure, sideMeasures } from '@/lib/cutting/side-measures';
-import { isHandlePlanSheet, planProfileWidth } from '@/lib/cutting/handle-panel';
+import { HANDLE_STRIP_CM, isHandlePlanSheet, planProfileWidth } from '@/lib/cutting/handle-panel';
 import { ExportSchema } from '@/lib/exports/pdf-schema';
 import { computeCostBreakdown } from '@/lib/costing';
 import { buildCostDetail, hasLaborCharge } from '@/lib/cost-detail';
@@ -47,8 +47,6 @@ const BASE_FONT = 'helvetica';
 const MEASURE_MIN_PT = 4.2;
 const MEASURE_MAX_PT = 9;
 const MM_PER_PT = 25.4 / 72;
-/** The strip drawn on each piece against a handle: 1.2 cm wide, as on the atelier plan (the sheet bands follow the plan's profile width). */
-const HANDLE_STRIP_CM = 1.2;
 /** How opaque the profile is drawn: the measures over it stay readable in print. */
 const HANDLE_PROFILE_OPACITY = 0.45;
 

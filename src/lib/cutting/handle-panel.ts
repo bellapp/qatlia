@@ -33,8 +33,10 @@ const EPS = 1e-6;
 
 /** Width of each handle profile (cm) when the panel does not say, or says something unusable. */
 export const DEFAULT_HANDLE_PROFILE_WIDTH_CM = 3;
-const MIN_HANDLE_PROFILE_WIDTH_CM = 0.5;
-const MAX_HANDLE_PROFILE_WIDTH_CM = 10;
+export const MIN_HANDLE_PROFILE_WIDTH_CM = 0.5;
+export const MAX_HANDLE_PROFILE_WIDTH_CM = 10;
+/** Width (cm) of the strip drawn on each piece against a handle, on the screen plan and in the PDF. */
+export const HANDLE_STRIP_CM = 1.2;
 
 /**
  * A usable profile width for a panel `panelWidth` wide: from 0.5 to 10 cm, and

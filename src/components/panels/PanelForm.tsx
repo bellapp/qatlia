@@ -4,10 +4,19 @@ import { useState, type FormEvent } from 'react';
 import { useLocale } from '@/components/LocaleProvider';
 import { materialLabelKey } from '@/i18n/domain';
 import type { TranslationKey } from '@/i18n';
-import { PANEL_NAME_MAX_CHARS, STOCK_MATERIAL_VALUES, applyShortcut, parsePanelForm, type PanelFormError, type PanelFormValues } from '@/lib/panel-form';
+import { DEFAULT_HANDLE_PROFILE_WIDTH_CM } from '@/lib/cutting/handle-panel';
+import {
+  PANEL_NAME_MAX_CHARS,
+  STOCK_MATERIAL_VALUES,
+  applyShortcut,
+  handleProfileWidthErrorParams,
+  parsePanelForm,
+  type PanelFormError,
+  type PanelFormValues,
+} from '@/lib/panel-form';
 import { PRESET_COLOR_MAX_CHARS, isLyingHandlePanel } from '@/lib/panel-preset-rules';
 import type { NewPanelPreset, PanelPreset } from '@/lib/panel-presets';
-import { parseDisplayInputToCanonical, type DisplayUnit } from '@/lib/units';
+import { fromCanonicalCm, parseDisplayInputToCanonical, type DisplayUnit } from '@/lib/units';
 
 interface PanelFormProps {
   /** Prefix of the field ids, unique on the page (two forms can be open). */
@@ -37,7 +46,7 @@ const LABEL = 'block text-[11px] font-semibold text-slate-600 dark:text-slate-40
 
 /** Adding or editing a panel of the artisan's list. */
 export function PanelForm({ idPrefix, initial, unit, submitLabel, busy, error, onSubmit, onCancel, shortcuts }: PanelFormProps) {
-  const { t } = useLocale();
+  const { t, n } = useLocale();
   const [values, setValues] = useState<PanelFormValues>(initial);
   const [errors, setErrors] = useState<PanelFormError[]>([]);
   const set = <K extends keyof PanelFormValues>(key: K, value: PanelFormValues[K]) => {
@@ -71,7 +80,7 @@ export function PanelForm({ idPrefix, initial, unit, submitLabel, busy, error, o
   };
 
   const fieldError = (field: PanelFormError) =>
-    invalid(field) ? <p id={id(`${field}-error`)} className="mt-1 text-[11px] font-semibold text-red-600 dark:text-red-400">{t(ERROR_KEYS[field])}</p> : null;
+    invalid(field) ? <p id={id(`${field}-error`)} className="mt-1 text-[11px] font-semibold text-red-600 dark:text-red-400">{t(ERROR_KEYS[field], field === 'handleProfileWidth' ? handleProfileWidthErrorParams(unit, n) : undefined)}</p> : null;
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
@@ -226,6 +235,24 @@ export function PanelForm({ idPrefix, initial, unit, submitLabel, busy, error, o
         </div>
         {handleLying ? (
           <p id={id('handle-lying')} role="status" className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">{t('atelier.stock.handleLying')}</p>
+        ) : null}
+        {values.hasHandleProfile ? (
+          <div className="max-w-[10rem]">
+            <label htmlFor={id('handle-width')} className={LABEL}>{t('atelier.stock.handleProfileWidth', { unit })}</label>
+            <input
+              id={id('handle-width')}
+              type="text"
+              inputMode="decimal"
+              dir="ltr"
+              value={values.handleProfileWidth}
+              placeholder={String(fromCanonicalCm(DEFAULT_HANDLE_PROFILE_WIDTH_CM, unit))}
+              aria-invalid={invalid('handleProfileWidth') || undefined}
+              aria-describedby={invalid('handleProfileWidth') ? id('handleProfileWidth-error') : undefined}
+              onChange={(e) => set('handleProfileWidth', e.target.value)}
+              className={`${FIELD} ${border('handleProfileWidth')} font-mono font-bold placeholder:font-sans placeholder:font-normal`}
+            />
+            {fieldError('handleProfileWidth')}
+          </div>
         ) : null}
       </div>
 

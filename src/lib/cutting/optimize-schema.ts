@@ -69,8 +69,9 @@ export const SheetSchema = z.object({
   // The panel's integrated J handle on its two sides along the height.
   hasHandleProfile: z.boolean().optional(),
   // Width of each handle profile, cm (from 0.5 to 10). Unusable for the panel's
-  // own width (not less than half of it): the optimizer reads it as 3.
-  handleProfileWidth: z.number().finite().min(0.5).max(10).optional(),
+  // own width (not less than half of it): the optimizer reads it as 3. A null or
+  // out-of-range value is dropped (read as 3) rather than refusing the whole request.
+  handleProfileWidth: z.number().finite().min(0.5).max(10).optional().catch(undefined),
 });
 
 export const OptimizeSchema = z.object({

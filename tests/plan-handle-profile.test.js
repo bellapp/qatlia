@@ -35,8 +35,10 @@ test('the two bands sit at x=0 and at the right edge, as wide as the plan says, 
   const at = SVG.indexOf('data-testid="sheet-handle-profile"');
   const block = SVG.slice(at, SVG.indexOf('</g>', at));
   assert.match(block, /x="0"/);
-  assert.match(block, /x=\{activeSheet\.width - planProfileWidth\(result\)\}/);
-  assert.equal((block.match(/width=\{planProfileWidth\(result\)\}/g) || []).length, 2);
+  // planBandWidth is planProfileWidth(result), read once above the JSX.
+  assert.match(SOURCE, /const planBandWidth = result \? planProfileWidth\(result\) : 0;/);
+  assert.match(block, /x=\{activeSheet\.width - planBandWidth\}/);
+  assert.equal((block.match(/width=\{planBandWidth\}/g) || []).length, 2);
   assert.equal((block.match(/height=\{activeSheet\.height\}/g) || []).length, 2);
   assert.match(block, /#334155/);
   assert.match(block, /#94A3B8/);
@@ -67,12 +69,12 @@ test('each piece of a handle panel draws its own strip, after its rect and chant
   const label = SVG.indexOf('options.showLabels', strip);
   assert.ok(label > strip, 'the label comes after the strip');
   assert.ok(rect < edges && edges < strip, 'rect, then chants, then strip');
-  // Only a piece with a handle side gets one, on its own side, 1.2 cm wide, full height.
+  // Only a piece with a handle side gets one, on its own side, HANDLE_STRIP_CM (1.2) wide, full height.
   const block = SVG.slice(SVG.lastIndexOf('{p.handleSide && (', strip), label);
   assert.match(block, /^\{p\.handleSide && \(/);
-  assert.match(block, /x=\{p\.handleSide === 'left' \? p\.x : p\.x \+ p\.width - 1\.2\}/);
+  assert.match(block, /x=\{p\.handleSide === 'left' \? p\.x : p\.x \+ p\.width - HANDLE_STRIP_CM\}/);
   assert.match(block, /y=\{p\.y\}/);
-  assert.match(block, /width="1\.2"/);
+  assert.match(block, /width=\{HANDLE_STRIP_CM\}/);
   assert.match(block, /height=\{p\.height\}/);
   assert.match(block, /pointerEvents="none"/);
   assert.match(block, /#334155/);
