@@ -1,9 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Copy, Landmark, Smartphone } from 'lucide-react';
+import { Check, Copy, Landmark } from 'lucide-react';
 import { useLocale } from '@/components/LocaleProvider';
 import { SUPPORT_WHATSAPP_DISPLAY } from '@/lib/support';
+
+/** Cash Plus logo, rendered from the SVG on cashplus.ma (the original is 520 KB). */
+export const CASH_PLUS_LOGO_SRC = '/payments/cashplus.png';
 
 /** Same shape as src/lib/billing/bank-transfer.ts, which is server-only (it reads env vars). */
 export interface BankTransferDetailsData {
@@ -48,9 +51,9 @@ function CopyRow({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * Cash at a Cash Plus or Wafacash counter, or from their apps: the owner holds a
- * wallet in both networks on the customer line, so the phone number is all a
- * customer needs. It is public already (support.ts), unlike the RIB.
+ * Cash at a Cash Plus counter, or from its app: the owner holds a wallet on the
+ * customer line, so the phone number is all a customer needs. It is public
+ * already (support.ts), unlike the RIB.
  */
 export function WalletPaymentDetails({ amount }: { amount: string }) {
   const { t } = useLocale();
@@ -61,7 +64,11 @@ export function WalletPaymentDetails({ amount }: { amount: string }) {
       className="rounded-xl bg-black/30 border border-white/10 px-4 py-2"
     >
       <h3 className="flex items-center gap-2 pt-2 pb-1 text-xs font-black text-white">
-        <Smartphone className="w-4 h-4 text-[#F5A623]" aria-hidden="true" />
+        {/* The logo's dark lettering needs a white tile on this dark card. */}
+        <span className="inline-flex shrink-0 rounded-md bg-white px-1.5 py-0.5">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a 12 KB static logo, no resizing needed */}
+          <img src={CASH_PLUS_LOGO_SRC} alt="" width={55} height={20} className="h-5 w-auto" />
+        </span>
         <span translate="no">{t('creditsPage.manual.wallet.title')}</span>
       </h3>
       <p className="text-[11px] text-slate-300 leading-relaxed">{t('creditsPage.manual.wallet.send', { amount })}</p>

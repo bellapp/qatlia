@@ -4,12 +4,15 @@
  * An artisan stocks several boards of one size: white and walnut MDF at
  * 244 × 122, a grained and a plain one, MDF and plywood. They are all
  * distinct panels. A preset is a duplicate only when every physical attribute
- * matches: dimensions, material, colour/décor and grain (with its direction).
+ * matches: dimensions, material, colour/décor, grain (with its direction), the
+ * integrated J handle and, on a J panel, the width of its profiles.
  * The name is ignored, because a renamed copy is still the same board.
  *
  * Pure module, no 'use client': shared by the atelier (device presets) and
  * `/api/panel-presets` (account presets), so both refuse the same duplicates.
  */
+
+import { handleProfileWidthOf } from '@/lib/cutting/handle-panel';
 
 export type GrainOrientation = 'vertical' | 'horizontal';
 
@@ -22,6 +25,10 @@ export interface PanelPresetAttributes {
   color?: string | null;
   hasGrain?: boolean | null;
   grainOrientation?: GrainOrientation | null;
+  /** The two sides along the height carry a moulded J handle (panneau à poignée intégrée). */
+  hasHandleProfile?: boolean | null;
+  /** Width of each handle profile, cm; only on a J panel. Absent or unusable: 3. */
+  handleProfileWidth?: number | null;
 }
 
 export const PRESET_COLOR_MAX_CHARS = 60;
@@ -31,10 +38,22 @@ export function normalizePresetColor(color: string | null | undefined): string {
   return typeof color === 'string' ? color.trim().replace(/\s+/g, ' ').toLowerCase() : '';
 }
 
-/** The grain a preset actually carries: a direction only when it is grained. */
-export function presetGrainKey(preset: Pick<PanelPresetAttributes, 'hasGrain' | 'grainOrientation'>): string {
+/**
+ * The grain a preset actually carries: a direction only when it is grained.
+ * A handle panel's grain always runs along its height, whatever was saved.
+ */
+export function presetGrainKey(preset: Pick<PanelPresetAttributes, 'hasGrain' | 'grainOrientation' | 'hasHandleProfile'>): string {
   if (!preset.hasGrain) return 'none';
+  if (preset.hasHandleProfile) return 'vertical';
   return preset.grainOrientation === 'horizontal' ? 'horizontal' : 'vertical';
+}
+
+/**
+ * A handle panel stored lying down: the handle sides run along the height, so
+ * a panel wider than tall has them on the wrong edges.
+ */
+export function isLyingHandlePanel(p: { height: number; width: number; hasHandleProfile?: boolean | null }): boolean {
+  return p.hasHandleProfile === true && p.width > p.height;
 }
 
 export function isSamePanel(a: PanelPresetAttributes, b: PanelPresetAttributes): boolean {
@@ -43,7 +62,10 @@ export function isSamePanel(a: PanelPresetAttributes, b: PanelPresetAttributes):
     Math.abs(a.width - b.width) < 1e-6 &&
     (a.material || 'mdf').toLowerCase() === (b.material || 'mdf').toLowerCase() &&
     normalizePresetColor(a.color) === normalizePresetColor(b.color) &&
-    presetGrainKey(a) === presetGrainKey(b)
+    presetGrainKey(a) === presetGrainKey(b) &&
+    !!a.hasHandleProfile === !!b.hasHandleProfile &&
+    // Two J panels with profiles of different widths are two panels (absent = 3).
+    (!a.hasHandleProfile || Math.abs(handleProfileWidthOf(a) - handleProfileWidthOf(b)) < 1e-6)
   );
 }
 

@@ -87,7 +87,7 @@ test('a saved panel opened in the form and saved again is the same panel', () =>
 });
 
 test('the empty form starts on MDF, vertical grain unticked, nothing typed', () => {
-  assert.deepEqual(EMPTY_PANEL_FORM, { name: '', height: '', width: '', material: 'mdf', color: '', hasGrain: false, grainOrientation: 'vertical', price: '' });
+  assert.deepEqual(EMPTY_PANEL_FORM, { name: '', height: '', width: '', material: 'mdf', color: '', hasGrain: false, grainOrientation: 'vertical', hasHandleProfile: false, handleProfileWidth: '', price: '' });
 });
 
 // The catalogue panels fill the add form (owner request, 2026-11-18): a panel
@@ -102,7 +102,7 @@ test('a catalogue panel fills the whole form while no name is typed', () => {
   const next = applyShortcut(EMPTY_PANEL_FORM, OAK, 'cm');
 
   assert.deepEqual(next, {
-    name: 'Chêne 38H / 208 18 mm', height: '280', width: '207', material: 'melamine', color: 'Bois clair naturel', hasGrain: true, grainOrientation: 'vertical', price: '720',
+    name: 'Chêne 38H / 208 18 mm', height: '280', width: '207', material: 'melamine', color: 'Bois clair naturel', hasGrain: true, grainOrientation: 'vertical', hasHandleProfile: false, handleProfileWidth: '', price: '720',
   });
   assert.equal(applyShortcut(EMPTY_PANEL_FORM, WHITE, 'mm').height, '2800');
   assert.equal(applyShortcut(next, WHITE, 'cm').hasGrain, false, 'a plain panel takes the grain off');

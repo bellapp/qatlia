@@ -7,6 +7,7 @@
  * the optimizer can cut. Pure module, no browser access.
  */
 import { MATERIAL_TYPE_VALUES, type MaterialType } from '@/lib/cutting/binpacking';
+import { isValidHandleProfileWidth } from '@/lib/cutting/handle-panel';
 import { MAX_GEOMETRY } from '@/lib/cutting/optimize-schema';
 import { PRESET_COLOR_MAX_CHARS, type GrainOrientation } from '@/lib/panel-preset-rules';
 import { PANEL_CATALOG } from '@/lib/panel-catalog';
@@ -31,10 +32,14 @@ export interface PanelFormValues {
   color: string;
   hasGrain: boolean;
   grainOrientation: GrainOrientation;
+  /** The panel has the integrated J handle on its two sides along the height. */
+  hasHandleProfile: boolean;
+  /** Width of each handle profile, as typed in the form unit; '' = the default (3 cm). Read on a J panel only. */
+  handleProfileWidth: string;
   price: string;
 }
 
-export type PanelFormError = 'name' | 'height' | 'width' | 'price';
+export type PanelFormError = 'name' | 'height' | 'width' | 'handleProfileWidth' | 'price';
 
 export const EMPTY_PANEL_FORM: PanelFormValues = {
   name: '',
@@ -44,6 +49,8 @@ export const EMPTY_PANEL_FORM: PanelFormValues = {
   color: '',
   hasGrain: false,
   grainOrientation: 'vertical',
+  hasHandleProfile: false,
+  handleProfileWidth: '',
   price: '',
 };
 
@@ -59,7 +66,13 @@ export function panelToForm(preset: PanelPreset, unit: DisplayUnit): PanelFormVa
     material: preset.material || 'mdf',
     color: preset.color ?? '',
     hasGrain: preset.hasGrain === true,
-    grainOrientation: preset.grainOrientation === 'horizontal' ? 'horizontal' : 'vertical',
+    // A handle panel's grain always runs along its height.
+    grainOrientation: preset.grainOrientation === 'horizontal' && preset.hasHandleProfile !== true ? 'horizontal' : 'vertical',
+    hasHandleProfile: preset.hasHandleProfile === true,
+    handleProfileWidth:
+      preset.hasHandleProfile === true && typeof preset.handleProfileWidth === 'number'
+        ? String(fromCanonicalCm(preset.handleProfileWidth, unit))
+        : '',
     price: isPanelPrice(preset.pricePerSheet) ? String(preset.pricePerSheet) : '',
   };
 }
@@ -81,6 +94,15 @@ export function parsePanelForm(
   if (height === null) errors.push('height');
   const width = dimension(values.width, unit);
   if (width === null) errors.push('width');
+  // Typed in the form unit like the sizes; blank is the default. Ignored unless the J box is ticked.
+  const profileText = typed(values.handleProfileWidth ?? '');
+  let handleProfileWidth: number | null = null;
+  if (values.hasHandleProfile && profileText !== '') {
+    const cm = parseDisplayInputToCanonical(profileText, unit);
+    // Once the panel width is wrong too, that field already carries the error.
+    if (cm === null || (width !== null && !isValidHandleProfileWidth(cm, width))) errors.push('handleProfileWidth');
+    else handleProfileWidth = cm;
+  }
   const priceText = typed(values.price);
   const price = priceText === '' ? null : Number(priceText);
   if (price !== null && !isPanelPrice(price)) errors.push('price');
@@ -96,7 +118,12 @@ export function parsePanelForm(
       width,
       material,
       ...(color ? { color } : {}),
-      ...(values.hasGrain ? { hasGrain: true, grainOrientation: values.grainOrientation } : {}),
+      ...(values.hasHandleProfile ? { hasHandleProfile: true } : {}),
+      ...(handleProfileWidth !== null ? { handleProfileWidth } : {}),
+      // A handle panel's grain always runs along its height.
+      ...(values.hasGrain
+        ? { hasGrain: true, grainOrientation: values.hasHandleProfile ? 'vertical' : values.grainOrientation }
+        : {}),
       ...(price !== null ? { pricePerSheet: price } : {}),
     },
   };

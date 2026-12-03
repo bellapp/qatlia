@@ -13,17 +13,19 @@ const PRESET_ID = '22222222-3333-4444-8888-555555555555';
 const SECOND_ID = '33333333-3333-4444-8888-555555555555';
 const FOREIGN_ID = '44444444-3333-4444-8888-555555555555';
 
-const state = { user: null, rows: [], priceColumnMissing: false, tableMissing: false, writes: 0 };
+const state = { user: null, rows: [], priceColumnMissing: false, handleColumnMissing: false, tableMissing: false, writes: 0 };
 
 function resetState() {
   state.user = { id: UUID };
   state.rows = [];
   state.priceColumnMissing = false;
+  state.handleColumnMissing = false;
   state.tableMissing = false;
   state.writes = 0;
 }
 
 const MISSING_COLUMN = { code: '42703', message: 'column panel_presets.price_per_sheet does not exist' };
+const MISSING_HANDLE_COLUMN = { code: '42703', message: 'column panel_presets.has_handle_profile does not exist' };
 const MISSING_TABLE = { code: 'PGRST205', message: "Could not find the table 'public.panel_presets' in the schema cache" };
 
 /** A tiny PostgREST-like builder over `state.rows`. */
@@ -36,6 +38,8 @@ function table() {
     if (state.tableMissing) return { data: null, error: MISSING_TABLE };
     const touchesPrice = columns.includes('price_per_sheet') || (action.values && 'price_per_sheet' in action.values);
     if (state.priceColumnMissing && touchesPrice) return { data: null, error: MISSING_COLUMN };
+    const touchesHandle = columns.includes('has_handle_profile') || (action.values && 'has_handle_profile' in action.values);
+    if (state.handleColumnMissing && touchesHandle) return { data: null, error: MISSING_HANDLE_COLUMN };
     if (action.kind === 'update') {
       state.writes += 1;
       const updated = [];
@@ -218,6 +222,74 @@ test('before the price column exists, the panel is still edited, without its pri
   assert.equal(res.status, 200);
   assert.equal(state.rows[0].name, 'Chêne clair');
   assert.equal('price_per_sheet' in state.rows[0], false);
+});
+
+// Migration 024 (the J handle) may reach the database a few minutes after the deploy.
+
+test('before the handle column exists, a panel without the handle is still edited, with its price', async () => {
+  resetState();
+  state.handleColumnMissing = true;
+  state.rows = [row()];
+
+  const res = await itemRoute().PATCH(...patch(PRESET_ID, OAK));
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { success: true, preset: { id: PRESET_ID, ...OAK } });
+  assert.equal(state.rows[0].name, 'Chêne clair');
+  assert.equal(state.rows[0].price_per_sheet, 540);
+  assert.equal('has_handle_profile' in state.rows[0], false);
+});
+
+test('before the handle and price columns exist, a panel without the handle is still edited', async () => {
+  resetState();
+  state.handleColumnMissing = true;
+  state.priceColumnMissing = true;
+  const { price_per_sheet: _price, ...withoutPrice } = row();
+  void _price;
+  state.rows = [withoutPrice];
+
+  const res = await itemRoute().PATCH(...patch(PRESET_ID, OAK));
+
+  assert.equal(res.status, 200);
+  assert.equal(state.rows[0].name, 'Chêne clair');
+});
+
+test('before the handle column exists, a panel with the handle is refused and nothing is written', async () => {
+  resetState();
+  state.handleColumnMissing = true;
+  state.rows = [row()];
+
+  const res = await itemRoute().PATCH(...patch(PRESET_ID, { ...OAK, hasHandleProfile: true }));
+
+  assert.equal(res.status, 503);
+  assert.equal(state.writes, 0);
+  assert.equal(state.rows[0].name, 'MDF blanc');
+});
+
+test('before the handle column exists, a price alone is still saved', async () => {
+  resetState();
+  state.handleColumnMissing = true;
+  state.rows = [row()];
+
+  const res = await itemRoute().PATCH(...patch(PRESET_ID, { pricePerSheet: 410 }));
+
+  assert.equal(res.status, 200);
+  assert.equal(state.rows[0].price_per_sheet, 410);
+});
+
+test('after migration 024, the handle is saved and read back, and unticking takes it off', async () => {
+  resetState();
+  state.rows = [row()];
+
+  const ticked = await itemRoute().PATCH(...patch(PRESET_ID, { ...OAK, hasHandleProfile: true }));
+  assert.equal(ticked.status, 200);
+  assert.equal((await ticked.json()).preset.hasHandleProfile, true);
+  assert.equal(state.rows[0].has_handle_profile, true);
+
+  const unticked = await itemRoute().PATCH(...patch(PRESET_ID, OAK));
+  assert.equal(unticked.status, 200);
+  assert.equal('hasHandleProfile' in (await unticked.json()).preset, false);
+  assert.equal(state.rows[0].has_handle_profile, false);
 });
 
 test('before the table exists, an edit answers that the account list is not ready', async () => {

@@ -15,6 +15,7 @@
 
 import { findDuplicatePreset, type GrainOrientation, type PanelPresetAttributes } from './panel-preset-rules';
 import { PANEL_CATALOG_VERSION, isUntouchedCatalogPanel, missingCatalogPanels } from './panel-catalog';
+import { isValidHandleProfileWidth } from './cutting/handle-panel';
 import type { AppCurrency } from './currency';
 
 export { findDuplicatePreset };
@@ -26,6 +27,10 @@ export interface PanelPreset extends PanelPresetAttributes {
   color?: string;
   hasGrain?: boolean;
   grainOrientation?: GrainOrientation;
+  /** The two sides along the height carry a moulded J handle. */
+  hasHandleProfile?: boolean;
+  /** Width of each handle profile, cm. Only on a J panel; absent: 3. */
+  handleProfileWidth?: number;
   /** What the artisan pays for one such panel, MAD. Absent: catalog price per m². */
   pricePerSheet?: number;
   builtIn?: boolean;
@@ -42,7 +47,7 @@ export const DEVICE_PRESET_CAP = 40;
 const IMPORTED_KEY_PREFIX = 'qatlia-panel-presets-imported:';
 
 /** The attributes worth storing, without blanks: an empty colour is no colour,
- *  and a direction only exists on a grained panel. */
+ *  and a direction only exists on a grained panel (vertical on a handle panel). */
 function cleanPreset(preset: NewPanelPreset): NewPanelPreset {
   const color = typeof preset.color === 'string' ? preset.color.trim() : '';
   return {
@@ -51,7 +56,14 @@ function cleanPreset(preset: NewPanelPreset): NewPanelPreset {
     width: preset.width,
     ...(preset.material ? { material: preset.material } : {}),
     ...(color ? { color } : {}),
-    ...(preset.hasGrain ? { hasGrain: true, grainOrientation: preset.grainOrientation === 'horizontal' ? 'horizontal' : 'vertical' } : {}),
+    ...(preset.hasHandleProfile ? { hasHandleProfile: true } : {}),
+    ...(preset.hasHandleProfile && typeof preset.handleProfileWidth === 'number' && isValidHandleProfileWidth(preset.handleProfileWidth, preset.width)
+      ? { handleProfileWidth: preset.handleProfileWidth }
+      : {}),
+    // A handle panel's grain always runs along its height.
+    ...(preset.hasGrain
+      ? { hasGrain: true, grainOrientation: preset.hasHandleProfile || preset.grainOrientation !== 'horizontal' ? 'vertical' : 'horizontal' }
+      : {}),
     ...(isPanelPrice(preset.pricePerSheet) ? { pricePerSheet: Math.round(preset.pricePerSheet * 100) / 100 } : {}),
   };
 }

@@ -281,6 +281,11 @@ export const en: Catalog = {
       grainOrientationAria: 'Panel grain direction',
       grainVertical: 'Vertical grain',
       grainHorizontal: 'Horizontal grain',
+      handleToggle: 'Integrated handle (J)',
+      handleToggleAria: 'The panel has a J handle on both sides of its height',
+      handleLying: 'The handle runs along the height: enter the larger size first.',
+      handleBadge: 'J handle',
+      handleProfileWidthError: 'Between 0.5 and 10 cm, and less than half the panel width.',
       heightLabel: 'Height (Y) — {unit}',
       widthLabel: 'Width (X) — {unit}',
       lengthLabel: 'Length ({unit})',
@@ -357,6 +362,7 @@ export const en: Catalog = {
       fallbackName: 'Piece {index}',
       noStock: 'not enough stock panels',
       more: '+ {count} more unplaced pieces',
+      handleBothSides: 'as wide as the panel or wider: it would touch both handles',
     },
     plan: {
       sheetTab: 'Sheet {index}',
@@ -369,6 +375,7 @@ export const en: Catalog = {
       zoomLevelAria: 'Zoom level',
       edgeLegend: 'Edge to band',
       edgeToggle: 'Show and print edge banding',
+      handlePanel: 'Panel with J handle',
     },
     exports: {
       csv: 'CSV',
@@ -725,7 +732,7 @@ export const en: Catalog = {
     chooseAria: 'Choose the {pack}',
     redirecting: 'Redirecting to payment…',
     securePayment: 'Payment secured by {provider} — Visa / Mastercard, charged in dirhams ({currency})',
-    manualPaymentOnly: 'Payment by bank transfer or in cash (CashPlus / Wafacash), in dirhams ({currency})',
+    manualPaymentOnly: 'Payment through Cash Plus or bank transfer, in dirhams ({currency})',
     securePaymentInternational:
       'Payment secured by {provider} — international cards, Apple Pay and Google Pay, charged in dollars ({currency})',
     securePaymentInternationalEur:
@@ -736,7 +743,7 @@ export const en: Catalog = {
       button: 'Pay cash / bank transfer',
       dialogTitle: 'Order created — pay using this number',
       orderNumberLabel: 'Order number (payment reference)',
-      step1: 'Pay {amount} MAD by bank transfer or in cash (CashPlus / Wafacash agency).',
+      step1: 'Pay {amount} MAD through Cash Plus (at an agency or from the app) or by bank transfer.',
       step2: 'Use the order number above as the payment reference.',
       step3: 'Your credits are added automatically once validated (usually within hours).',
       keepReference: 'Save or screenshot this number: it is your payment proof.',
@@ -757,8 +764,8 @@ export const en: Catalog = {
       proofMessage: 'Hello QatliA, here is the payment proof for my order {orderNumber}.',
       // Cash at a counter or from the apps: only the phone number is needed.
       wallet: {
-        title: 'Cash Plus / Wafacash',
-        send: 'Send {amount} MAD to this number, at a Cash Plus or Wafacash agency, or from their app.',
+        title: 'Cash Plus',
+        send: 'Send {amount} MAD to this number, at a Cash Plus agency or from the Cash Plus app.',
         number: 'Number',
       },
       bank: {
@@ -773,7 +780,7 @@ export const en: Catalog = {
       },
     },
     errors: {
-      manualMadOnly: 'Bank transfer and cash payments are in dirhams. Switch your currency to DH to use them.',
+      manualMadOnly: 'Cash Plus and bank transfer payments are in dirhams. Switch your currency to DH to use them.',
       authRequired: 'Sign in to buy credits.',
       invalidSelection: 'This pack is no longer available. Please choose another one.',
       unavailable: 'Payment is temporarily unavailable. Please try again later.',

@@ -130,3 +130,11 @@ test('the assistant writes « الكتابة » for writing by hand, never « ا
   assert.ok(prompt.includes('« الكتابة »'));
   assert.ok(prompt.includes('jamais « الكتانة »'));
 });
+
+test('the missing album reply asks for the sheets one by one, in everyday words', () => {
+  assert.doesNotMatch(COPY.albumMissing.fr, JARGON_FR);
+  assert.doesNotMatch(COPY.albumMissing.ar, JARGON_AR);
+  assert.match(COPY.albumMissing.ar, /وحدة من بعد وحدة/);
+  assert.match(COPY.albumMissing.fr, /l'une après l'autre/);
+  for (const lang of ['fr', 'ar']) assert.ok(lines(COPY.albumMissing[lang]).length <= 2, lang);
+});

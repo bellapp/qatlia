@@ -4,8 +4,10 @@ import { createClient } from '@/lib/supabase/server';
 import { findDuplicatePreset } from '@/lib/panel-preset-rules';
 import { MAX_UNIT_PRICE } from '@/lib/cutting/optimize-schema';
 import {
+  HANDLE_PRESET_COLUMNS,
   LEGACY_PRESET_COLUMNS,
   PRESET_COLUMNS,
+  PRICE_PRESET_COLUMNS,
   PresetInputSchema,
   createPresetsDb,
   isMissingColumnError,
@@ -115,12 +117,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
 
     const price = body.data.pricePerSheet;
-    const { data, error } = await db
-      .from('panel_presets')
-      .update({ price_per_sheet: price === null ? null : toStoredPrice(price) })
-      .eq('id', id)
-      .eq('user_id', user.id)
-      .select(PRESET_COLUMNS);
+    const writePrice = (columns: string) =>
+      db
+        .from('panel_presets')
+        .update({ price_per_sheet: price === null ? null : toStoredPrice(price) })
+        .eq('id', id)
+        .eq('user_id', user.id)
+        .select(columns);
+    let { data, error } = await writePrice(PRESET_COLUMNS);
+    // Migration 025 not applied yet: the price is saved, the panel read without the profile width.
+    if (error && isMissingColumnError(error)) ({ data, error } = await writePrice(HANDLE_PRESET_COLUMNS));
+    // Migration 024 not applied yet: the price is saved, the panel read without the handle.
+    if (error && isMissingColumnError(error)) ({ data, error } = await writePrice(PRICE_PRESET_COLUMNS));
 
     if (error) {
       if (isMissingTableError(error) || isMissingColumnError(error)) {
@@ -174,11 +182,29 @@ async function updateWholePreset(userId: string, id: string, raw: unknown) {
   const write = (next: Partial<typeof values>, columns: string) =>
     db.from('panel_presets').update(next).eq('id', id).eq('user_id', userId).select(columns);
   let { data, error } = await write(values, PRESET_COLUMNS);
-  if (error && isMissingColumnError(error)) {
-    // Migration 015 not applied yet: the panel is edited, without its price.
-    const { price_per_sheet: _price, ...withoutPrice } = values;
-    void _price;
-    ({ data, error } = await write(withoutPrice, LEGACY_PRESET_COLUMNS));
+  // An edit that sets a profile width needs migration 025: it is refused until then.
+  if (error && isMissingColumnError(error) && values.handle_profile_width == null) {
+    // Migration 025 not applied yet: a panel without a width is edited all the same.
+    const { handle_profile_width: _width, ...withoutWidth } = values;
+    void _width;
+    ({ data, error } = await write(withoutWidth, HANDLE_PRESET_COLUMNS));
+    if (error && isMissingColumnError(error) && !withoutWidth.has_handle_profile) {
+      // Migration 024 not applied yet: a panel without the handle is edited all the same.
+      const { has_handle_profile: _handle, ...withoutHandle } = withoutWidth;
+      void _handle;
+      ({ data, error } = await write(withoutHandle, PRICE_PRESET_COLUMNS));
+      if (error && isMissingColumnError(error)) {
+        // Migration 015 not applied yet either: the panel is edited, without its price.
+        const { price_per_sheet: _price, ...legacy } = withoutHandle;
+        void _price;
+        ({ data, error } = await write(legacy, LEGACY_PRESET_COLUMNS));
+      }
+    } else if (error && isMissingColumnError(error)) {
+      // A panel with the handle needs migration 024: the edit is refused until then.
+      const { price_per_sheet: _price, ...withoutPrice } = withoutWidth;
+      void _price;
+      ({ data, error } = await write(withoutPrice, LEGACY_PRESET_COLUMNS));
+    }
   }
   if (error) {
     if (isMissingTableError(error)) {

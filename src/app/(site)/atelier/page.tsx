@@ -59,7 +59,7 @@ import {
 } from '@/lib/panel-presets';
 import { listPanelFor, saveActionFor, typedPanelPrice } from '@/lib/atelier-panel-choice';
 import { STOCK_MATERIAL_VALUES } from '@/lib/panel-form';
-import { savedPriceChange } from '@/lib/panel-preset-rules';
+import { isLyingHandlePanel, savedPriceChange } from '@/lib/panel-preset-rules';
 import { usePanelPresets } from '@/lib/use-panel-presets';
 import { OptionsPanel } from '@/components/OptionsPanel';
 import { PiecesManager } from '@/components/PiecesManager';
@@ -100,6 +100,7 @@ import { uncountedEdgeMetres } from '@/lib/uncounted-edges';
 import { readShowEdges, saveShowEdges } from '@/lib/show-edges';
 import { EDGE_COLOR, EDGE_DASH_CM, EDGE_HALO, EDGE_HALO_CM, EDGE_STROKE_CM, edgeLines, hasEdgeLines } from '@/lib/cutting/edge-lines';
 import { SCREEN_MEASURES, shortMeasure, sideMeasures } from '@/lib/cutting/side-measures';
+import { isHandlePlanSheet, planProfileWidth } from '@/lib/cutting/handle-panel';
 import PlanMeasures from '@/components/PlanMeasures';
 import { buildPersistedProjectPayload } from '@/lib/projects/persistence-payload';
 import {
@@ -460,7 +461,8 @@ export default function Dashboard() {
     material: activeSheet.material ?? undefined,
     color: activeSheet.color?.trim() || undefined,
     hasGrain: !!activeSheet.hasGrain,
-    grainOrientation: activeSheet.hasGrain ? (activeSheet.grainOrientation ?? 'vertical') : undefined,
+    grainOrientation: activeSheet.hasGrain ? (activeSheet.hasHandleProfile ? 'vertical' : (activeSheet.grainOrientation ?? 'vertical')) : undefined,
+    ...(activeSheet.hasHandleProfile ? { hasHandleProfile: true } : {}),
     pricePerSheet: typedPanelPrice(panelPriceDraft, activeSheet.pricePerSheet),
   };
   const listPanel = listPanelFor(cardPanel, savedPresets, pickedPresetId);
@@ -528,7 +530,8 @@ const commitPanelName = () => {
   const presetDetails = (p: PanelPreset) =>
     [
       p.color?.trim(),
-      p.hasGrain ? t(p.grainOrientation === 'horizontal' ? 'atelier.stock.grainHorizontal' : 'atelier.stock.grainVertical') : null,
+      p.hasGrain ? t(p.grainOrientation === 'horizontal' && !p.hasHandleProfile ? 'atelier.stock.grainHorizontal' : 'atelier.stock.grainVertical') : null,
+      p.hasHandleProfile ? t('atelier.stock.handleBadge') : null,
       isPanelPrice(p.pricePerSheet) ? t('atelier.stock.presetPriceTag', { price: n(p.pricePerSheet) }) : null,
     ]
       .filter(Boolean)
@@ -2202,10 +2205,14 @@ const commitPanelName = () => {
                     onChange={(e) => {
                       const preset = allPresets.find((p) => p.id === e.target.value);
                       if (!preset) return;
-                      // A saved panel brings its grain, its colour and its price back.
-                      const grain = { hasGrain: !!preset.hasGrain, grainOrientation: preset.hasGrain ? preset.grainOrientation ?? 'vertical' : undefined };
-                      const { pricePerSheet: _previousPrice, ...withoutPrice } = activeSheet;
+                      // A saved panel brings its grain, its handle, its colour and its price back.
+                      const grain = {
+                        hasGrain: !!preset.hasGrain,
+                        grainOrientation: preset.hasGrain ? (preset.hasHandleProfile ? 'vertical' : preset.grainOrientation ?? 'vertical') : undefined,
+                      };
+                      const { pricePerSheet: _previousPrice, hasHandleProfile: _previousHandle, ...withoutPrice } = activeSheet;
                       void _previousPrice;
+                      void _previousHandle;
                       const nextSheet: Sheet = {
                         ...withoutPrice,
                         label: preset.name,
@@ -2213,6 +2220,7 @@ const commitPanelName = () => {
                         width: preset.width,
                         material: (preset.material as MaterialType) || activeSheet.material,
                         ...grain,
+                        ...(preset.hasHandleProfile ? { hasHandleProfile: true } : {}),
                         color: preset.color || undefined,
                         ...(isPanelPrice(preset.pricePerSheet) ? { pricePerSheet: preset.pricePerSheet } : {}),
                       };
@@ -2325,10 +2333,12 @@ const commitPanelName = () => {
                         key={dir}
                         type="button"
                         onClick={() => setSheets([{ ...activeSheet, grainOrientation: dir }])}
+                        // A handle panel's grain always runs along its height.
+                        disabled={dir === 'horizontal' && !!activeSheet.hasHandleProfile}
                         // No direction set yet (just ticked) is vertical, as
                         // the plan and the panel drawing already treat it.
                         aria-pressed={(activeSheet.grainOrientation ?? 'vertical') === dir}
-                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${(activeSheet.grainOrientation ?? 'vertical') === dir ? 'bg-brand-400 text-slate-950' : 'text-slate-500 hover:text-slate-300'}`}
+                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed ${(activeSheet.grainOrientation ?? 'vertical') === dir ? 'bg-brand-400 text-slate-950' : 'text-slate-500 hover:text-slate-300'}`}
                       >
                         {t(`atelier.stock.grain${dir === 'vertical' ? 'Vertical' : 'Horizontal'}`)}
                       </button>
@@ -2336,6 +2346,36 @@ const commitPanelName = () => {
                   </div>
                 )}
               </div>
+
+              {/* Integrated J handle: the two sides along the panel's height
+                  carry a moulded handle (see src/lib/panel-preset-rules.ts).
+                  A sheet only: never shown for bars. */}
+              {cutMode !== '1d' && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 -mt-1">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={!!activeSheet.hasHandleProfile}
+                    onChange={(e) => {
+                      const { hasHandleProfile: _previousHandle, ...withoutHandle } = activeSheet;
+                      void _previousHandle;
+                      // Ticked, the grain (if any, even one switched off) goes back along the height.
+                      setSheets([
+                        e.target.checked
+                          ? { ...withoutHandle, hasHandleProfile: true, ...(activeSheet.grainOrientation ? { grainOrientation: 'vertical' as const } : {}) }
+                          : withoutHandle,
+                      ]);
+                    }}
+                    aria-label={t('atelier.stock.handleToggleAria')}
+                    className="rounded text-brand-500 bg-studio-field border-studio-border-hover w-3.5 h-3.5"
+                  />
+                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">{t('atelier.stock.handleToggle')}</span>
+                </label>
+                {isLyingHandlePanel(activeSheet) && (
+                  <p role="status" className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">{t('atelier.stock.handleLying')}</p>
+                )}
+              </div>
+              )}
 
               {/* The panel's name (on the plan, the PDF and in the list when
                   saved), its colour and its price. */}
@@ -2630,7 +2670,7 @@ const commitPanelName = () => {
                       {result.unplacedPieces.slice(0, 8).map((u, i) => (
                         <li key={u.id || i} className="text-[11px] text-slate-600 dark:text-slate-300 flex items-start gap-1.5">
                           <span className="font-mono font-bold text-slate-500 shrink-0">{formatDisplayValue(u.height, displayUnit)}×{formatDisplayValue(u.width, displayUnit)}{displayUnit}</span>
-                          <span className="truncate">{u.baseName || t('atelier.unplaced.fallbackName', { index: u.originalIndex + 1 })} — {u.unplacedReason || t('atelier.unplaced.noStock')}</span>
+                          <span className="truncate">{u.baseName || t('atelier.unplaced.fallbackName', { index: u.originalIndex + 1 })} — {u.unplacedReasonCode === 'handle_both_sides' ? t('atelier.unplaced.handleBothSides') : u.unplacedReason || t('atelier.unplaced.noStock')}</span>
                         </li>
                       ))}
                       {result.unplacedPieces.length > 8 && (
@@ -2771,6 +2811,17 @@ const commitPanelName = () => {
                           />
                         )}
 
+                        {/* Handle panel (J): the two profiled edges, drawn as solid grey
+                            bands — not dashed or blue, so they never read as chants. They
+                            show in gaps and offcuts; each piece draws its own strip. Read
+                            from the computed plan, not the panel card (see isHandlePlanSheet). */}
+                        {isHandlePlanSheet(result, activeSheetIndex) && (
+                          <g data-testid="sheet-handle-profile" pointerEvents="none" fill={isDark ? '#94A3B8' : '#334155'} fillOpacity={isDark ? 0.6 : 0.45}>
+                            <rect x="0" y="0" width={planProfileWidth(result)} height={activeSheet.height} />
+                            <rect x={activeSheet.width - planProfileWidth(result)} y="0" width={planProfileWidth(result)} height={activeSheet.height} />
+                          </g>
+                        )}
+
                         {result.offcuts && result.offcuts.filter(o => o.sheetIndex === activeSheetIndex).map((off) => {
                           const measures = sideMeasures(off, {
                             width: shortMeasure(formatDisplayValue(off.width, displayUnit)),
@@ -2806,7 +2857,7 @@ const commitPanelName = () => {
                                   <stop offset="0%" stopColor={col} stopOpacity="0.85"/><stop offset="100%" stopColor={col} stopOpacity="0.6"/>
                                 </linearGradient>
                               </defs>
-                              <rect x={p.x} y={p.y} width={p.width} height={p.height} fill={`url(#${gradId})`}
+                              <rect data-testid="piece-svg-rect" x={p.x} y={p.y} width={p.width} height={p.height} fill={`url(#${gradId})`}
                                 stroke={isDark ? '#050A14' : '#334155'} strokeWidth={Math.max(0.4, (options.kerfWidth||3)/10)} />
                               {/* The chants: blue dashes along the sides to band (src/lib/cutting/edge-lines.ts). */}
                               {edgePath && (
@@ -2814,6 +2865,15 @@ const commitPanelName = () => {
                                   <path d={edgePath} stroke={EDGE_HALO} strokeWidth={EDGE_HALO_CM} strokeOpacity="0.85" />
                                   <path d={edgePath} stroke={EDGE_COLOR} strokeWidth={EDGE_STROKE_CM} strokeDasharray={EDGE_DASH_CM.join(' ')} />
                                 </g>
+                              )}
+                              {/* Handle panel (J): the piece's own handle edge, over its rect and
+                                  under its label. Semi-transparent so the dark text stays readable. */}
+                              {p.handleSide && (
+                                <rect
+                                  data-testid="piece-handle-strip" pointerEvents="none"
+                                  x={p.handleSide === 'left' ? p.x : p.x + p.width - 1.2} y={p.y} width="1.2" height={p.height}
+                                  fill={isDark ? '#94A3B8' : '#334155'} fillOpacity={isDark ? 0.6 : 0.45}
+                                />
                               )}
                               {options.showLabels && (<>
                                 <text x={measures.number.x} y={measures.number.y} textAnchor="middle" dominantBaseline="central"
@@ -2848,6 +2908,12 @@ const commitPanelName = () => {
                         </p>
                       )}
                     </div>
+                  )}
+                  {isHandlePlanSheet(result, activeSheetIndex) && (
+                    <p data-testid="cut-plan-handle-legend" className="flex items-center gap-2 border-t border-studio-border px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <span aria-hidden="true" className="inline-block h-4 w-1.5 rounded-sm bg-slate-700 dark:bg-slate-400" />
+                      {t('atelier.plan.handlePanel')}
+                    </p>
                   )}
                 </div>
 

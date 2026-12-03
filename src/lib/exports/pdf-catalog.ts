@@ -107,6 +107,7 @@ const fr = {
   },
   schema: {
     grainDirectionLabel: 'Sens du ramage',
+    handleProfileLabel: 'Panneau à poignée J',
     edgeLegend: 'Chant',
     uniqueSample: 'Exemplaire unique',
     multipleSamples: (count: number) => `À fabriquer en ${count} exemplaires`,
@@ -198,6 +199,7 @@ const en: PdfCatalog = {
   },
   schema: {
     grainDirectionLabel: 'Grain direction',
+    handleProfileLabel: 'J-handle panel',
     edgeLegend: 'Edge band',
     uniqueSample: 'Single copy',
     multipleSamples: (count) => `To be produced in ${count} copies`,
@@ -286,6 +288,7 @@ const ar: PdfCatalog = {
   },
   schema: {
     grainDirectionLabel: 'اتجاه العروق',
+    handleProfileLabel: 'لوحة بمقبض J',
     edgeLegend: 'السنتة',
     uniqueSample: 'نسخة واحدة',
     multipleSamples: (count) => `للتصنيع في ${count} نسخ`,

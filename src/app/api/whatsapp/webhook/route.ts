@@ -223,9 +223,42 @@ async function handlePhotoMessage(
   if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
 }
 
+/** Photos sent this long before an album count as its own (they can be stored before the marker). */
+const ALBUM_COMPANION_MS = 30_000;
+
+/**
+ * Several photos sent at once: Meta delivers an unsupported « album » marker,
+ * then usually each photo on its own (ismail, 01/12/2026 00:10), and each
+ * photo gets its answer. When none came after the wait (« الحمد لله »,
+ * 01/12/2026 22:09: hours of silence), the sheets are asked for one by one.
+ * A failing lookup counts as no photo: one short reply rather than silence.
+ */
+async function handleAlbum(
+  db: SupabaseClient,
+  config: WhatsAppConfig,
+  waId: string,
+  contact: { greetedAt: Date | null },
+  lang: Lang,
+  now: Date,
+  /** A photo of the same contact later in this delivery: handled after this one, so not stored yet. */
+  photoInBatch: boolean,
+): Promise<void> {
+  if (photoInBatch) return;
+  if (config.albumWaitMs > 0) await sleep(config.albumWaitMs);
+  try {
+    const since = new Date(now.getTime() - ALBUM_COMPANION_MS);
+    if ((await countInboundMessages(db, waId, 'image', since)) > 0) return;
+  } catch (error) {
+    console.error('[whatsapp] album photos lookup failed', describeError(error));
+  }
+  if (!(await deliver(db, config, waId, COPY.albumMissing[lang], 'album_missing'))) return;
+  if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
+}
+
 /**
  * `overtakenInBatch`: a later message of this delivery, from the same contact, gets its own answer.
  * `origin`: this deployment's address, where a photo read stopped on our side starts again.
+ * `photoInBatch`: a later message of this delivery, from the same contact, is a photo.
  */
 async function handleInbound(
   db: SupabaseClient,
@@ -233,6 +266,7 @@ async function handleInbound(
   inboundEvent: InboundEvent,
   overtakenInBatch = false,
   origin: string | null = null,
+  photoInBatch = false,
 ): Promise<void> {
   // Written through the site's WhatsApp button: stored and answered like a contact from the ad.
   const event = withSiteReferral(inboundEvent);
@@ -285,6 +319,11 @@ async function handleInbound(
 
   if (decision.action === 'photo') {
     await handlePhotoMessage(db, config, event, contact, lang, now, origin);
+    return;
+  }
+
+  if (decision.action === 'album') {
+    await handleAlbum(db, config, waId, contact, lang, now, photoInBatch);
     return;
   }
 
@@ -625,15 +664,12 @@ export async function POST(request: Request): Promise<Response> {
       }
       // Handled one after the other, a later message of this delivery is not
       // stored yet when this one checks for newer messages: look ahead here.
-      const overtakenInBatch = events
+      const laterOfSameContact = events
         .slice(index + 1)
-        .some(
-          (later) =>
-            later.type === 'inbound' &&
-            later.waId === event.waId &&
-            answersItself({ kind: later.kind, body: later.text }),
-        );
-      await handleInbound(db, config, event, overtakenInBatch, origin);
+        .filter((later): later is InboundEvent => later.type === 'inbound' && later.waId === event.waId);
+      const overtakenInBatch = laterOfSameContact.some((later) => answersItself({ kind: later.kind, body: later.text }));
+      const photoInBatch = laterOfSameContact.some((later) => later.kind === 'image');
+      await handleInbound(db, config, event, overtakenInBatch, origin, photoInBatch);
     } catch (error) {
       if (error instanceof WhatsAppTablesMissingError) {
         console.error('[whatsapp] migration 016 non appliquée');

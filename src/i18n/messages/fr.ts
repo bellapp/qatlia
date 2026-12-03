@@ -322,6 +322,11 @@ export const fr = {
       grainOrientationAria: 'Sens du ramage du panneau',
       grainVertical: 'Ramage vertical',
       grainHorizontal: 'Ramage horizontal',
+      handleToggle: 'Poignée intégrée (J)',
+      handleToggleAria: 'Le panneau a une poignée J sur les deux côtés de sa hauteur',
+      handleLying: 'La poignée suit la hauteur : mettez la grande mesure en premier.',
+      handleBadge: 'Poignée J',
+      handleProfileWidthError: 'Entre 0,5 et 10 cm, et moins de la moitié de la largeur du panneau.',
       heightLabel: 'Hauteur (Y) — {unit}',
       widthLabel: 'Largeur (X) — {unit}',
       lengthLabel: 'Longueur ({unit})',
@@ -398,6 +403,7 @@ export const fr = {
       fallbackName: 'Pièce {index}',
       noStock: 'pas assez de panneaux en stock',
       more: '+ {count} autres pièces non placées',
+      handleBothSides: 'aussi large ou plus large que le panneau : elle toucherait les deux poignées',
     },
     plan: {
       sheetTab: 'Panneau {index}',
@@ -410,6 +416,7 @@ export const fr = {
       zoomLevelAria: 'Niveau de zoom',
       edgeLegend: 'Chant à plaquer',
       edgeToggle: 'Afficher et imprimer les chants',
+      handlePanel: 'Panneau à poignée J',
     },
     exports: {
       csv: 'CSV',
@@ -803,7 +810,7 @@ export const fr = {
     redirecting: 'Redirection vers le paiement…',
     // Rendered around {provider} so the payment provider stays bold.
     securePayment: 'Paiement sécurisé par {provider} — cartes Visa / Mastercard, débitées en dirhams ({currency})',
-    manualPaymentOnly: 'Paiement par virement bancaire ou en espèces (CashPlus / Wafacash), en dirhams ({currency})',
+    manualPaymentOnly: 'Paiement par Cash Plus ou virement bancaire, en dirhams ({currency})',
     securePaymentInternational:
       'Paiement sécurisé par {provider} — cartes bancaires internationales, Apple Pay et Google Pay, débitées en dollars ({currency})',
     securePaymentInternationalEur:
@@ -815,7 +822,7 @@ export const fr = {
       button: 'Payer en espèces / virement',
       dialogTitle: 'Commande créée — payez avec ce numéro',
       orderNumberLabel: 'Numéro de commande (référence)',
-      step1: 'Payez {amount} MAD par virement bancaire ou en espèces (agence CashPlus / Wafacash).',
+      step1: 'Payez {amount} MAD par Cash Plus (en agence ou depuis l’application) ou par virement bancaire.',
       step2: 'Utilisez le numéro de commande ci-dessus comme référence du paiement.',
       step3: 'Vos crédits sont ajoutés automatiquement dès validation (souvent sous quelques heures).',
       keepReference: 'Notez ou capturez ce numéro : il est votre preuve de paiement.',
@@ -836,8 +843,8 @@ export const fr = {
       proofMessage: 'Bonjour QatliA, voici la preuve de paiement de ma commande {orderNumber}.',
       // Cash at a counter or from the apps: only the phone number is needed.
       wallet: {
-        title: 'Cash Plus / Wafacash',
-        send: 'Envoyez {amount} DH à ce numéro, dans une agence Cash Plus ou Wafacash, ou depuis leur application.',
+        title: 'Cash Plus',
+        send: 'Envoyez {amount} DH à ce numéro, dans une agence Cash Plus ou depuis l’application Cash Plus.',
         number: 'Numéro',
       },
       bank: {
@@ -857,7 +864,7 @@ export const fr = {
      * their own language, and never the provider's own message.
      */
     errors: {
-      manualMadOnly: 'Le virement et le paiement en espèces se font en dirhams. Passez votre devise en DH pour les utiliser.',
+      manualMadOnly: 'Le paiement par Cash Plus ou virement se fait en dirhams. Passez votre devise en DH pour l’utiliser.',
       authRequired: 'Connectez-vous pour acheter des crédits.',
       invalidSelection: 'Ce pack n’est plus disponible. Choisissez-en un autre.',
       unavailable: 'Le paiement est momentanément indisponible. Réessayez plus tard.',
