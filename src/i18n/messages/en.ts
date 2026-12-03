@@ -321,6 +321,7 @@ export const en: Catalog = {
       first: 'Compute the plan',
       again: 'Compute again',
       stale: 'The plan is out of date: the pieces or the settings have changed.',
+      outdatedHandlePlan: 'This plan was computed before a fix to J-handle panels (handle on the wrong side). Recalculate before printing or cutting.',
     },
     cost: {
       bannerLabel: 'Estimated total cost',
@@ -363,7 +364,7 @@ export const en: Catalog = {
       fallbackName: 'Piece {index}',
       noStock: 'not enough stock panels',
       more: '+ {count} more unplaced pieces',
-      handleBothSides: 'as wide as the panel or wider: it would touch both handles',
+      handleBothSides: "height equal to or more than the panel's width: it would touch both handles. If the handle is on the long side, enter that measure second.",
     },
     plan: {
       sheetTab: 'Sheet {index}',
@@ -874,6 +875,7 @@ export const en: Catalog = {
       table: 'Table',
     },
     pdfFailed: 'The PDF could not be created. Try again.',
+    pdfOutdated: 'This plan was computed before a fix to J-handle panels. Open the project and recalculate before printing.',
     sheetSize: '{height} × {width} {unit}',
     piecesValue: '{count} pcs',
     sheetsUsed: { one: '{count} sheet', many: '{count} sheets' },

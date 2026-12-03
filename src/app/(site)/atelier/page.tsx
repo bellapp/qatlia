@@ -104,6 +104,7 @@ import {
   DEFAULT_HANDLE_PROFILE_WIDTH_CM,
   HANDLE_STRIP_CM,
   isHandlePlanSheet,
+  isOutdatedHandlePlan,
   isValidHandleProfileWidth,
   planProfileWidth,
 } from '@/lib/cutting/handle-panel';
@@ -117,14 +118,14 @@ import {
   readAtelierDraft,
   writeAtelierDraft,
 } from '@/lib/atelier-draft';
-import { pickRestorableResult, readRestoredProjectDate } from '@/lib/projects/restore';
+import { pickRestorableResult, readRestoredProjectDate, restoredPlanKey } from '@/lib/projects/restore';
 import { downscaleDataUrl } from '@/lib/image-downscale';
 import { createScanKeeper, saveProjectToCloud, settledWithin, type ScanKeeper } from '@/lib/projects/scan-upload';
 import { MAX_SCAN_SHEETS, appendSheetPieces, fitThumb, readScanSheets, removeScanSheet, thumbBudgetFor, type ScanSheet } from '@/lib/projects/scan-sheets';
 import { isUuid } from '@/lib/billing/grant';
 import { ScanSheets } from '@/components/ScanSheets';
 import { isPhotoPreview } from '@/lib/whatsapp/photo-summary';
-import { photoPreviewStep, previewExportGate } from '@/lib/whatsapp/photo-preview';
+import { exportGate, photoPreviewStep } from '@/lib/whatsapp/photo-preview';
 import { readAnalysisPass, storeAnalysisPass } from '@/lib/billing/analysis-pass-store';
 import { fileNameFromContentDisposition } from '@/lib/document-filename';
 import { piecesOnlyOnScreen } from '@/lib/new-job';
@@ -925,7 +926,8 @@ const commitPanelName = () => {
         if (restoredResult) {
           setResult(restoredResult);
           setActiveSheetIndex(0);
-          setPlanKey(typeof draft?.planKey === 'string' ? draft.planKey : null);
+          // An old J plan (handle on the first measure) is never keyed to the inputs put back with it.
+          setPlanKey(restoredPlanKey(draft?.planKey, restoredResult));
           plannedPiecesRef.current = draft?.plannedPieces ? normalizePiecesWithColors(draft.plannedPieces as Piece[]) : restoredPieces;
           // A bar plan reopens in bar mode: the header, the stock card, the
           // project name and a re-run all follow the mode, not only the viewer.
@@ -1248,6 +1250,14 @@ const commitPanelName = () => {
   }, [result, planKey]);
   const inputsKey = useMemo(() => planInputsKey({ pieces, sheets, options, cutMode }), [pieces, sheets, options, cutMode]);
   const planIsStale = !!result && planKey !== null && planKey !== inputsKey;
+  // A J plan computed with the old, wrong handle side: it never leaves as a file.
+  const planIsOutdatedHandle = !!result && isOutdatedHandlePlan(result);
+  // A click on an export of such a plan brings the notice into view and marks it.
+  const [exportRefused, setExportRefused] = useState(false);
+  const staleNoticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!planIsOutdatedHandle) setExportRefused(false);
+  }, [planIsOutdatedHandle]);
 
   // The sticky header and bar (128 px) hide the button as surely as the edge of the screen.
   useEffect(() => {
@@ -1351,20 +1361,30 @@ const commitPanelName = () => {
   /**
    * The free preview of a WhatsApp link never leaves as a file
    * (previewExportGate): signed out, the sign-up comes first and the paid run
-   * follows; signed in, the paid run starts instead of the export. True when
-   * the export was stopped.
+   * follows; signed in, the paid run starts instead of the export. An old J
+   * plan (handle on the wrong side) never leaves either: the notice shows why,
+   * the recalculation is the artisan's click. True when the export was stopped.
    */
   const previewBlocksExport = async (): Promise<boolean> => {
-    if (!photoPreviewRef.current) return false;
+    const preview = photoPreviewRef.current === true;
+    const outdated = isOutdatedHandlePlan(result);
+    if (!preview && !outdated) return false;
     let signedIn = false;
-    try {
-      const { data: { user } } = await createClient().auth.getUser();
-      signedIn = !!user;
-    } catch {
-      /* treated as signed out */
+    if (preview && !outdated) {
+      try {
+        const { data: { user } } = await createClient().auth.getUser();
+        signedIn = !!user;
+      } catch {
+        /* treated as signed out */
+      }
     }
-    const gate = previewExportGate({ preview: photoPreviewRef.current, signedIn });
+    const gate = exportGate({ result, preview, signedIn });
     if (gate === 'allow') return false;
+    if (gate === 'outdated-handle') {
+      setExportRefused(true);
+      staleNoticeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return true;
+    }
     if (gate === 'run') void handleRunOptimization();
     else askSignInKeepingWork('optimize');
     return true;
@@ -1970,7 +1990,7 @@ const commitPanelName = () => {
             </div>
 
             {shortcut.header && (
-              <PlanHeaderButton onRun={runFromShortcut} busy={isOptimizing} hasPlan={!!result} stale={planIsStale} />
+              <PlanHeaderButton onRun={runFromShortcut} busy={isOptimizing} hasPlan={!!result} stale={planIsStale} outdated={planIsOutdatedHandle} />
             )}
 
             {userEmail ? (
@@ -2638,15 +2658,16 @@ const commitPanelName = () => {
 
             {result ? (
               <>
-                {planIsStale && (
+                {(planIsStale || planIsOutdatedHandle) && (
                   <div
-                    role="status"
+                    ref={staleNoticeRef}
+                    role={exportRefused ? 'alert' : 'status'}
                     data-testid="plan-stale-notice"
-                    className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30"
+                    className={`flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 ${exportRefused ? 'ring-2 ring-red-500' : ''}`}
                   >
                     <p className="flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300 min-w-0">
                       <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      {t('atelier.optimize.stale')}
+                      {t(planIsOutdatedHandle ? 'atelier.optimize.outdatedHandlePlan' : 'atelier.optimize.stale')}
                     </p>
                     <button
                       type="button"
@@ -3317,7 +3338,7 @@ const commitPanelName = () => {
         {shortcut.bar && <div aria-hidden="true" className="h-28 lg:hidden" />}
       </main>
 
-      {shortcut.bar && <PlanBar onRun={runFromShortcut} busy={isOptimizing} hasPlan={!!result} stale={planIsStale} />}
+      {shortcut.bar && <PlanBar onRun={runFromShortcut} busy={isOptimizing} hasPlan={!!result} stale={planIsStale} outdated={planIsOutdatedHandle} />}
 
       <AuthModal
         isOpen={isAuthModalOpen}

@@ -117,5 +117,7 @@ test('a job left and put back still knows its plan is old', () => {
   assert.equal(buildAtelierDraft({ ...leaving, planKey: 'abc' }).planKey, 'abc');
   assert.equal('planKey' in buildAtelierDraft({ ...leaving, planKey: null }), false);
   assert.equal('planKey' in buildAtelierDraft({ ...leaving, hasPlan: false, planKey: 'abc' }), false);
-  assert.match(read('src/app/(site)/atelier/page.tsx'), /typeof draft\?\.planKey === 'string'/);
+  assert.match(read('src/app/(site)/atelier/page.tsx'), /restoredPlanKey\(draft\?\.planKey, restoredResult\)/);
+  // The saved key is read back as is (a string), by the pure helper the atelier restores through.
+  assert.equal(load('src/lib/projects/restore.ts').restoredPlanKey('abc', { placedPieces: [] }), 'abc');
 });

@@ -15,6 +15,12 @@ interface PlanShortcutProps {
   hasPlan: boolean;
   /** The plan on screen is older than the pieces or the settings. */
   stale: boolean;
+  /** An old J-handle plan (handle on the wrong side): the notice says so. */
+  outdated?: boolean;
+}
+
+function staleKey(outdated: boolean | undefined) {
+  return outdated ? 'atelier.optimize.outdatedHandlePlan' : 'atelier.optimize.stale';
 }
 
 function RunLabel({ busy, hasPlan }: { busy: boolean; hasPlan: boolean }) {
@@ -28,7 +34,7 @@ function RunLabel({ busy, hasPlan }: { busy: boolean; hasPlan: boolean }) {
   );
 }
 
-export function PlanHeaderButton({ onRun, busy, hasPlan, stale }: PlanShortcutProps) {
+export function PlanHeaderButton({ onRun, busy, hasPlan, stale, outdated }: PlanShortcutProps) {
   const { t } = useLocale();
   return (
     <button
@@ -36,7 +42,7 @@ export function PlanHeaderButton({ onRun, busy, hasPlan, stale }: PlanShortcutPr
       data-testid="plan-header-button"
       onClick={onRun}
       disabled={busy}
-      title={stale ? t('atelier.optimize.stale') : undefined}
+      title={stale ? t(staleKey(outdated)) : undefined}
       className="hidden lg:inline-flex shrink-0 items-center gap-2 px-3.5 py-2 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-xs font-bold whitespace-nowrap transition-colors disabled:opacity-60"
     >
       <RunLabel busy={busy} hasPlan={hasPlan} />
@@ -44,7 +50,7 @@ export function PlanHeaderButton({ onRun, busy, hasPlan, stale }: PlanShortcutPr
   );
 }
 
-export function PlanBar({ onRun, busy, hasPlan, stale }: PlanShortcutProps) {
+export function PlanBar({ onRun, busy, hasPlan, stale, outdated }: PlanShortcutProps) {
   const { t } = useLocale();
   return (
     <div
@@ -54,7 +60,7 @@ export function PlanBar({ onRun, busy, hasPlan, stale }: PlanShortcutProps) {
       {stale && (
         <p className="mb-2 flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
           <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-          {t('atelier.optimize.stale')}
+          {t(staleKey(outdated))}
         </p>
       )}
       <button

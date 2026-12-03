@@ -182,15 +182,17 @@ test('layout is deterministic for the same input', () => {
   assert.deepEqual(second, first);
 });
 
-test('handleSideEdges keeps one free long side whatever the band', () => {
-  assert.deepEqual(handleSideEdges({ left: true }, 'left'), { left: false, right: true });
-  assert.deepEqual(handleSideEdges({ left: true }, 'right'), { left: true, right: false });
-  assert.deepEqual(handleSideEdges({ left: true, right: true, top: true }, 'left'), { left: false, right: true, top: true });
-  assert.deepEqual(handleSideEdges({ top: true }, 'right'), { left: false, right: false, top: true });
+// The handle is on a width side (owner, 2026-12-03): the piece lies turned, its
+// bottom against the left profile, its top against the right one.
+test('handleSideEdges keeps one free width side whatever the band, the height sides as read', () => {
+  assert.deepEqual(handleSideEdges({ top: true }, 'left'), { top: true, bottom: false });
+  assert.deepEqual(handleSideEdges({ top: true }, 'right'), { top: false, bottom: true });
+  assert.deepEqual(handleSideEdges({ left: true, right: true, top: true }, 'left'), { left: true, right: true, top: true, bottom: false });
+  assert.deepEqual(handleSideEdges({ left: true }, 'right'), { left: true, top: false, bottom: false });
   assert.equal(handleSideEdges(undefined, 'left'), undefined);
   assert.deepEqual(
     handleSideEdges({ right: true, bottom: true, color: '#fff', pricePerM: 8 }, 'right'),
-    { left: true, right: false, bottom: true, color: '#fff', pricePerM: 8 },
+    { right: true, top: false, bottom: true, color: '#fff', pricePerM: 8 },
   );
 });
 

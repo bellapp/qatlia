@@ -322,6 +322,7 @@ export const ar: Catalog = {
       first: 'احسب المخطط',
       again: 'أعد حساب المخطط',
       stale: 'المخطط لم يعد مطابقًا: تغيّرت القطع أو الإعدادات.',
+      outdatedHandlePlan: 'هاد الخطة تحسبات قبل تصحيح ديال اللوح بالمقبض J (المقبض فالجنب الغالط). عاود الحساب قبل ما تطبع ولا تقطع.',
     },
     cost: {
       bannerLabel: 'التكلفة الإجمالية التقديرية',
@@ -364,7 +365,7 @@ export const ar: Catalog = {
       fallbackName: 'القطعة {index}',
       noStock: 'لا توجد ألواح كافية في المخزون',
       more: '+ {count} قطع أخرى غير موضوعة',
-      handleBothSides: 'عريضة بحال اللوحة ولا كثر: غادي تلمس جوج مقابض',
+      handleBothSides: 'الارتفاع ديالها بحال عرض اللوحة ولا كثر: غادي تلمس جوج مقابض. إلا كان المقبض فالجنب الطويل، كتب داك القياس هو الثاني.',
     },
     plan: {
       sheetTab: 'لوح {index}',
@@ -875,6 +876,7 @@ export const ar: Catalog = {
       table: 'جدول',
     },
     pdfFailed: 'تعذّر إنشاء ملف PDF. حاول مجدداً.',
+    pdfOutdated: 'هاد الخطة قديمة: حل المشروع وعاود الحساب قبل ما تطبع.',
     sheetSize: '{height} × {width} {unit}',
     piecesValue: '{count} قطعة',
     sheetsUsed: { one: '{count} لوح', many: '{count} ألواح' },

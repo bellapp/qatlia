@@ -125,6 +125,25 @@ test('plan inputs key changes with the handle box only', () => {
   assert.notEqual(key(sheet), key({ ...sheet, hasHandleProfile: true }));
 });
 
+// Keys computed before the 2026-12-03 rule (a J piece lies with its second
+// measure along the profile). A J plan saved with one of them was laid out the
+// old way: it must read as outdated, a project without a J panel must not.
+const KEY_PLAIN_BEFORE = 'u9xctjlyfzna';
+const KEY_J_BEFORE = 'ja1ex413zn2k8';
+const KEY_J_WIDTH_4_BEFORE = '1vwapt914fvni2';
+
+test('plan inputs key: a plain project keeps its key, a J project no longer matches a plan made the old way', () => {
+  assert.equal(key(sheet), KEY_PLAIN_BEFORE);
+  assert.equal(key({ ...sheet, hasHandleProfile: false }), KEY_PLAIN_BEFORE);
+  assert.notEqual(key({ ...sheet, hasHandleProfile: true }), KEY_J_BEFORE);
+  assert.notEqual(key({ ...sheet, hasHandleProfile: true, handleProfileWidth: 4 }), KEY_J_WIDTH_4_BEFORE);
+  // Still a stable key: same inputs, same key.
+  assert.equal(key({ ...sheet, hasHandleProfile: true }), key({ ...sheet, hasHandleProfile: true }));
+  // Two J sheets among plain ones: only the J one carries the marker.
+  const mixed = (j) => planInputsKey({ pieces, sheets: [sheet, { ...sheet, id: 's1', hasHandleProfile: j }], options, cutMode: '2d' });
+  assert.notEqual(mixed(true), mixed(false));
+});
+
 test('the optimize schema and the PDF payload keep hasHandleProfile', () => {
   const parsed = SheetSchema.parse({ ...sheet, hasHandleProfile: true });
   assert.equal(parsed.hasHandleProfile, true);

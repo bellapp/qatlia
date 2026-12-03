@@ -25,7 +25,7 @@ Ces panneaux coûtent cher (exemple de devis : Alvic Zenit à poignée intégré
 
 ## Non-objectifs
 
-- **Lecture des symboles de chant** (⊓, ⊔, □ dessinés par le client). La lecture des chants ne change pas. La règle de chant v1 (un seul chant sur les côtés de la première mesure, le côté libre) s'applique toujours aux pièces avec poignée.
+- **Lecture des symboles de chant** (⊓, ⊔, □ dessinés par le client). La lecture des chants ne change pas. Les pièces avec poignée suivent la règle de chant du panneau J : depuis le 2026-12-03, un seul chant sur les côtés de la deuxième mesure (le côté libre, l'autre est la poignée), les côtés de la hauteur comme lus (voir `2026-12-02-panneau-poignee-integree-design.md`, règles 3 et 7 ; la v1 parlait de la première mesure).
 - **WhatsApp.** L'aperçu WhatsApp n'utilise pas les panneaux J ; sa lecture ne change pas.
 - **Optimisation globale** (déplacer des pièces à poignée pour faire de la place aux autres). On remplit gloutonnement la zone libre ; c'est suffisant pour la v2.
 - **Panneau profilé sur un seul côté.** Toujours hors champ.
@@ -89,9 +89,9 @@ Dans `optimizeCutting2D`, branche panneau J (`runHandlePanelPlan`), après le tr
    - On ajoute les deux coupes en long qui retirent les profils (à x = p et x = W − p, sur toute la hauteur) ; les deux profils sont des chutes non réutilisables.
    - La feuille virtuelle va de x = p + kerf à x = W − p − kerf (la coupe de profil se fait à p et le trait de scie est pris côté pièce, comme au point 3), et garde la marge de bord sur ses quatre côtés comme une feuille ordinaire *(choix de l'assistant : plus simple, au prix de 2 × margin de largeur)*.
    - `singleSheetOnly` est respecté : ce qui ne tient pas sur la première feuille est non placé avec le motif existant.
-5. **Rotation et ramage des pièces sans poignée** : règles d'un panneau normal. Le ramage du panneau J est toujours lu « dans la hauteur » (`panelGrainOf`, inchangé). Dans `expandPieces`, l'interdiction de tourner sur un panneau J ne s'applique plus qu'aux pièces avec poignée.
+5. **Rotation et ramage des pièces sans poignée** : règles d'un panneau normal. Le ramage du panneau J est toujours lu « dans la hauteur » (`panelGrainOf`, inchangé). Dans `expandPieces`, l'interdiction de tourner sur un panneau J ne s'applique plus qu'aux pièces avec poignée (qui, depuis le 2026-12-03, sont posées dans un seul sens : tournées, la deuxième mesure le long du profil).
 6. **Pièce sans poignée trop grande** pour la feuille sans profils dans tous les sens permis : motif et texte que donne le calcul ordinaire pour cette feuille, sans changement (`oversize`).
-7. **Chant** : une pièce sans poignée garde ses côtés plaqués tels quels (pas de `handleSideEdges`). Une pièce avec poignée garde la règle v1.
+7. **Chant** : une pièce sans poignée garde ses côtés plaqués tels quels (pas de `handleSideEdges`). Une pièce avec poignée garde la règle de chant du panneau J (depuis le 2026-12-03 : sur les côtés de la deuxième mesure).
 8. **`handleSide`** reste absent sur les pièces sans poignée. Le plan J porte `handleProfileWidth`.
 9. **Ordre des objectifs** : inchangé pour les pièces avec poignée ; puis aucune feuille en plus tant qu'une pièce sans poignée tient dans une feuille ouverte ; puis le moins de feuilles en plus.
 
@@ -127,7 +127,7 @@ Dans `optimizeCutting2D`, branche panneau J (`runHandlePanelPlan`), après le tr
 - **Non-régression** : un plan J sans aucune pièce `noHandle` est identique à celui d'avant (même instantané que la v1) ; un plan de panneau ordinaire avec des pièces `noHandle` est identique au même plan sans le champ.
 - **Hors profil** : sur une batterie de cas aléatoires, aucune pièce sans poignée n'a x < p ou x + largeur > W − p ; aucun chevauchement ; tout reste dans la feuille.
 - **Zone libre d'abord** : une pièce sans poignée qui tient au milieu d'une feuille ouverte n'ouvre pas de feuille ; une qui ne tient pas ouvre une feuille en plus, avec ses deux coupes de profil.
-- **Rotation** : panneau J sans ramage, plinthe 7 × 263,2 sur un panneau 275 × 120,1 → placée en long ; avec ramage et pièce non libre → `oversize` ; pièce à poignée jamais tournée (comme aujourd'hui).
+- **Rotation** : panneau J sans ramage, plinthe 7 × 263,2 sur un panneau 275 × 120,1 → placée en long ; avec ramage et pièce non libre → `oversize` ; pièce à poignée posée dans un seul sens (v1 : jamais tournée ; depuis le 2026-12-03 : toujours tournée, la deuxième mesure le long du profil).
 - **Largeur du profil** : p = 3 par défaut ; p = 5 réduit la zone utile en conséquence ; bornes refusées.
 - **Chant** : une pièce sans poignée garde ses quatre côtés marqués ; devis, métrages non comptés et liste exportée concordent.
 - **Feuille de pièces sans poignée seulement** : le plan porte `handleProfileWidth` ; l'écran et le PDF dessinent les profils et la mention.

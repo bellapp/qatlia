@@ -409,12 +409,13 @@ const UNPLACED_REASON_TEXT: Record<UnplacedReasonCode, string> = {
   no_matching_stock: 'Aucun panneau en stock ne correspond au matériau de cette pièce.',
   single_sheet_material_limit: 'Cette pièce n\'a pas pu être incluse car une seule plaque est utilisée pour l\'ensemble de la commande, réservée à un autre matériau.',
   oversize: 'Cette pièce est plus grande que le panneau en stock, même pivotée. Augmentez les dimensions du panneau.',
-  handle_both_sides: 'Aussi large ou plus large que le panneau : elle toucherait les deux poignées.',
+  handle_both_sides: 'Sa hauteur est aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées. Si la poignée est sur le grand côté, écrivez cette mesure en second.',
 };
 
-// Oversize on a handle panel: the piece is never turned, so the shared
-// sentence (« même pivotée ») would be wrong. Static like the others.
-const HANDLE_OVERSIZE_TEXT = 'Cette pièce est plus haute que le panneau en stock. Augmentez les dimensions du panneau.';
+// Oversize on a handle panel: a piece with a handle lies one way only, its
+// width (second measure) along the handle, so the shared sentence (« même
+// pivotée ») would be wrong. Static like the others.
+const HANDLE_OVERSIZE_TEXT = 'Sa largeur, qui longe la poignée, est plus longue que le panneau en stock. Augmentez les dimensions du panneau.';
 
 export interface ExpandedPiece extends Required<Pick<Piece, 'height' | 'width' | 'quantity' | 'material'>> {
   originalIndex: number; id?: string; name?: string;
@@ -475,12 +476,15 @@ function expandPieces(
     // the panel's grain, so it is swapped here when the two differ (a
     // 'horizontal' piece on a vertical-grain panel, a 'vertical' one on a
     // horizontal-grain panel). Either way rotation stays locked.
-    // On a handle panel the first measure of a piece with a handle always runs
-    // along the handle: its own grain setting is ignored, nothing is swapped
-    // or turned. A piece without a handle follows the plain-panel rules (the
-    // handle panel's grain is read along its height, see `panelGrainOf`),
-    // except that its 'horizontal' setting reads as 'vertical': fixed along
-    // the height, like the panel's forced grain.
+    // On a handle panel the second measure (width) of a piece with a handle
+    // always runs along the handle (owner, 2026-12-03: a client's sheet draws
+    // the handle on a width side): its dims are swapped here, once, so the
+    // band layout reads its width as the length along the profile, and the
+    // placed piece says it is turned. Its own grain setting is ignored. A
+    // piece without a handle follows the plain-panel rules (the handle panel's
+    // grain is read along its height, see `panelGrainOf`), except that its
+    // 'horizontal' setting reads as 'vertical': fixed along the height, like
+    // the panel's forced grain.
     const handleLocked = !!handleSheet && !p.noHandle;
     const panelGrain = panelGrainFor((p.material || defaultMaterial) as MaterialType);
     const pieceGrain = handleLocked ? null
@@ -499,9 +503,10 @@ function expandPieces(
         isUnnamed,
         // Grain (ramage) alignment: a piece whose grain axis differs from the
         // panel's is pre-rotated HERE (dims swapped) and rotation-locked, so
-        // its veining always lands parallel to the panel grain.
-        height: dimsSwappedForGrain ? p.width : p.height,
-        width: dimsSwappedForGrain ? p.height : p.width,
+        // its veining always lands parallel to the panel grain. A piece with
+        // a handle on a handle panel is swapped too: width along the handle.
+        height: dimsSwappedForGrain || handleLocked ? p.width : p.height,
+        width: dimsSwappedForGrain || handleLocked ? p.height : p.width,
         quantity: 1,
         material: (p.material || defaultMaterial) as MaterialType,
         originalHeight: p.height, originalWidth: p.width,
@@ -2322,10 +2327,22 @@ function runMaterialGroupedSearch(
   };
 }
 
+/**
+ * A piece with a handle left unplaced on a handle panel, with its own size
+ * back (`expandPieces` turned it for the band layout). A piece without a
+ * handle is returned as is, like on a plain panel.
+ */
+function handlePieceAsRead(item: ExpandedPiece): ExpandedPiece {
+  if (item.noHandle) return item;
+  return { ...item, height: item.originalHeight, width: item.originalWidth };
+}
+
 // Handle panel (panneau à poignée intégrée J): every piece with a handle lies
 // against one of the two profiled edges, in two bands per sheet (see
 // handle-panel.ts). The plan search and the priority options do not apply to
-// them. Each keeps one long side banded at most, the one opposite its handle.
+// them. Each comes in turned (`expandPieces`: its width along the profile) and
+// is placed turned; of its two width sides, the one against the profile is the
+// handle and never banded, the other is banded when either was marked.
 function layOutHandlePieces(
   items: ExpandedPiece[], sheet: Sheet, options: OptimizationOptions, defaultMaterial: MaterialType,
 ): { plan: PlanCandidate; layout: HandleLayout } {
@@ -2342,7 +2359,8 @@ function layOutHandlePieces(
       return {
         pieceId: item.id, pieceNumber: pieceNumber++, name: item.name, baseName: item.baseName, isUnnamed: item.isUnnamed,
         originalHeight: item.originalHeight, originalWidth: item.originalWidth,
-        height: placement.height, width: placement.width, x: placement.x, y: placement.y, rotated: false,
+        // Turned: its first measure across the sheet, its second along the profile.
+        height: placement.height, width: placement.width, x: placement.x, y: placement.y, rotated: true,
         sheetIndex, material: item.material, color: item.color, originalIndex: item.originalIndex,
         edges: handleSideEdges(item.edges, placement.side), grain: item.grain, handleSide: placement.side,
       };
@@ -2352,10 +2370,10 @@ function layOutHandlePieces(
     return buildSheetResult({ ...sheet, margin: 0 }, sheetIndex, defaultMaterial, pieces, laid.usedArea, laid.freeRects, options, cuts);
   });
   const unplacedPieces = layout.unplaced.map(({ id, reason }): ExpandedPiece => {
-    const item = items[Number(id)];
+    const item = handlePieceAsRead(items[Number(id)]);
     // Out of room, like out of stock today, has no code.
     if (reason === 'no_room') return item;
-    // A handle panel never turns a piece: its oversize sentence leaves « pivotée » out.
+    // A piece with a handle has one way only: its oversize sentence leaves « pivotée » out.
     return { ...item, unplacedReasonCode: reason, unplacedReason: reason === 'oversize' ? HANDLE_OVERSIZE_TEXT : UNPLACED_REASON_TEXT[reason] };
   });
   const plan: PlanCandidate = {
@@ -2540,7 +2558,7 @@ function runHandlePanelWithMaterials(items: ExpandedPiece[], sheet: Sheet, optio
   const matching: ExpandedPiece[] = [];
   for (const item of items) {
     if (normalizeMaterialKey(item.material || defaultMaterial) === panelKey) matching.push(item);
-    else noStock.push({ ...item, unplacedReasonCode: 'no_matching_stock', unplacedReason: UNPLACED_REASON_TEXT.no_matching_stock });
+    else noStock.push({ ...handlePieceAsRead(item), unplacedReasonCode: 'no_matching_stock', unplacedReason: UNPLACED_REASON_TEXT.no_matching_stock });
   }
   const plan = runHandlePanelPlan(matching, sheet, options, defaultMaterial);
   return { ...plan, unplacedPieces: [...noStock, ...plan.unplacedPieces] };

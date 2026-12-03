@@ -1,10 +1,12 @@
 // Panneau à poignée intégrée (J).
 //
 // A stock panel whose two sides along its height (x = 0 and x = width) carry a
-// moulded J handle. Every piece cut from it must touch one of those two edges
-// with its first measure (height) running along the edge, so pieces are never
-// turned. A sheet is laid out as two vertical bands: one against each profiled
-// edge, with a free strip between them.
+// moulded J handle. Every piece with a handle cut from it must touch one of
+// those two edges with its second measure (width) running along the edge
+// (owner, 2026-12-03: the client's sheet draws the handle on a width side), so
+// such a piece is always laid turned a quarter. A sheet is laid out as two
+// vertical bands: one against each profiled edge, with a free strip between
+// them. This module sees the pieces as laid: `height` along the profile.
 //
 // Pure module: units are cm, no runtime import from binpacking.ts (binpacking
 // imports this module, a runtime import back would be a cycle).
@@ -13,7 +15,7 @@ import type { EdgeBandingConfig } from './binpacking';
 
 export type HandleSide = 'left' | 'right';
 
-/** height = first measure, runs along the panel height. */
+/** As laid: height runs along the panel height (the piece's second measure), width across (its first). */
 export interface HandleItem { id: string; height: number; width: number }
 export interface HandleSheetSpec { width: number; height: number; kerf: number; margin: number }
 export interface HandlePlacement { id: string; x: number; y: number; width: number; height: number; side: HandleSide }
@@ -275,6 +277,20 @@ export function isHandlePlanSheet(
 }
 
 /**
+ * Whether a saved plan was computed before a handle piece lay with its second
+ * measure along the profile: a piece placed against a profile (`handleSide`) and
+ * not turned (`rotated` not true). Every handle piece of a plan computed since is
+ * turned, so this is the exact mark of the old orientation. Plain plans, plans
+ * of pieces without a handle and anything that is not a plan are never outdated.
+ * Takes the raw saved value: a history entry can hold a summary or a damaged result.
+ */
+export function isOutdatedHandlePlan(result: unknown): boolean {
+  const placed = (result as { placedPieces?: unknown } | null | undefined)?.placedPieces;
+  if (!Array.isArray(placed)) return false;
+  return placed.some((p) => !!p && typeof p === 'object' && !!(p as { handleSide?: unknown }).handleSide && (p as { rotated?: unknown }).rotated !== true);
+}
+
+/**
  * The width (cm) at which the screen plan and the PDF draw the profiles of a
  * handle sheet: the one the plan was laid out with, else 1.2 (the width drawn
  * before the plan carried one).
@@ -284,17 +300,24 @@ export function planProfileWidth(result: { handleProfileWidth?: number | null })
 }
 
 /**
- * On a handle panel a piece keeps exactly one long side banded: the one
- * opposite the handle it touches. Marking either long side asks for banding;
- * marking neither asks for none. Top and bottom are unchanged.
+ * The chants of a piece with a handle on a handle panel, in the piece's own
+ * sides. The handle is one of its two width sides (top, bottom): never banded.
+ * The other is banded when either was marked, and not when neither was. The
+ * height sides (left, right) stay as read.
+ *
+ * Which width side is the handle: the piece lies turned a quarter clockwise
+ * (`rotated`), so on the plan its own bottom is its left side and its own top
+ * its right side (`edgeSidesOnPlan` in edge-lines.ts, which the screen plan,
+ * the PDF and the WhatsApp picture all draw from). Against the left profile
+ * the handle is its bottom, against the right one its top.
  */
 export function handleSideEdges(
   edges: EdgeBandingConfig | undefined,
   side: HandleSide,
 ): EdgeBandingConfig | undefined {
   if (!edges) return undefined;
-  const free = !!(edges.left || edges.right);
+  const free = !!(edges.top || edges.bottom);
   return side === 'left'
-    ? { ...edges, left: false, right: free }
-    : { ...edges, left: free, right: false };
+    ? { ...edges, top: free, bottom: false }
+    : { ...edges, top: false, bottom: free };
 }

@@ -362,6 +362,7 @@ export const fr = {
       first: 'Calculer le plan',
       again: 'Recalculer le plan',
       stale: 'Le plan n’est plus à jour : les pièces ou les réglages ont changé.',
+      outdatedHandlePlan: 'Ce plan a été calculé avant une correction des panneaux à poignée J (poignée sur le mauvais côté). Recalculez avant d’imprimer ou de couper.',
     },
     cost: {
       bannerLabel: 'Coût total estimé',
@@ -404,7 +405,7 @@ export const fr = {
       fallbackName: 'Pièce {index}',
       noStock: 'pas assez de panneaux en stock',
       more: '+ {count} autres pièces non placées',
-      handleBothSides: 'aussi large ou plus large que le panneau : elle toucherait les deux poignées',
+      handleBothSides: 'hauteur aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées. Si la poignée est sur le grand côté, écrivez cette mesure en second.',
     },
     plan: {
       sheetTab: 'Panneau {index}',
@@ -961,6 +962,7 @@ export const fr = {
       table: 'Tableau',
     },
     pdfFailed: 'Le PDF n’a pas pu être créé. Réessayez.',
+    pdfOutdated: 'Ce plan a été calculé avant une correction des panneaux à poignée J. Ouvrez le projet et recalculez avant d’imprimer.',
     // Canonical panel size. `{unit}` is the SI symbol, not prose.
     sheetSize: '{height} × {width} {unit}',
     piecesValue: '{count} pcs',
