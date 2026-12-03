@@ -131,9 +131,13 @@ test('a noHandle piece goes into the free middle, never into a profile', () => {
   }
 });
 
+// The handle pieces of the geometry tests below give their first measure as the
+// band width: since 2026-12-03 a handle piece lies with its first measure across
+// the panel and its second along the profile.
+
 test('single left band: the middle is clipped on the right profile', () => {
   const pieces = [
-    { id: 'door', name: 'Door', height: 86.6, width: 40, quantity: 1, material: 'mdf' },
+    { id: 'door', name: 'Door', height: 40, width: 86.6, quantity: 1, material: 'mdf' },
     { id: 'big', name: 'Big', height: 100, width: 70, quantity: 1, material: 'mdf', noHandle: true },
   ];
   const result = optimizeCutting2D(pieces, [J], OPTIONS);
@@ -153,8 +157,8 @@ test('band-end offcut is clipped on the left profile', () => {
   // Left band 56 wide, 200 tall: its end (74.6 tall) is the only zone a 45 x 30
   // block fits; the middle is 8.3 wide and the right band is almost full.
   const pieces = [
-    { id: 'left', name: 'Left', height: 200, width: 56, quantity: 1, material: 'mdf' },
-    { id: 'right', name: 'Right', height: 270, width: 55, quantity: 1, material: 'mdf' },
+    { id: 'left', name: 'Left', height: 56, width: 200, quantity: 1, material: 'mdf' },
+    { id: 'right', name: 'Right', height: 55, width: 270, quantity: 1, material: 'mdf' },
     { id: 'block', name: 'Block', height: 30, width: 45, quantity: 1, material: 'mdf', noHandle: true, grain: 'vertical' },
   ];
   const result = optimizeCutting2D(pieces, [J], OPTIONS);
@@ -178,7 +182,7 @@ test('a zone clipped on both profiles costs one rip per profile', () => {
   // both profiles: the piece placed in it frees the left profile (rip at x = p)
   // and the right one (rip at x = W - p), each over the band end's height.
   const pieces = [
-    { id: 'wide', name: 'Wide', height: 150, width: 118, quantity: 1, material: 'mdf' },
+    { id: 'wide', name: 'Wide', height: 118, width: 150, quantity: 1, material: 'mdf' },
     { id: 'box', name: 'Box', height: 100, width: 100, quantity: 1, material: 'mdf', noHandle: true },
   ];
   const result = optimizeCutting2D(pieces, [J], OPTIONS);
@@ -244,7 +248,7 @@ test('noHandle pieces only: every sheet is an extra sheet with two profile rips'
 });
 
 const FULL_BANDS = [
-  { id: 'full', name: 'Full', height: 275, width: 55, quantity: 2, material: 'mdf' },
+  { id: 'full', name: 'Full', height: 55, width: 275, quantity: 2, material: 'mdf' },
   { id: 'side', name: 'Side', height: 161, width: 61, quantity: 1, material: 'mdf', noHandle: true },
 ];
 
@@ -416,13 +420,18 @@ test('fuzz: 2000 random J plans', () => {
     const count = 1 + Math.floor(rand() * 6);
     const pieces = Array.from({ length: count }, (_, i) => {
       const grainRoll = rand();
+      const along = round1(between(3, sheet.height * 0.8));
+      const across = round1(between(3, sheet.width * 0.6));
+      const quantity = 1 + Math.floor(rand() * 2);
+      const noHandle = rand() < 0.5;
       return {
         id: `r${i}`,
-        height: round1(between(3, sheet.height * 0.8)),
-        width: round1(between(3, sheet.width * 0.6)),
-        quantity: 1 + Math.floor(rand() * 2),
+        // A piece with a handle lies with its second measure along the profile.
+        height: noHandle ? along : across,
+        width: noHandle ? across : along,
+        quantity,
         material: 'mdf',
-        ...(rand() < 0.5 ? { noHandle: true } : {}),
+        ...(noHandle ? { noHandle: true } : {}),
         ...(grainRoll < 0.3 ? { grain: 'none' } : grainRoll < 0.5 ? { grain: 'vertical' } : {}),
       };
     });
@@ -452,7 +461,9 @@ test('fuzz: 2000 random J plans', () => {
           assert.equal('handleSide' in a, false, `${label} ${a.pieceId}`);
         } else {
           assert.ok(a.handleSide, `${label} ${a.pieceId}: has a handle`);
-          assert.equal(a.rotated, false, label);
+          assert.equal(a.rotated, true, label);
+          assert.equal(a.width, a.originalHeight, `${label} ${a.pieceId}: first measure across`);
+          assert.equal(a.height, a.originalWidth, `${label} ${a.pieceId}: second measure along the profile`);
           const touches = Math.abs(a.x) < 1e-6 || Math.abs(a.x + a.width - sheet.width) < 1e-6;
           assert.ok(touches, `${label} ${a.pieceId}: against a profile`);
         }

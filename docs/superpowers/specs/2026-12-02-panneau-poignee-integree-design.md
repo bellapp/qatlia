@@ -12,20 +12,20 @@ Aujourd'hui QatliA place les pièces librement. Il peut poser une façade au mil
 
 1. **Réglage sur le panneau.** On coche « poignée intégrée » quand on ajoute ou modifie un panneau, à côté de la case ramage. Le réglage se fait dans la liste des panneaux et sur la carte panneau de l'atelier.
 2. **Toutes les pièces coupées dans ce panneau ont une poignée.** On ne marque rien sur la fiche.
-3. **Le côté poignée est la première mesure** de la pièce, celle écrite à gauche en français : pour « 600 × 200 », la poignée est sur le côté de 600. **Ce n'est pas forcément le plus long côté** : pour « 300 × 700 », la poignée est sur un côté de 300. C'est la même convention que le ramage, où la première mesure (la hauteur de la pièce) suit la hauteur de la feuille. Pour l'arabe (écriture de droite à gauche), on applique la même règle (première mesure lue) et on reverra plus tard si besoin.
+3. **Le côté poignée est la deuxième mesure** de la pièce (règle du 2026-12-03, approuvée par le propriétaire) : pour « 86.6 × 60.7 », la poignée est sur un côté de 60.7. La fiche d'un vrai client le montre : les pièces y sont écrites hauteur × largeur (portes 86.6 × 60.7, tiroirs 34.5 × 59.4…) et le client dessine le chant en U, dont le côté ouvert est la poignée : ⊓ sur les portes (poignée en bas), ⊔ sur les tiroirs (poignée en haut). Le côté ouvert est un côté de la largeur. Le propriétaire l'a confirmé : sur la porte 86.6 × 60.7, la poignée est sur le côté de 60.7 et les trois autres côtés ont un chant. La pièce est donc posée tournée de 90° : sa largeur longe le profil, sa hauteur traverse la feuille. Pour l'arabe (écriture de droite à gauche), on applique la même règle (deuxième mesure lue).
+   - *La v1 (2026-12-02) mettait la poignée sur la première mesure ; cette règle est remplacée.*
 4. **Les profils sont sur les deux côtés de la feuille qui suivent sa hauteur.**
-7. **Chant sur les côtés de la première mesure** (confirmé par le propriétaire). Une pièce a deux côtés de la première mesure : l'un est la poignée, l'autre est libre.
-   - Un seul des deux marqué : on compte un chant, sur le côté libre.
-   - Les deux marqués : on compte quand même un seul chant, car l'autre est la poignée.
+7. **Chant sur les côtés de la deuxième mesure** (règle du 2026-12-03). Une pièce a deux côtés de la largeur (`top` et `bottom` dans `EdgeBandingConfig`) : l'un est la poignée, l'autre est libre.
+   - Un seul des deux marqué, ou les deux : on compte un chant, sur le côté libre (jamais sur la poignée).
    - Aucun marqué : pas de chant de ce côté-là.
-   - Les côtés de la deuxième mesure restent comme aujourd'hui.
+   - Les côtés de la hauteur (`left`, `right`) restent comme lus ou saisis. Le ⊓ du client, lu « 2 chants sur la hauteur, 1 sur la largeur », donne 3 chants : les deux côtés de la hauteur et le côté libre de la largeur. Un □ (4 marqués) donne 3 chants, un ⊔ aussi.
    - La règle vaut par pièce, quelle que soit la bande où le calcul la place.
 5. **Calcul en deux bandes (approche A, choisie).**
 6. **Repère visible à l'écran et dans le PDF.** Le profil est dessiné le long des deux bords, avec la mention « Panneau à poignée J ».
 
 ## Objectifs
 
-- **Placement.** Avec un panneau « poignée intégrée », chaque pièce est posée contre l'un des deux bords profilés. Sa première mesure (hauteur) longe le bord : la pièce n'est jamais tournée de 90°. Une pièce peut aller dans la bande gauche ou la bande droite. Tournée d'un demi-tour à plat, sa poignée passe de l'autre côté, donc l'artisan n'a pas à choisir.
+- **Placement.** Avec un panneau « poignée intégrée », chaque pièce est posée contre l'un des deux bords profilés. Sa deuxième mesure (largeur) longe le bord : la pièce est toujours tournée de 90° (règle 3, 2026-12-03). Une pièce peut aller dans la bande gauche ou la bande droite. Tournée d'un demi-tour à plat, sa poignée passe de l'autre côté, donc l'artisan n'a pas à choisir.
 - **Atelier.** Le plan se découpe comme en atelier : 2 coupes en long, puis des coupes en travers dans chaque bande.
 - **Chant.** Le côté poignée n'est jamais plaqué : ni compté dans le devis, ni dessiné en trait de chant.
 - **Repère.** L'écran et le PDF montrent clairement qu'il s'agit d'un panneau à poignée J, et de quel côté chaque pièce a sa poignée.
@@ -81,17 +81,18 @@ On ne réutilise pas les stratégies actuelles du placeur (rectangles libres, ba
 - **Ramage avec poignée** (confirmé par le propriétaire) :
   - **La case ramage reste utilisable** (décor bois). Le ramage est dessiné sur le plan et mentionné dans le PDF, comme aujourd'hui.
   - **Son sens est forcé** « dans le sens de la hauteur », le seul compatible avec la poignée. Le choix « largeur » est grisé quand la poignée est cochée. Un panneau enregistré avec ramage en largeur et poignée est lu comme ramage en hauteur.
-  - **Le réglage « grain » des pièces est ignoré par le calcul** (`none`, `horizontal` compris) : la première mesure suit toujours la hauteur de la feuille.
+  - **Le réglage « grain » des pièces est ignoré par le calcul** (`none`, `horizontal` compris) : depuis le 2026-12-03, la deuxième mesure suit toujours la hauteur de la feuille (le ramage longe donc la largeur de la pièce).
 
 ### Calcul (approche A)
 
 Il est déclenché dans `optimizeCutting2D` quand le panneau a `handleProfile`. C'est une fonction de placement à part ; les plans ordinaires ne passent pas par elle.
 
 1. **Surface utile.** Elle va sur toute la largeur `W`, car on ne rogne pas les profils. En hauteur, on retire la marge de bord en haut et en bas : `H - 2 × margin`.
-2. **Chaque pièce** est posée avec sa hauteur (première mesure) le long de la hauteur de la feuille, sans rotation à 90°.
-3. **Pièces écartées.** Une pièce dont la largeur est ≥ `W` n'est pas placée.
-   - Nouveau motif `handle_both_sides` dans `UnplacedReasonCode`, avec un texte fr, en et ar : « touche les deux poignées ».
-   - Une pièce plus haute que la hauteur utile garde le motif existant `oversize`.
+2. **Chaque pièce** est posée avec sa largeur (deuxième mesure) le long de la hauteur de la feuille, tournée de 90° (`rotated: true`). `expandPieces` échange une fois sa hauteur et sa largeur ; le calcul en bandes ci-dessous voit la pièce telle que posée. *(v1 : sa hauteur longeait la feuille, sans rotation.)*
+3. **Pièces écartées.** Une pièce dont la hauteur (qui traverse la feuille) est ≥ `W` n'est pas placée.
+   - Nouveau motif `handle_both_sides` dans `UnplacedReasonCode`, avec un texte fr, en et ar : « sa hauteur est aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées ».
+   - Une pièce dont la largeur dépasse la hauteur utile garde le motif existant `oversize`.
+   - Une pièce non placée garde ses propres mesures (non échangées).
 4. **Chaque feuille** a une bande gauche de largeur `wL` et une bande droite de largeur `wR`, avec `wL + kerf + wR ≤ W`.
    - Si `wL + wR = W` à un trait de scie près, il n'y a pas de bande du milieu : une seule coupe en long.
    - Une bande peut rester vide si une seule bande suffit.
@@ -112,10 +113,11 @@ Il est déclenché dans `optimizeCutting2D` quand le panneau a `handleProfile`. 
 
 ### Chant
 
-- **Règle (confirmée, voir règle 7) :** elle s'applique par pièce, jamais par bande. Les côtés de la première mesure sont `left` et `right` de la pièce non tournée dans `EdgeBandingConfig`. Le lecteur de fiche range un trait unique sur la longueur toujours en `left` (`src/lib/pieces/edge-marks.ts`).
-  - Sur un panneau à poignée, `left` et `right` deviennent ensemble « un côté libre plaqué » si au moins l'un des deux est marqué, sinon « aucun ».
-  - Le chant est dessiné sur le côté opposé à `handleSide` : côté `right` de la pièce pour la bande gauche, côté `left` pour la bande droite.
+- **Règle (2026-12-03, voir règle 7) :** elle s'applique par pièce, jamais par bande. Les côtés de la deuxième mesure sont `top` et `bottom` de la pièce dans `EdgeBandingConfig`. Le lecteur de fiche range un trait unique sur la largeur toujours en `top` (`src/lib/pieces/edge-marks.ts`).
+  - Sur un panneau à poignée, `top` et `bottom` deviennent ensemble « un côté libre plaqué » si au moins l'un des deux est marqué, sinon « aucun ». `left` et `right` ne changent pas.
+  - La pièce est posée tournée d'un quart de tour dans le sens des aiguilles d'une montre (`edgeSidesOnPlan`, `src/lib/cutting/edge-lines.ts`) : son `bottom` est contre le bord gauche, son `top` contre le bord droit. La poignée est donc `bottom` dans la bande gauche et `top` dans la bande droite ; le chant de largeur est sur l'autre (`handleSideEdges`, `src/lib/cutting/handle-panel.ts`).
   - Le côté poignée n'est jamais compté ni dessiné.
+  - *v1 : la règle portait sur `left` et `right` d'une pièce non tournée.*
 - **Pourquoi par pièce :** deux exemplaires d'une même pièce doivent avoir le même prix de chant, quelle que soit la bande où le calcul les met.
 - **Endroit du changement :** une fonction pure « côtés plaqués effectifs d'une pièce sur panneau à poignée » sert à tous ceux qui lisent les côtés d'une pièce :
   - le coût du chant (`edgeSegmentOf` / `bandedLengthM`) et le recalcul (`repriceCostingInput`) ;
@@ -140,11 +142,11 @@ Il est déclenché dans `optimizeCutting2D` quand le panneau a `handleProfile`. 
 
 ### Tests (à écrire avant le code)
 
-- Panneau à poignée : chaque pièce placée touche x = 0 ou x = W, n'est pas tournée à 90°, et a le bon `handleSide`.
+- Panneau à poignée : chaque pièce placée touche x = 0 ou x = W, est tournée à 90° (sa largeur le long du profil, depuis le 2026-12-03), et a le bon `handleSide`.
 - Deux bandes sur une feuille : `wL + kerf + wR ≤ W`, et aucun chevauchement.
 - La marge de bord ne s'applique qu'en haut et en bas.
-- Une pièce de largeur ≥ W n'est pas placée, avec le motif `handle_both_sides`.
-- Chant sur les côtés de la première mesure :
+- Une pièce de hauteur ≥ W n'est pas placée, avec le motif `handle_both_sides`.
+- Chant sur les côtés de la deuxième mesure (`tests/handle-second-measure.test.js`, sur la fiche du client) :
   - un marqué, un compté ; deux marqués, un compté ; aucun marqué, zéro ;
   - même prix pour deux exemplaires placés l'un dans la bande gauche, l'autre dans la bande droite ;
   - le trait de chant est dessiné sur le côté libre ;

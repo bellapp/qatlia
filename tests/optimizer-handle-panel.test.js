@@ -5,10 +5,11 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 
 // Panneau à poignée intégrée (J): the two sides of the stock panel along its
 // height (x = 0 and x = width) carry a moulded handle. On such a panel every
-// piece is laid against one of them, its first measure (height) along the
-// edge, never turned. Its long sides take one chant at most, on the side
-// opposite the handle, whatever band the plan puts it in. A plain panel is
-// laid out exactly as before.
+// piece is laid against one of them, its second measure (width) along the
+// edge, so always turned (owner, 2026-12-03: the handle is on a width side).
+// Its width sides take one chant at most, on the side opposite the handle,
+// whatever band the plan puts it in; its height sides stay as read. A plain
+// panel is laid out exactly as before.
 
 const ROOT = path.resolve(__dirname, '..');
 const load = (rel) => loadTsModule(path.join(ROOT, rel));
@@ -35,9 +36,9 @@ test('on a handle panel every placed piece touches x=0 or x=width with its handl
   assert.equal(result.unplacedPieces.length, 0);
   assert.equal(result.placedPieces.length, 9);
   for (const p of result.placedPieces) {
-    assert.equal(p.rotated, false);
-    assert.equal(p.height, p.originalHeight, `${p.pieceId}: first measure along the panel height`);
-    assert.equal(p.width, p.originalWidth);
+    assert.equal(p.rotated, true);
+    assert.equal(p.height, p.originalWidth, `${p.pieceId}: second measure along the panel height`);
+    assert.equal(p.width, p.originalHeight);
     if (p.handleSide === 'left') assert.equal(p.x, 0, p.pieceId);
     else {
       assert.equal(p.handleSide, 'right', p.pieceId);
@@ -58,7 +59,7 @@ test('on a handle panel every placed piece touches x=0 or x=width with its handl
   assert.equal(result.explanation.candidatesEvaluated, 1);
 });
 
-test('a piece set free to turn, or with horizontal grain, still runs its first measure along the edge', () => {
+test('a piece set free to turn, or with horizontal grain, still runs its second measure along the edge', () => {
   const pieces = [
     { id: 'free', name: 'Free', height: 60, width: 120, quantity: 1, material: 'mdf', grain: 'none', rotatable: true },
     { id: 'across', name: 'Across', height: 60, width: 120, quantity: 1, material: 'mdf', grain: 'horizontal' },
@@ -67,9 +68,9 @@ test('a piece set free to turn, or with horizontal grain, still runs its first m
   assert.equal(result.unplacedPieces.length, 0);
   for (const id of ['free', 'across']) {
     const [p] = placed(result, id);
-    assert.equal(p.height, 60, id);
-    assert.equal(p.width, 120, id);
-    assert.equal(p.rotated, false, id);
+    assert.equal(p.height, 120, id);
+    assert.equal(p.width, 60, id);
+    assert.equal(p.rotated, true, id);
   }
 });
 
@@ -84,30 +85,32 @@ test('a grained handle panel lays pieces with vertical grain even if the sheet s
   assert.equal(result.unplacedPieces.length, 0);
   for (const p of result.placedPieces) {
     assert.equal(p.grain, 'vertical', p.pieceId);
-    assert.equal(p.height, p.originalHeight, p.pieceId);
-    assert.equal(p.rotated, false, p.pieceId);
+    assert.equal(p.height, p.originalWidth, p.pieceId);
+    assert.equal(p.rotated, true, p.pieceId);
   }
   // Without ramage on the handle panel, no grain is drawn.
   const plain = optimizeCutting2D(pieces, [HANDLE], OPTIONS);
   for (const p of plain.placedPieces) assert.equal(p.grain, undefined, p.pieceId);
 });
 
-// A filler of the same width sorts first: one door joins its band, the other
-// opens the band against the right handle.
+// A filler of the same first measure sorts first: one door joins its band, the
+// other opens the band against the right handle. Both width sides marked: each
+// door keeps the one away from its handle.
 const SPLIT = [
-  { id: 'filler', name: 'Filler', height: 180, width: 45, quantity: 1, material: 'mdf' },
-  { id: 'door', name: 'Door', height: 100, width: 45, quantity: 2, material: 'mdf', edges: { left: true, right: true, color: 'white' } },
+  { id: 'filler', name: 'Filler', height: 45, width: 180, quantity: 1, material: 'mdf' },
+  { id: 'door', name: 'Door', height: 45, width: 100, quantity: 2, material: 'mdf', edges: { top: true, bottom: true, color: 'white' } },
 ];
 
-test('edge cost: one long side counted per piece, the same in either band', () => {
+test('edge cost: one width side counted per piece, the same in either band', () => {
   const result = optimizeCutting2D(SPLIT, [HANDLE], OPTIONS);
   assert.equal(result.unplacedPieces.length, 0);
   const doors = placed(result, 'door');
   assert.equal(doors.length, 2);
   assert.deepEqual(doors.map((d) => d.handleSide).sort(), ['left', 'right'], 'the two doors sit in different bands');
   for (const d of doors) {
-    assert.equal(d.edges.left !== d.edges.right, true, `${d.pieceId} keeps exactly one long side`);
-    assert.equal(d.edges[d.handleSide], false, `${d.pieceId}: no chant on the handle side`);
+    assert.equal(d.edges.top !== d.edges.bottom, true, `${d.pieceId} keeps exactly one width side`);
+    // Turned: its bottom lies against the left profile, its top against the right one.
+    assert.equal(d.edges[d.handleSide === 'left' ? 'bottom' : 'top'], false, `${d.pieceId}: no chant on the handle side`);
     assert.equal(d.edges.color, 'white');
   }
   const segments = result.costingInput.edge.segments;
@@ -123,27 +126,28 @@ test('uncountedEdgeMetres and the exported piece list agree with the quote', () 
   const doorRows = list.rows.filter((r) => r.name === 'Door');
   assert.equal(doorRows.length, 1, 'both doors stay one line');
   assert.equal(doorRows[0].quantity, 2);
-  assert.equal(doorRows[0].edgesHeight, 1);
-  assert.equal(doorRows[0].edgesWidth, 0);
+  assert.equal(doorRows[0].edgesHeight, 0);
+  assert.equal(doorRows[0].edgesWidth, 1);
   const quoted = result.costingInput.edge.segments.reduce((sum, s) => sum + s.lengthM, 0);
   assert.equal(list.edgeMetres, quoted);
 });
 
-test('a piece as wide as the panel is unplaced with handle_both_sides', () => {
+test('a piece whose height is as wide as the panel is unplaced with handle_both_sides', () => {
+  // The first measure goes across the panel, the second along the handle.
   const pieces = [
-    { id: 'wide', name: 'Wide', height: 50, width: 207, quantity: 1, material: 'mdf' },
-    { id: 'tall', name: 'Tall', height: 300, width: 40, quantity: 1, material: 'mdf' },
+    { id: 'wide', name: 'Wide', height: 207, width: 50, quantity: 1, material: 'mdf' },
+    { id: 'tall', name: 'Tall', height: 40, width: 300, quantity: 1, material: 'mdf' },
     { id: 'ok', name: 'Ok', height: 50, width: 40, quantity: 1, material: 'mdf' },
   ];
   const result = optimizeCutting2D(pieces, [HANDLE], OPTIONS);
   assert.equal(result.placedPieces.length, 1);
   const wide = result.unplacedPieces.find((u) => u.id === 'wide_0');
   assert.equal(wide.unplacedReasonCode, 'handle_both_sides');
-  assert.equal(wide.unplacedReason, 'Aussi large ou plus large que le panneau : elle toucherait les deux poignées.');
+  assert.equal(wide.unplacedReason, 'Sa hauteur est aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées.');
   const tall = result.unplacedPieces.find((u) => u.id === 'tall_0');
   assert.equal(tall.unplacedReasonCode, 'oversize');
-  // A handle panel never turns its pieces: no « même pivotée ».
-  assert.equal(tall.unplacedReason, 'Cette pièce est plus haute que le panneau en stock. Augmentez les dimensions du panneau.');
+  // A piece with a handle lies one way only: no « même pivotée ».
+  assert.equal(tall.unplacedReason, 'Sa largeur, qui longe la poignée, est plus longue que le panneau en stock. Augmentez les dimensions du panneau.');
 });
 
 test('kerf and margin: pieces stay inside the margin, against a handle edge, offcuts inside the sheet', () => {
