@@ -11,6 +11,7 @@
  */
 
 import type { OptimizationResult } from '@/lib/cutting/binpacking';
+import { isOutdatedHandlePlan } from '@/lib/cutting/handle-panel';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -55,6 +56,20 @@ export function pickRestorableResult(value: unknown): OptimizationResult | null 
     offcuts: Array.isArray(value.offcuts) ? value.offcuts : [],
     unplacedPieces: Array.isArray(value.unplacedPieces) ? value.unplacedPieces : [],
   } as unknown as OptimizationResult;
+}
+
+/**
+ * The plan key a restored plan carries: a key no real set of inputs can produce
+ * (so the atelier shows the plan as outdated, with its recalculate buttons) when
+ * the plan was computed before a handle piece lay with its second measure along
+ * the profile; any other plan keeps its saved key, or none (the atelier then keys
+ * it to the inputs put back with it).
+ */
+export const OUTDATED_PLAN_KEY = 'outdated-handle-plan';
+
+export function restoredPlanKey(savedKey: unknown, result: OptimizationResult): string | null {
+  if (isOutdatedHandlePlan(result)) return OUTDATED_PLAN_KEY;
+  return typeof savedKey === 'string' ? savedKey : null;
 }
 
 /**

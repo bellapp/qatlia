@@ -277,6 +277,20 @@ export function isHandlePlanSheet(
 }
 
 /**
+ * Whether a saved plan was computed before a handle piece lay with its second
+ * measure along the profile: a piece placed against a profile (`handleSide`) and
+ * not turned (`rotated` not true). Every handle piece of a plan computed since is
+ * turned, so this is the exact mark of the old orientation. Plain plans, plans
+ * of pieces without a handle and anything that is not a plan are never outdated.
+ * Takes the raw saved value: a history entry can hold a summary or a damaged result.
+ */
+export function isOutdatedHandlePlan(result: unknown): boolean {
+  const placed = (result as { placedPieces?: unknown } | null | undefined)?.placedPieces;
+  if (!Array.isArray(placed)) return false;
+  return placed.some((p) => !!p && typeof p === 'object' && !!(p as { handleSide?: unknown }).handleSide && (p as { rotated?: unknown }).rotated !== true);
+}
+
+/**
  * The width (cm) at which the screen plan and the PDF draw the profiles of a
  * handle sheet: the one the plan was laid out with, else 1.2 (the width drawn
  * before the plan carried one).

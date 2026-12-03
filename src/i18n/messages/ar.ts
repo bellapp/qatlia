@@ -875,6 +875,7 @@ export const ar: Catalog = {
       table: 'جدول',
     },
     pdfFailed: 'تعذّر إنشاء ملف PDF. حاول مجدداً.',
+    pdfOutdated: 'هاد الخطة قديمة: حل المشروع وعاود الحساب قبل ما تطبع.',
     sheetSize: '{height} × {width} {unit}',
     piecesValue: '{count} قطعة',
     sheetsUsed: { one: '{count} لوح', many: '{count} ألواح' },

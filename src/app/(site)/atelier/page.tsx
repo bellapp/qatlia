@@ -117,7 +117,7 @@ import {
   readAtelierDraft,
   writeAtelierDraft,
 } from '@/lib/atelier-draft';
-import { pickRestorableResult, readRestoredProjectDate } from '@/lib/projects/restore';
+import { pickRestorableResult, readRestoredProjectDate, restoredPlanKey } from '@/lib/projects/restore';
 import { downscaleDataUrl } from '@/lib/image-downscale';
 import { createScanKeeper, saveProjectToCloud, settledWithin, type ScanKeeper } from '@/lib/projects/scan-upload';
 import { MAX_SCAN_SHEETS, appendSheetPieces, fitThumb, readScanSheets, removeScanSheet, thumbBudgetFor, type ScanSheet } from '@/lib/projects/scan-sheets';
@@ -925,7 +925,8 @@ const commitPanelName = () => {
         if (restoredResult) {
           setResult(restoredResult);
           setActiveSheetIndex(0);
-          setPlanKey(typeof draft?.planKey === 'string' ? draft.planKey : null);
+          // An old J plan (handle on the first measure) is never keyed to the inputs put back with it.
+          setPlanKey(restoredPlanKey(draft?.planKey, restoredResult));
           plannedPiecesRef.current = draft?.plannedPieces ? normalizePiecesWithColors(draft.plannedPieces as Piece[]) : restoredPieces;
           // A bar plan reopens in bar mode: the header, the stock card, the
           // project name and a re-run all follow the mode, not only the viewer.

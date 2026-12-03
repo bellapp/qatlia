@@ -961,6 +961,7 @@ export const fr = {
       table: 'Tableau',
     },
     pdfFailed: 'Le PDF n’a pas pu être créé. Réessayez.',
+    pdfOutdated: 'Ce plan a été calculé avant une correction des panneaux à poignée J. Ouvrez le projet et recalculez avant d’imprimer.',
     // Canonical panel size. `{unit}` is the SI symbol, not prose.
     sheetSize: '{height} × {width} {unit}',
     piecesValue: '{count} pcs',

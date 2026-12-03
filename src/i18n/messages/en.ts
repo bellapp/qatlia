@@ -874,6 +874,7 @@ export const en: Catalog = {
       table: 'Table',
     },
     pdfFailed: 'The PDF could not be created. Try again.',
+    pdfOutdated: 'This plan was computed before a fix to J-handle panels. Open the project and recalculate before printing.',
     sheetSize: '{height} × {width} {unit}',
     piecesValue: '{count} pcs',
     sheetsUsed: { one: '{count} sheet', many: '{count} sheets' },

@@ -24,6 +24,7 @@ import { HistoryViewToggle } from '@/components/history/HistoryViewToggle';
 import { materialLabelKey } from '@/i18n/domain';
 import { type TranslationKey } from '@/i18n';
 import { readHistoryView, restoreSeedFromRow, toHistoryRow, writeHistoryView, type HistoryView } from '@/lib/projects/history-row';
+import { isOutdatedHandlePlan } from '@/lib/cutting/handle-panel';
 import { fileNameFromContentDisposition } from '@/lib/document-filename';
 import { readShowEdges } from '@/lib/show-edges';
 import type { DisplayUnit } from '@/lib/units';
@@ -137,6 +138,7 @@ export default function HistoryPage() {
   // last attempt failed (a line above the list says so).
   const [pdfPendingIds, setPdfPendingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [pdfFailed, setPdfFailed] = useState(false);
+  const [pdfOutdated, setPdfOutdated] = useState(false);
 
   useEffect(() => { setView(readHistoryView(browserStorage())); }, []);
 
@@ -317,8 +319,13 @@ export default function HistoryPage() {
   const handleDownloadPdf = async (id: string) => {
     const project = projects.find((p) => p.id === id);
     if (!project || pdfPendingIds.has(id)) return;
-    setPdfPendingIds((prev) => new Set(prev).add(id));
+    // A plan computed before the J handle followed the second measure is never
+    // printed as saved: the artisan reopens the project and recalculates.
+    const outdated = isOutdatedHandlePlan(project.options_json?.result);
+    setPdfOutdated(outdated);
     setPdfFailed(false);
+    if (outdated) return;
+    setPdfPendingIds((prev) => new Set(prev).add(id));
     const ok = await downloadPdf(project);
     setPdfPendingIds((prev) => {
       const next = new Set(prev);
@@ -441,6 +448,9 @@ export default function HistoryPage() {
         {/* Always in the page, so a screen reader hears the failure when it appears. */}
         <p role="status" aria-live="polite" data-testid="history-pdf-failed" className={pdfFailed ? 'text-xs font-semibold text-red-600 dark:text-red-400' : 'sr-only'}>
           {pdfFailed ? t('historyPage.pdfFailed') : ''}
+        </p>
+        <p role="status" aria-live="polite" data-testid="history-pdf-outdated" className={pdfOutdated ? 'text-xs font-semibold text-red-600 dark:text-red-400' : 'sr-only'}>
+          {pdfOutdated ? t('historyPage.pdfOutdated') : ''}
         </p>
 
         {loading ? (
