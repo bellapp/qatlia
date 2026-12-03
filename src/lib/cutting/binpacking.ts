@@ -400,8 +400,12 @@ const UNPLACED_REASON_TEXT: Record<UnplacedReasonCode, string> = {
   no_matching_stock: 'Aucun panneau en stock ne correspond au matériau de cette pièce.',
   single_sheet_material_limit: 'Cette pièce n\'a pas pu être incluse car une seule plaque est utilisée pour l\'ensemble de la commande, réservée à un autre matériau.',
   oversize: 'Cette pièce est plus grande que le panneau en stock, même pivotée. Augmentez les dimensions du panneau.',
-  handle_both_sides: 'Aussi large que le panneau : elle toucherait les deux poignées.',
+  handle_both_sides: 'Aussi large ou plus large que le panneau : elle toucherait les deux poignées.',
 };
+
+// Oversize on a handle panel: the piece is never turned, so the shared
+// sentence (« même pivotée ») would be wrong. Static like the others.
+const HANDLE_OVERSIZE_TEXT = 'Cette pièce est plus haute que le panneau en stock. Augmentez les dimensions du panneau.';
 
 export interface ExpandedPiece extends Required<Pick<Piece, 'height' | 'width' | 'quantity' | 'material'>> {
   originalIndex: number; id?: string; name?: string;
@@ -2325,7 +2329,9 @@ function runHandlePanelPlan(items: ExpandedPiece[], sheet: Sheet, options: Optim
   const unplacedPieces = layout.unplaced.map(({ id, reason }): ExpandedPiece => {
     const item = items[Number(id)];
     // Out of room, like out of stock today, has no code.
-    return reason === 'no_room' ? item : { ...item, unplacedReasonCode: reason, unplacedReason: UNPLACED_REASON_TEXT[reason] };
+    if (reason === 'no_room') return item;
+    // A handle panel never turns a piece: its oversize sentence leaves « pivotée » out.
+    return { ...item, unplacedReasonCode: reason, unplacedReason: reason === 'oversize' ? HANDLE_OVERSIZE_TEXT : UNPLACED_REASON_TEXT[reason] };
   });
   return {
     sheets,
@@ -2334,6 +2340,22 @@ function runHandlePanelPlan(items: ExpandedPiece[], sheet: Sheet, options: Optim
     totalAreaUsed: layout.sheets.reduce((sum, s) => sum + s.usedArea, 0),
     totalAreaAvailable: sheets.length * sheet.width * sheet.height,
   };
+}
+
+// With materials kept apart (« Séparer les matériaux »), a piece of another
+// material than the handle panel's finds no panel, as on a plain panel; the
+// rest is laid out on the handle panel. Materials not kept apart: unchanged.
+function runHandlePanelWithMaterials(items: ExpandedPiece[], sheet: Sheet, options: OptimizationOptions, defaultMaterial: MaterialType): PlanCandidate {
+  if (!options.considerMaterial) return runHandlePanelPlan(items, sheet, options, defaultMaterial);
+  const panelKey = normalizeMaterialKey(sheet.material || defaultMaterial);
+  const noStock: ExpandedPiece[] = [];
+  const matching: ExpandedPiece[] = [];
+  for (const item of items) {
+    if (normalizeMaterialKey(item.material || defaultMaterial) === panelKey) matching.push(item);
+    else noStock.push({ ...item, unplacedReasonCode: 'no_matching_stock', unplacedReason: UNPLACED_REASON_TEXT.no_matching_stock });
+  }
+  const plan = runHandlePanelPlan(matching, sheet, options, defaultMaterial);
+  return { ...plan, unplacedPieces: [...noStock, ...plan.unplacedPieces] };
 }
 
 // ─── Main 2D Optimizer (multi-sheet) ──────────────────────────────
@@ -2350,7 +2372,7 @@ export function optimizeCutting2D(
   const allExpanded = expandPieces(pieces, defaultMat, mergedOptions.grainDirection, panelGrainFor, handleSheet);
 
   const { plan: finalPlan, candidatesEvaluated } = handleSheet
-    ? { plan: runHandlePanelPlan(allExpanded, handleSheet, mergedOptions, defaultMat), candidatesEvaluated: 1 }
+    ? { plan: runHandlePanelWithMaterials(allExpanded, handleSheet, mergedOptions, defaultMat), candidatesEvaluated: 1 }
     : mergedOptions.considerMaterial
       ? runMaterialGroupedSearch(allExpanded, sheets, mergedOptions, defaultMat)
       : runStrategySearch(allExpanded, sheets, mergedOptions, defaultMat);

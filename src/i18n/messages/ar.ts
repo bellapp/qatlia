@@ -362,7 +362,7 @@ export const ar: Catalog = {
       fallbackName: 'القطعة {index}',
       noStock: 'لا توجد ألواح كافية في المخزون',
       more: '+ {count} قطع أخرى غير موضوعة',
-      handleBothSides: 'عريضة بحال اللوحة: غادي تلمس جوج مقابض',
+      handleBothSides: 'عريضة بحال اللوحة ولا كثر: غادي تلمس جوج مقابض',
     },
     plan: {
       sheetTab: 'لوح {index}',

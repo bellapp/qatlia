@@ -139,10 +139,29 @@ test('a piece as wide as the panel is unplaced with handle_both_sides', () => {
   assert.equal(result.placedPieces.length, 1);
   const wide = result.unplacedPieces.find((u) => u.id === 'wide_0');
   assert.equal(wide.unplacedReasonCode, 'handle_both_sides');
-  assert.equal(wide.unplacedReason, 'Aussi large que le panneau : elle toucherait les deux poignées.');
+  assert.equal(wide.unplacedReason, 'Aussi large ou plus large que le panneau : elle toucherait les deux poignées.');
   const tall = result.unplacedPieces.find((u) => u.id === 'tall_0');
   assert.equal(tall.unplacedReasonCode, 'oversize');
-  assert.equal(typeof tall.unplacedReason, 'string');
+  // A handle panel never turns its pieces: no « même pivotée ».
+  assert.equal(tall.unplacedReason, 'Cette pièce est plus haute que le panneau en stock. Augmentez les dimensions du panneau.');
+});
+
+test('kerf and margin: pieces stay inside the margin, against a handle edge, offcuts inside the sheet', () => {
+  const sheet = { ...HANDLE, kerf: 0.4, margin: 1 };
+  const result = optimizeCutting2D(MIXED, [sheet], OPTIONS);
+  assert.equal(result.unplacedPieces.length, 0);
+  assert.ok(result.placedPieces.length > 0);
+  for (const p of result.placedPieces) {
+    assert.ok(p.y >= 1 - 1e-9, `${p.pieceId}: y ${p.y} >= 1`);
+    assert.ok(p.y + p.height <= sheet.height - 1 + 1e-9, `${p.pieceId}: bottom within margin`);
+    assert.ok(Math.abs(p.x) < 1e-9 || Math.abs(p.x + p.width - sheet.width) < 1e-9, `${p.pieceId}: against a handle edge`);
+  }
+  assert.ok(result.offcuts.length > 0);
+  for (const o of result.offcuts) {
+    assert.ok(o.x >= -1e-9 && o.y >= -1e-9, `${o.id}: origin inside the sheet`);
+    assert.ok(o.x + o.width <= sheet.width + 1e-9, `${o.id}: right edge inside the sheet`);
+    assert.ok(o.y + o.height <= sheet.height + 1e-9, `${o.id}: bottom edge inside the sheet`);
+  }
 });
 
 test('singleSheetOnly with too many pieces leaves the rest unplaced without a reason code', () => {
@@ -156,6 +175,34 @@ test('singleSheetOnly with too many pieces leaves the rest unplaced without a re
     assert.equal(u.unplacedReasonCode, undefined);
     assert.equal(u.unplacedReason, undefined);
   }
+});
+
+// « Séparer les matériaux »: a plain panel refuses a piece of another
+// material; a handle panel does the same, before laying out the rest.
+const GLASS_AND_MDF = [
+  { id: 'glass', name: 'Glass', height: 60, width: 40, quantity: 1, material: 'verre' },
+  { id: 'door', name: 'Door', height: 100, width: 45, quantity: 2, material: 'mdf' },
+  { id: 'side', name: 'Side', height: 70, width: 50, quantity: 1 },
+];
+
+test('materials kept apart: a piece of another material is unplaced no_matching_stock, the rest on the handles', () => {
+  const result = optimizeCutting2D(GLASS_AND_MDF, [HANDLE], { ...OPTIONS, considerMaterial: true, defaultMaterial: 'mdf' });
+  assert.equal(result.unplacedPieces.length, 1);
+  const [glass] = result.unplacedPieces;
+  assert.equal(glass.id, 'glass_0');
+  assert.equal(glass.unplacedReasonCode, 'no_matching_stock');
+  assert.equal(glass.unplacedReason, 'Aucun panneau en stock ne correspond au matériau de cette pièce.');
+  // The MDF pieces (the one without a material takes the default) are laid against the handles.
+  assert.deepEqual(result.placedPieces.map((p) => p.pieceId).sort(), ['door_0', 'door_1', 'side_0']);
+  assert.ok(result.placedPieces.every((p) => p.handleSide), 'laid out by the handle panel path');
+  assert.deepEqual(result.placedPieces.map((p) => p.pieceNumber), [1, 2, 3]);
+});
+
+test('materials not kept apart: the glass piece is laid on the handle panel as before', () => {
+  const result = optimizeCutting2D(GLASS_AND_MDF, [HANDLE], { ...OPTIONS, defaultMaterial: 'mdf' });
+  assert.equal(result.unplacedPieces.length, 0);
+  assert.equal(result.placedPieces.length, 4);
+  assert.ok(result.placedPieces.every((p) => p.handleSide));
 });
 
 // Captured from the optimizer before the handle panel existed (commit

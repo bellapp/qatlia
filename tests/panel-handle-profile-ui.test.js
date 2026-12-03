@@ -46,6 +46,12 @@ test('the arabic texts contain arabic letters and the fr texts are the brief one
   assert.equal(catalogs.ar.atelier.plan.handlePanel, 'لوحة بمقبض J');
 });
 
+test('a piece wider than the panel is told so too, not only « as wide »', () => {
+  assert.equal(catalogs.fr.atelier.unplaced.handleBothSides, 'aussi large ou plus large que le panneau : elle toucherait les deux poignées');
+  assert.equal(catalogs.en.atelier.unplaced.handleBothSides, 'as wide as the panel or wider: it would touch both handles');
+  assert.equal(catalogs.ar.atelier.unplaced.handleBothSides, 'عريضة بحال اللوحة ولا كثر: غادي تلمس جوج مقابض');
+});
+
 test('PanelForm binds a box to hasHandleProfile, warns on a lying panel, disables the horizontal grain', () => {
   const src = read('src/components/panels/PanelForm.tsx');
   assert.match(src, /atelier\.stock\.handleToggle'/);
@@ -70,6 +76,20 @@ test('the atelier card has the box, the warning and a disabled horizontal grain 
   assert.match(src, /isLyingHandlePanel\(activeSheet\)/);
   assert.match(src, /atelier\.stock\.handleLying/);
   assert.match(src, /disabled=\{[^}]*hasHandleProfile[^}]*\}/);
+});
+
+test('the atelier card hides the handle box and its warning for bars (1D)', () => {
+  const src = read('src/app/(site)/atelier/page.tsx');
+  const box = src.indexOf('checked={!!activeSheet.hasHandleProfile}');
+  const warning = src.indexOf("t('atelier.stock.handleLying')");
+  assert.ok(box > 0 && warning > box);
+  // The whole row, box and warning, sits under one 2D-only condition.
+  const open = src.lastIndexOf("{cutMode !== '1d' && (", box);
+  assert.ok(open > 0, 'the row is under a 2D-only condition');
+  // The condition opens on the row itself (box first), not on an earlier block.
+  assert.match(src.slice(open, box), /^\{cutMode !== '1d' && \(\s*<div className="flex flex-wrap items-center gap-x-3[^"]*">\s*<label[^>]*>\s*<input\s*type="checkbox"\s*$/);
+  // And closes right after the warning: </p>, its own )}, the row's </div>, then )}.
+  assert.match(src.slice(warning, warning + 400), /<\/p>\s*\)\}\s*<\/div>\s*\)\}/);
 });
 
 test('the atelier carries hasHandleProfile from a saved panel, to the card panel and in the list labels', () => {

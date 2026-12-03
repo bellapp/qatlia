@@ -7,7 +7,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 // its first measure (height) running along the edge. The layout is two bands
 // (one against each handle) side by side on a sheet.
 
-const { layoutHandleSheets, handleSideEdges } = loadTsModule('src/lib/cutting/handle-panel.ts');
+const { layoutHandleSheets, handleSideEdges, isHandlePlanSheet } = loadTsModule('src/lib/cutting/handle-panel.ts');
 
 const W = 207;
 const H = 280;
@@ -192,4 +192,17 @@ test('handleSideEdges keeps one free long side whatever the band', () => {
     handleSideEdges({ right: true, bottom: true, color: '#fff', pricePerM: 8 }, 'right'),
     { left: true, right: false, bottom: true, color: '#fff', pricePerM: 8 },
   );
+});
+
+// A plan sheet is a handle sheet when the plan laid a piece on it against a
+// handle, whatever the panel card says now (it may have been ticked or
+// unticked after the plan was computed).
+test('isHandlePlanSheet reads the computed plan, sheet by sheet', () => {
+  const plain = [{ sheetIndex: 0 }, { sheetIndex: 0, handleSide: undefined }];
+  assert.equal(isHandlePlanSheet(plain, 0), false);
+  assert.equal(isHandlePlanSheet([], 0), false);
+  const handle = [{ sheetIndex: 0 }, { sheetIndex: 1, handleSide: 'right' }];
+  assert.equal(isHandlePlanSheet(handle, 1), true);
+  assert.equal(isHandlePlanSheet(handle, 0), false);
+  assert.equal(isHandlePlanSheet(handle, 2), false);
 });

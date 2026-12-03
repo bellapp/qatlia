@@ -100,6 +100,7 @@ import { uncountedEdgeMetres } from '@/lib/uncounted-edges';
 import { readShowEdges, saveShowEdges } from '@/lib/show-edges';
 import { EDGE_COLOR, EDGE_DASH_CM, EDGE_HALO, EDGE_HALO_CM, EDGE_STROKE_CM, edgeLines, hasEdgeLines } from '@/lib/cutting/edge-lines';
 import { SCREEN_MEASURES, shortMeasure, sideMeasures } from '@/lib/cutting/side-measures';
+import { isHandlePlanSheet } from '@/lib/cutting/handle-panel';
 import PlanMeasures from '@/components/PlanMeasures';
 import { buildPersistedProjectPayload } from '@/lib/projects/persistence-payload';
 import {
@@ -2347,7 +2348,9 @@ const commitPanelName = () => {
               </div>
 
               {/* Integrated J handle: the two sides along the panel's height
-                  carry a moulded handle (see src/lib/panel-preset-rules.ts). */}
+                  carry a moulded handle (see src/lib/panel-preset-rules.ts).
+                  A sheet only: never shown for bars. */}
+              {cutMode !== '1d' && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 -mt-1">
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
@@ -2372,6 +2375,7 @@ const commitPanelName = () => {
                   <p role="status" className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">{t('atelier.stock.handleLying')}</p>
                 )}
               </div>
+              )}
 
               {/* The panel's name (on the plan, the PDF and in the list when
                   saved), its colour and its price. */}
@@ -2807,6 +2811,17 @@ const commitPanelName = () => {
                           />
                         )}
 
+                        {/* Handle panel (J): the two profiled edges, drawn as solid grey
+                            bands — not dashed or blue, so they never read as chants. They
+                            show in gaps and offcuts; each piece draws its own strip. Read
+                            from the computed plan, not the panel card (see isHandlePlanSheet). */}
+                        {isHandlePlanSheet(result.placedPieces, activeSheetIndex) && (
+                          <g data-testid="sheet-handle-profile" pointerEvents="none" fill={isDark ? '#94A3B8' : '#334155'} fillOpacity={isDark ? 0.6 : 0.45}>
+                            <rect x="0" y="0" width="1.2" height={activeSheet.height} />
+                            <rect x={activeSheet.width - 1.2} y="0" width="1.2" height={activeSheet.height} />
+                          </g>
+                        )}
+
                         {result.offcuts && result.offcuts.filter(o => o.sheetIndex === activeSheetIndex).map((off) => {
                           const measures = sideMeasures(off, {
                             width: shortMeasure(formatDisplayValue(off.width, displayUnit)),
@@ -2842,7 +2857,7 @@ const commitPanelName = () => {
                                   <stop offset="0%" stopColor={col} stopOpacity="0.85"/><stop offset="100%" stopColor={col} stopOpacity="0.6"/>
                                 </linearGradient>
                               </defs>
-                              <rect x={p.x} y={p.y} width={p.width} height={p.height} fill={`url(#${gradId})`}
+                              <rect data-testid="piece-svg-rect" x={p.x} y={p.y} width={p.width} height={p.height} fill={`url(#${gradId})`}
                                 stroke={isDark ? '#050A14' : '#334155'} strokeWidth={Math.max(0.4, (options.kerfWidth||3)/10)} />
                               {/* The chants: blue dashes along the sides to band (src/lib/cutting/edge-lines.ts). */}
                               {edgePath && (
@@ -2850,6 +2865,15 @@ const commitPanelName = () => {
                                   <path d={edgePath} stroke={EDGE_HALO} strokeWidth={EDGE_HALO_CM} strokeOpacity="0.85" />
                                   <path d={edgePath} stroke={EDGE_COLOR} strokeWidth={EDGE_STROKE_CM} strokeDasharray={EDGE_DASH_CM.join(' ')} />
                                 </g>
+                              )}
+                              {/* Handle panel (J): the piece's own handle edge, over its rect and
+                                  under its label. Semi-transparent so the dark text stays readable. */}
+                              {p.handleSide && (
+                                <rect
+                                  data-testid="piece-handle-strip" pointerEvents="none"
+                                  x={p.handleSide === 'left' ? p.x : p.x + p.width - 1.2} y={p.y} width="1.2" height={p.height}
+                                  fill={isDark ? '#94A3B8' : '#334155'} fillOpacity={isDark ? 0.6 : 0.45}
+                                />
                               )}
                               {options.showLabels && (<>
                                 <text x={measures.number.x} y={measures.number.y} textAnchor="middle" dominantBaseline="central"
@@ -2884,6 +2908,12 @@ const commitPanelName = () => {
                         </p>
                       )}
                     </div>
+                  )}
+                  {isHandlePlanSheet(result.placedPieces, activeSheetIndex) && (
+                    <p data-testid="cut-plan-handle-legend" className="flex items-center gap-2 border-t border-studio-border px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <span aria-hidden="true" className="inline-block h-4 w-1.5 rounded-sm bg-slate-700 dark:bg-slate-400" />
+                      {t('atelier.plan.handlePanel')}
+                    </p>
                   )}
                 </div>
 
