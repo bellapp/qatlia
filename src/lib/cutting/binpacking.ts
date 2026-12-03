@@ -10,7 +10,7 @@ import {
   type EdgeSegmentCostLine,
 } from '@/lib/costing';
 import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
-import { handleSideEdges, layoutHandleSheets, type HandleSide } from '@/lib/cutting/handle-panel';
+import { clipToProfileZone, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleSide } from '@/lib/cutting/handle-panel';
 
 // Single source of truth for supported material types, shared by the API
 // schema (enum validation) and the material library below, so neither can
@@ -168,6 +168,11 @@ export interface Piece {
   grain?: 'none' | 'vertical' | 'horizontal';
   /** The cut-list sheet (from 1) this piece was read from; absent for a piece added by hand. */
   scanIndex?: number;
+  /**
+   * On a handle panel (`Sheet.hasHandleProfile`): this piece takes no handle, so
+   * it stays out of both profiles. Absent or false: it lies against one, as before.
+   */
+  noHandle?: boolean;
 }
 export interface Sheet {
   id?: string; height: number; width: number; kerf: number; margin?: number;
@@ -178,6 +183,8 @@ export interface Sheet {
   grainOrientation?: 'vertical' | 'horizontal';
   /** True when the two sides along the height carry a moulded J handle (panneau à poignée intégrée). */
   hasHandleProfile?: boolean;
+  /** Width of each handle profile, cm. Absent or unusable: 3 (see `handleProfileWidthOf`). */
+  handleProfileWidth?: number;
   /** Colour or décor of the panel (« Blanc », « Noyer »), shown in the price detail. */
   color?: string;
   /** What the artisan pays for one such panel, MAD. Absent: the catalog price per m² applies. */
@@ -330,6 +337,8 @@ export interface OptimizationResult {
   costingInput?: CostBreakdownInput;
   materialStats?: MaterialStats[];
   explanation?: OptimizationExplanation;
+  /** Width (cm) of the handle profiles this plan was laid out with. Present on a handle-panel plan only. */
+  handleProfileWidth?: number;
 }
 
 /**
@@ -417,6 +426,8 @@ export interface ExpandedPiece extends Required<Pick<Piece, 'height' | 'width' |
   rotatable: boolean; edges?: EdgeBandingConfig; color?: string;
   /** Wood grain constraint carried from the source piece (undefined = none). */
   grain?: 'vertical' | 'horizontal';
+  /** True for a piece without a handle laid out on a handle panel (see `Piece.noHandle`). Absent otherwise. */
+  noHandle?: boolean;
   /** Set when a piece was never attempted for packing (e.g. no compatible stock). */
   unplacedReasonCode?: UnplacedReasonCode;
   /** Customer-safe, human-readable explanation of `unplacedReasonCode`. */
@@ -464,10 +475,16 @@ function expandPieces(
     // the panel's grain, so it is swapped here when the two differ (a
     // 'horizontal' piece on a vertical-grain panel, a 'vertical' one on a
     // horizontal-grain panel). Either way rotation stays locked.
-    // On a handle panel the first measure always runs along the handle: the
-    // piece's own grain setting is ignored, nothing is swapped or turned.
+    // On a handle panel the first measure of a piece with a handle always runs
+    // along the handle: its own grain setting is ignored, nothing is swapped
+    // or turned. A piece without a handle follows the plain-panel rules (the
+    // handle panel's grain is read along its height, see `panelGrainOf`),
+    // except that its 'horizontal' setting reads as 'vertical': fixed along
+    // the height, like the panel's forced grain.
+    const handleLocked = !!handleSheet && !p.noHandle;
     const panelGrain = panelGrainFor((p.material || defaultMaterial) as MaterialType);
-    const pieceGrain = handleSheet ? null : effectivePieceGrain(p, panelGrain);
+    const pieceGrain = handleLocked ? null
+      : effectivePieceGrain(handleSheet && p.grain === 'horizontal' ? { ...p, grain: 'vertical' } : p, panelGrain);
     const grainConstrained = pieceGrain !== null;
     const dimsSwappedForGrain = grainConstrained && (pieceGrain === 'horizontal') !== (panelGrain === 'horizontal');
     const baseName = p.name && p.name.trim() ? p.name.trim() : undefined;
@@ -490,16 +507,18 @@ function expandPieces(
         originalHeight: p.height, originalWidth: p.width,
         // A grain-constrained piece may never rotate: its grain axis must stay
         // parallel to the sheet's grain, so orientation is fixed at expansion.
-        rotatable: !handleSheet
+        rotatable: !handleLocked
           && p.rotatable !== false
           && !(p.grainDirection || globalGrain)
           && !grainConstrained,
         edges: p.edges,
         color: p.color,
         // As placed, the piece's grain runs along the panel's.
-        grain: handleSheet
-          ? handleSheet.hasGrain ? 'vertical' : undefined
+        grain: handleLocked
+          ? handleSheet?.hasGrain ? 'vertical' : undefined
           : grainConstrained ? panelGrain ?? 'vertical' : undefined,
+        // Only on a handle panel: a plain panel ignores the flag.
+        ...(handleSheet && p.noHandle ? { noHandle: true } : {}),
       });
     }
   });
@@ -878,15 +897,19 @@ function packSheetWithFreeRects(
   sheet: Sheet,
   strategy: PackingStrategy,
   sheetIndex: number,
-  nextPieceNumber: number
+  nextPieceNumber: number,
+  /** Where pieces may go; absent, the whole sheet inside its margin. */
+  initialFreeRects?: FreeRect[]
 ): SheetPackingCandidate {
   const margin = Math.max(0, sheet.margin || 0);
   const usableWidth = Math.max(0, sheet.width - (margin * 2));
   const usableHeight = Math.max(0, sheet.height - (margin * 2));
   const kerf = Math.max(0, sheet.kerf || 0);
-  let freeRects: FreeRect[] = usableWidth > 0 && usableHeight > 0
-    ? [{ x: margin, y: margin, width: usableWidth, height: usableHeight }]
-    : [];
+  let freeRects: FreeRect[] = initialFreeRects
+    ? sortFreeRects(initialFreeRects.map((rect) => ({ ...rect })), strategy.axis)
+    : usableWidth > 0 && usableHeight > 0
+      ? [{ x: margin, y: margin, width: usableWidth, height: usableHeight }]
+      : [];
   const orderedItems = [...items].sort(getPieceSortComparator(strategy.order));
   const placedIds = new Set<string>();
   const pieces: PlacedPiece[] = [];
@@ -2299,11 +2322,13 @@ function runMaterialGroupedSearch(
   };
 }
 
-// Handle panel (panneau à poignée intégrée J): every piece lies against one
-// of the two profiled edges, in two bands per sheet (see handle-panel.ts).
-// The plan search and the priority options do not apply. Each piece keeps one
-// long side banded at most, the one opposite its handle.
-function runHandlePanelPlan(items: ExpandedPiece[], sheet: Sheet, options: OptimizationOptions, defaultMaterial: MaterialType): PlanCandidate {
+// Handle panel (panneau à poignée intégrée J): every piece with a handle lies
+// against one of the two profiled edges, in two bands per sheet (see
+// handle-panel.ts). The plan search and the priority options do not apply to
+// them. Each keeps one long side banded at most, the one opposite its handle.
+function layOutHandlePieces(
+  items: ExpandedPiece[], sheet: Sheet, options: OptimizationOptions, defaultMaterial: MaterialType,
+): { plan: PlanCandidate; layout: HandleLayout } {
   // Laid out by position in `items`, so two pieces sharing an id stay apart.
   const layout = layoutHandleSheets(
     items.map(({ height, width }, index) => ({ id: String(index), height, width })),
@@ -2333,12 +2358,175 @@ function runHandlePanelPlan(items: ExpandedPiece[], sheet: Sheet, options: Optim
     // A handle panel never turns a piece: its oversize sentence leaves « pivotée » out.
     return { ...item, unplacedReasonCode: reason, unplacedReason: reason === 'oversize' ? HANDLE_OVERSIZE_TEXT : UNPLACED_REASON_TEXT[reason] };
   });
-  return {
+  const plan: PlanCandidate = {
     sheets,
     placedPieces: sheets.flatMap((s) => s.pieces),
     unplacedPieces,
     totalAreaUsed: layout.sheets.reduce((sum, s) => sum + s.usedArea, 0),
     totalAreaAvailable: sheets.length * sheet.width * sheet.height,
+  };
+  return { plan, layout };
+}
+
+function rectContains(outer: FreeRect, inner: FreeRect): boolean {
+  const eps = 1e-6;
+  return inner.x >= outer.x - eps && inner.y >= outer.y - eps
+    && inner.x + inner.width <= outer.x + outer.width + eps
+    && inner.y + inner.height <= outer.y + outer.height + eps;
+}
+
+/**
+ * Pieces without a handle in the free zones of one handle sheet already laid
+ * out: the band free rects cut back out of both profiles (`clipToProfileZone`)
+ * and inside the margin, filled by the free-rect packer with every strategy;
+ * the one placing the most area wins, the first on a tie. A zone left empty
+ * stays the offcut it was; a used one leaves the packer's rests. A clipped
+ * zone that takes a piece costs one more rip per clipped side, along its
+ * height, to free that profile, which is not an offcut. Null when nothing fits.
+ */
+function fillHandleSheetFreeZones(
+  items: ExpandedPiece[],
+  sheet: Sheet,
+  sheetResult: SheetResult,
+  laidFreeRects: FreeRect[],
+  profileWidth: number,
+  options: OptimizationOptions,
+  defaultMaterial: MaterialType,
+): { sheet: SheetResult; remaining: ExpandedPiece[] } | null {
+  const kerf = Math.max(0, sheet.kerf || 0);
+  const margin = Math.max(0, sheet.margin || 0);
+  const zones = clipToProfileZone(laidFreeRects, { width: sheet.width, profileWidth, kerf })
+    .map((zone) => {
+      const top = Math.max(zone.rect.y, margin);
+      const bottom = Math.min(zone.rect.y + zone.rect.height, sheet.height - margin);
+      return { ...zone, rect: { ...zone.rect, y: top, height: bottom - top } };
+    })
+    .filter((zone) => zone.rect.height > 1e-6);
+  if (zones.length === 0) return null;
+
+  const startRects = zones.map((zone) => zone.rect);
+  let best: SheetPackingCandidate | null = null;
+  for (const strategy of PACKING_STRATEGIES) {
+    const candidate = packSheetWithFreeRects(items, sheet, strategy, sheetResult.index, 1, startRects);
+    if (!best || candidate.usedArea > best.usedArea) best = candidate;
+  }
+  if (!best || best.pieces.length === 0) return null;
+  const chosen: SheetPackingCandidate = best;
+
+  // The zones are disjoint and the packer only splits inside them, so each
+  // piece and each rest belongs to the one zone that contains it.
+  const used = zones.filter((zone) => chosen.pieces.some((piece) => rectContains(zone.rect, piece)));
+  const freeRects = [
+    ...laidFreeRects.filter((source) => !used.some((zone) => zone.source === source)),
+    ...chosen.freeRects.filter((rect) => used.some((zone) => rectContains(zone.rect, rect))),
+  ];
+  // One rip per profile a used zone was cut back from, left then right: a zone
+  // that reaches both profiles frees both.
+  const profileRips = used.flatMap((zone) => [
+    ...(zone.clippedLeft ? [{ axis: 'vertical' as const, lengthCm: zone.rect.height }] : []),
+    ...(zone.clippedRight ? [{ axis: 'vertical' as const, lengthCm: zone.rect.height }] : []),
+  ]);
+  const cuts: CutInstruction[] = [...sheetResult.cuts, ...profileRips, ...chosen.cuts].map((cut, n) => ({
+    id: `sheet${sheetResult.index}_cut_${n}`, sheetIndex: sheetResult.index, axis: cut.axis, lengthCm: cut.lengthCm,
+  }));
+  return {
+    // Margin 0, as for the bands: offcuts touching the profiled edges are kept.
+    sheet: buildSheetResult(
+      { ...sheet, margin: 0 }, sheetResult.index, defaultMaterial,
+      [...sheetResult.pieces, ...chosen.pieces], sheetResult.usedArea + chosen.usedArea,
+      freeRects, options, cuts,
+    ),
+    remaining: chosen.remaining,
+  };
+}
+
+/**
+ * Pieces without a handle left over once the open sheets are full: extra
+ * sheets of the same handle panel with both profiles ripped off. They are laid
+ * out by the ordinary plan search on a virtual panel W − 2 (p + kerf) wide,
+ * margin on its four sides, then moved back by p + kerf onto the real panel.
+ * Each extra sheet counts the two profile rips over its whole height; the
+ * profiles are not offcuts.
+ */
+function layOutExtraNoHandleSheets(
+  items: ExpandedPiece[],
+  sheet: Sheet,
+  profileWidth: number,
+  options: OptimizationOptions,
+  defaultMaterial: MaterialType,
+  sheetIndexOffset: number,
+  pieceNumberOffset: number,
+): PlanCandidate {
+  const kerf = Math.max(0, sheet.kerf || 0);
+  const offset = profileWidth + kerf;
+  const virtualWidth = sheet.width - 2 * offset;
+  if (items.length === 0 || virtualWidth <= 1e-9) {
+    return { sheets: [], placedPieces: [], unplacedPieces: items, totalAreaUsed: 0, totalAreaAvailable: 0 };
+  }
+  const virtualSheet: Sheet = { ...sheet, hasHandleProfile: false, width: virtualWidth };
+  const { plan } = runStrategySearch(items, [virtualSheet], options, defaultMaterial);
+  const fullArea = sheet.width * sheet.height;
+  const sheets: SheetResult[] = plan.sheets.map((s) => ({
+    ...s,
+    width: sheet.width,
+    pieces: s.pieces.map((piece) => ({ ...piece, x: piece.x + offset })),
+    offcuts: s.offcuts.map((offcut) => ({ ...offcut, x: offcut.x + offset })),
+    // Ids are given again by `renumberPlan` below.
+    cuts: [
+      { id: '', sheetIndex: s.index, axis: 'vertical' as const, lengthCm: sheet.height },
+      { id: '', sheetIndex: s.index, axis: 'vertical' as const, lengthCm: sheet.height },
+      ...s.cuts,
+    ],
+    wasteRate: fullArea > 0 ? Math.round((1 - s.usedArea / fullArea) * 1000) / 10 : 0,
+  }));
+  return renumberPlan({
+    sheets,
+    placedPieces: sheets.flatMap((s) => s.pieces),
+    unplacedPieces: plan.unplacedPieces,
+    totalAreaUsed: plan.totalAreaUsed,
+    totalAreaAvailable: sheets.length * fullArea,
+  }, sheetIndexOffset, pieceNumberOffset);
+}
+
+// A piece without a handle (`noHandle`) never touches a profile: it goes in
+// the free zones the bands leave on the sheets already open, sheet by sheet,
+// then on extra sheets without their profiles. With none, the plan is the
+// bands' plan, unchanged. `singleSheetOnly` holds over both: no extra sheet
+// once a band sheet is open, and one at most otherwise.
+function runHandlePanelPlan(items: ExpandedPiece[], sheet: Sheet, options: OptimizationOptions, defaultMaterial: MaterialType): PlanCandidate {
+  const withHandle = items.filter((item) => !item.noHandle);
+  if (withHandle.length === items.length) return layOutHandlePieces(items, sheet, options, defaultMaterial).plan;
+
+  const { plan, layout } = layOutHandlePieces(withHandle, sheet, options, defaultMaterial);
+  const profileWidth = handleProfileWidthOf(sheet);
+  let remaining = items.filter((item) => item.noHandle);
+
+  const filled = plan.sheets.map((sheetResult, sheetIndex) => {
+    if (remaining.length === 0) return sheetResult;
+    const outcome = fillHandleSheetFreeZones(
+      remaining, sheet, sheetResult, layout.sheets[sheetIndex].freeRects, profileWidth, options, defaultMaterial,
+    );
+    if (!outcome) return sheetResult;
+    remaining = outcome.remaining;
+    return outcome.sheet;
+  });
+
+  // Numbered again from 1 in sheet order: a sheet's new pieces follow its own.
+  let pieceNumber = 1;
+  const handleSheets = filled.map((s) => ({ ...s, pieces: s.pieces.map((piece) => ({ ...piece, pieceNumber: pieceNumber++ })) }));
+  const handlePlaced = handleSheets.flatMap((s) => s.pieces);
+
+  const noRoomForExtra = options.singleSheetOnly && handleSheets.length > 0;
+  const extra = noRoomForExtra
+    ? { sheets: [], placedPieces: [], unplacedPieces: remaining, totalAreaUsed: 0, totalAreaAvailable: 0 }
+    : layOutExtraNoHandleSheets(remaining, sheet, profileWidth, options, defaultMaterial, handleSheets.length, handlePlaced.length);
+
+  return {
+    sheets: [...handleSheets, ...extra.sheets],
+    placedPieces: [...handlePlaced, ...extra.placedPieces],
+    unplacedPieces: [...plan.unplacedPieces, ...extra.unplacedPieces],
+    totalAreaUsed: handleSheets.reduce((sum, s) => sum + s.usedArea, 0) + extra.totalAreaUsed,
+    totalAreaAvailable: handleSheets.length * sheet.width * sheet.height + extra.totalAreaAvailable,
   };
 }
 
@@ -2443,6 +2631,9 @@ export function optimizeCutting2D(
       activeConstraints: buildActiveConstraints(mergedOptions, finalPlan.sheets.length),
       candidatesEvaluated,
     },
+    // Every sheet of a handle-panel plan is a handle sheet, one with pieces
+    // without a handle only included: the screen and the PDF draw its profiles.
+    ...(handleSheet ? { handleProfileWidth: handleProfileWidthOf(handleSheet) } : {}),
   };
 }
 

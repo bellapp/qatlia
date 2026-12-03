@@ -4,13 +4,15 @@
  * An artisan stocks several boards of one size: white and walnut MDF at
  * 244 × 122, a grained and a plain one, MDF and plywood. They are all
  * distinct panels. A preset is a duplicate only when every physical attribute
- * matches: dimensions, material, colour/décor, grain (with its direction) and
- * the integrated J handle.
+ * matches: dimensions, material, colour/décor, grain (with its direction), the
+ * integrated J handle and, on a J panel, the width of its profiles.
  * The name is ignored, because a renamed copy is still the same board.
  *
  * Pure module, no 'use client': shared by the atelier (device presets) and
  * `/api/panel-presets` (account presets), so both refuse the same duplicates.
  */
+
+import { handleProfileWidthOf } from '@/lib/cutting/handle-panel';
 
 export type GrainOrientation = 'vertical' | 'horizontal';
 
@@ -25,6 +27,8 @@ export interface PanelPresetAttributes {
   grainOrientation?: GrainOrientation | null;
   /** The two sides along the height carry a moulded J handle (panneau à poignée intégrée). */
   hasHandleProfile?: boolean | null;
+  /** Width of each handle profile, cm; only on a J panel. Absent or unusable: 3. */
+  handleProfileWidth?: number | null;
 }
 
 export const PRESET_COLOR_MAX_CHARS = 60;
@@ -59,7 +63,9 @@ export function isSamePanel(a: PanelPresetAttributes, b: PanelPresetAttributes):
     (a.material || 'mdf').toLowerCase() === (b.material || 'mdf').toLowerCase() &&
     normalizePresetColor(a.color) === normalizePresetColor(b.color) &&
     presetGrainKey(a) === presetGrainKey(b) &&
-    !!a.hasHandleProfile === !!b.hasHandleProfile
+    !!a.hasHandleProfile === !!b.hasHandleProfile &&
+    // Two J panels with profiles of different widths are two panels (absent = 3).
+    (!a.hasHandleProfile || Math.abs(handleProfileWidthOf(a) - handleProfileWidthOf(b)) < 1e-6)
   );
 }
 

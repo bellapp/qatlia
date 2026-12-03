@@ -31,6 +31,61 @@ export interface HandleLayout { sheets: HandleSheetLayout[]; unplaced: HandleUnp
 
 const EPS = 1e-6;
 
+/** Width of each handle profile (cm) when the panel does not say, or says something unusable. */
+export const DEFAULT_HANDLE_PROFILE_WIDTH_CM = 3;
+const MIN_HANDLE_PROFILE_WIDTH_CM = 0.5;
+const MAX_HANDLE_PROFILE_WIDTH_CM = 10;
+
+/**
+ * A usable profile width for a panel `panelWidth` wide: from 0.5 to 10 cm, and
+ * less than half the panel, so the two profiles never meet. The bounds carry a
+ * hair of tolerance: 5 mm typed in a form comes back as 0.5 cm.
+ */
+export function isValidHandleProfileWidth(value: number, panelWidth: number): boolean {
+  return (
+    Number.isFinite(value) &&
+    Number.isFinite(panelWidth) &&
+    value >= MIN_HANDLE_PROFILE_WIDTH_CM - 1e-9 &&
+    value <= MAX_HANDLE_PROFILE_WIDTH_CM + 1e-9 &&
+    value < panelWidth / 2
+  );
+}
+
+/** The profile width of a J panel, in cm: its own when valid, else the default. */
+export function handleProfileWidthOf(sheet: { width: number; handleProfileWidth?: number | null }): number {
+  const value = sheet.handleProfileWidth;
+  return typeof value === 'number' && isValidHandleProfileWidth(value, sheet.width) ? value : DEFAULT_HANDLE_PROFILE_WIDTH_CM;
+}
+
+/**
+ * The free rects of a handle sheet, cut back to the zone a piece without a
+ * handle may take: never over a profile (x < p or x + width > W - p). A side
+ * that reaches a profile is cut at the profile line, the saw taking its kerf on
+ * the piece side, so the zone starts at p + kerf and ends at W - p - kerf. A
+ * rect clear of both profiles is returned as is; one left empty is dropped.
+ * `source` is the rect it came from, `clippedLeft` / `clippedRight` whether
+ * that side moved (each costs a rip to free its profile), `clipped` either.
+ */
+export function clipToProfileZone(
+  rects: HandleRect[],
+  spec: { width: number; profileWidth: number; kerf: number },
+): { rect: HandleRect; source: HandleRect; clipped: boolean; clippedLeft: boolean; clippedRight: boolean }[] {
+  const { width, profileWidth: p, kerf } = spec;
+  const out: { rect: HandleRect; source: HandleRect; clipped: boolean; clippedLeft: boolean; clippedRight: boolean }[] = [];
+  for (const source of rects) {
+    let left = source.x;
+    let right = source.x + source.width;
+    const clippedLeft = left < p - 1e-9;
+    const clippedRight = right > width - p + 1e-9;
+    if (clippedLeft) left = p + kerf;
+    if (clippedRight) right = width - p - kerf;
+    if (right - left <= EPS) continue;
+    const clipped = clippedLeft || clippedRight;
+    out.push({ rect: clipped ? { ...source, x: left, width: right - left } : { ...source }, source, clipped, clippedLeft, clippedRight });
+  }
+  return out;
+}
+
 interface Band {
   width: number;
   items: HandleItem[];
@@ -190,17 +245,40 @@ export function layoutHandleSheets(
   return { sheets, unplaced };
 }
 
+/** The profile width the first version of the plan drew, and what a plan saved before the width existed is drawn with. */
+const LEGACY_PLAN_PROFILE_WIDTH_CM = 1.2;
+
+function hasPlanProfileWidth(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
 /**
- * Whether plan sheet `sheetIndex` was laid out on a handle panel: at least one
- * piece on it lies against a handle. Read from the computed plan, never from the
- * panel card, which can be ticked or unticked after the plan was computed. The
+ * Whether plan sheet `sheetIndex` was laid out on a handle panel. Read from the
+ * computed plan, never from the panel card, which can be ticked or unticked
+ * after the plan was computed. A plan computed on a handle panel carries its
+ * profile width, which makes every one of its sheets a handle sheet, even one
+ * holding only pieces without a handle. A plan saved before the width existed
+ * has none: its handle sheets are the ones with a piece against a handle. The
  * screen plan and the PDF draw the handle profile and its mention from this.
  */
 export function isHandlePlanSheet(
-  placedPieces: ReadonlyArray<{ sheetIndex: number; handleSide?: HandleSide | null }>,
+  result: {
+    handleProfileWidth?: number | null;
+    placedPieces: ReadonlyArray<{ sheetIndex: number; handleSide?: HandleSide | null }>;
+  },
   sheetIndex: number,
 ): boolean {
-  return placedPieces.some((p) => p.sheetIndex === sheetIndex && !!p.handleSide);
+  if (hasPlanProfileWidth(result.handleProfileWidth)) return true;
+  return result.placedPieces.some((p) => p.sheetIndex === sheetIndex && !!p.handleSide);
+}
+
+/**
+ * The width (cm) at which the screen plan and the PDF draw the profiles of a
+ * handle sheet: the one the plan was laid out with, else 1.2 (the width drawn
+ * before the plan carried one).
+ */
+export function planProfileWidth(result: { handleProfileWidth?: number | null }): number {
+  return hasPlanProfileWidth(result.handleProfileWidth) ? result.handleProfileWidth : LEGACY_PLAN_PROFILE_WIDTH_CM;
 }
 
 /**

@@ -198,10 +198,10 @@ test('handleSideEdges keeps one free long side whatever the band', () => {
 // handle, whatever the panel card says now (it may have been ticked or
 // unticked after the plan was computed).
 test('isHandlePlanSheet reads the computed plan, sheet by sheet', () => {
-  const plain = [{ sheetIndex: 0 }, { sheetIndex: 0, handleSide: undefined }];
+  const plain = { placedPieces: [{ sheetIndex: 0 }, { sheetIndex: 0, handleSide: undefined }] };
   assert.equal(isHandlePlanSheet(plain, 0), false);
-  assert.equal(isHandlePlanSheet([], 0), false);
-  const handle = [{ sheetIndex: 0 }, { sheetIndex: 1, handleSide: 'right' }];
+  assert.equal(isHandlePlanSheet({ placedPieces: [] }, 0), false);
+  const handle = { placedPieces: [{ sheetIndex: 0 }, { sheetIndex: 1, handleSide: 'right' }] };
   assert.equal(isHandlePlanSheet(handle, 1), true);
   assert.equal(isHandlePlanSheet(handle, 0), false);
   assert.equal(isHandlePlanSheet(handle, 2), false);

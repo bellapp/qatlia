@@ -94,9 +94,12 @@ test('the account store falls back when the 024 column is missing', async () => 
         order: () => query,
         then: (resolve, reject) =>
           Promise.resolve(
+            // Migration 025 is missing too (the first select), then 024 (the second).
             selects.length === 1
-              ? { data: null, error: { code: '42703', message: 'column panel_presets.has_handle_profile does not exist' } }
-              : { data: [ROW], error: null },
+              ? { data: null, error: { code: '42703', message: 'column panel_presets.handle_profile_width does not exist' } }
+              : selects.length === 2
+                ? { data: null, error: { code: '42703', message: 'column panel_presets.has_handle_profile does not exist' } }
+                : { data: [ROW], error: null },
           ).then(resolve, reject),
       };
       return query;
@@ -105,10 +108,11 @@ test('the account store falls back when the 024 column is missing', async () => 
   const { data, error } = await store.selectUserPresets(db, 'u');
   assert.equal(error, null);
   assert.deepEqual(data, [ROW]);
-  assert.equal(selects.length, 2);
+  assert.equal(selects.length, 3);
   assert.ok(selects[0].includes('has_handle_profile'));
-  assert.ok(!selects[1].includes('has_handle_profile'));
-  assert.ok(selects[1].includes('price_per_sheet'));
+  assert.ok(selects[1].includes('has_handle_profile'));
+  assert.ok(!selects[2].includes('has_handle_profile'));
+  assert.ok(selects[2].includes('price_per_sheet'));
 });
 
 const sheet = { id: 's0', height: 278, width: 208, kerf: 0, margin: 0, material: 'mdf', quantity: 1 };

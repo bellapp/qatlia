@@ -158,6 +158,8 @@ export const ExportSchema = z.object({
     grainOrientation: z.enum(['vertical', 'horizontal']).default('vertical'),
     /** The stock panel is a handle panel (J): both sides along its height carry the profile. */
     hasHandleProfile: z.boolean().optional(),
+    /** Width of each handle profile, cm; anything unusable reads as absent (the default, 3). */
+    handleProfileWidth: z.number().finite().min(0.5).max(10).optional().catch(undefined),
   }),
   result: z.object({
     /** A bar job (1D) has no piece sheet; anything unknown reads as panels. */
@@ -167,6 +169,12 @@ export const ExportSchema = z.object({
     totalAreaUsed: areaM2(),
     totalAreaAvailable: areaM2(),
     totalLinearCutMeters: lengthM().optional().default(0),
+    /**
+     * Width of each handle profile (cm) the plan was laid out with: present on a
+     * plan computed on a handle panel (J), absent on an ordinary one and on a plan
+     * saved before it existed. Only a drawing: a damaged value reads as absent.
+     */
+    handleProfileWidth: z.number().finite().min(0.5).max(10).optional().catch(undefined),
     /** Computed once by src/lib/costing.ts. Never rendered directly — see route.ts. */
     costBreakdown: CostBreakdownSchema.optional(),
     /** The exact input `costBreakdown` was computed from. Present iff `costBreakdown` is — see OptimizationResult.costingInput. */

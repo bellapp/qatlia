@@ -285,6 +285,7 @@ export const en: Catalog = {
       handleToggleAria: 'The panel has a J handle on both sides of its height',
       handleLying: 'The handle runs along the height: enter the larger size first.',
       handleBadge: 'J handle',
+      handleProfileWidthError: 'Between 0.5 and 10 cm, and less than half the panel width.',
       heightLabel: 'Height (Y) — {unit}',
       widthLabel: 'Width (X) — {unit}',
       lengthLabel: 'Length ({unit})',

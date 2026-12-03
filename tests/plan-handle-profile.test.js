@@ -19,7 +19,7 @@ test('the plan SVG draws the handle profile only on a sheet the plan laid out as
   // Read from the computed plan, never from the panel card: ticking the box
   // after a plain plan must not draw handles over its pieces, and unticking it
   // after a handle plan must not take them away.
-  assert.match(SVG.slice(0, at), /\{isHandlePlanSheet\(result\.placedPieces, activeSheetIndex\) && \(\s*<g\s*$/, 'under the plan condition');
+  assert.match(SVG.slice(0, at), /\{isHandlePlanSheet\(result, activeSheetIndex\) && \(\s*<g\s*$/, 'under the plan condition');
   assert.doesNotMatch(SVG, /activeSheet\.hasHandleProfile/);
 });
 
@@ -27,16 +27,16 @@ test('the handle legend follows the computed plan too, not the panel card', () =
   const at = SOURCE.indexOf('data-testid="cut-plan-handle-legend"');
   assert.ok(at > 0);
   const before = SOURCE.slice(SOURCE.lastIndexOf('{', SOURCE.lastIndexOf('<p', at)), at);
-  assert.match(before, /^\{isHandlePlanSheet\(result\.placedPieces, activeSheetIndex\) && \(\s*<p\s*$/);
+  assert.match(before, /^\{isHandlePlanSheet\(result, activeSheetIndex\) && \(\s*<p\s*$/);
   assert.match(SOURCE, /import \{[^}]*\bisHandlePlanSheet\b[^}]*\} from '@\/lib\/cutting\/handle-panel'/);
 });
 
-test('the two bands sit at x=0 and at the right edge, 1.2 cm wide, over the sheet height', () => {
+test('the two bands sit at x=0 and at the right edge, as wide as the plan says, over the sheet height', () => {
   const at = SVG.indexOf('data-testid="sheet-handle-profile"');
   const block = SVG.slice(at, SVG.indexOf('</g>', at));
   assert.match(block, /x="0"/);
-  assert.match(block, /x=\{activeSheet\.width - 1\.2\}/);
-  assert.equal((block.match(/width="1\.2"/g) || []).length, 2);
+  assert.match(block, /x=\{activeSheet\.width - planProfileWidth\(result\)\}/);
+  assert.equal((block.match(/width=\{planProfileWidth\(result\)\}/g) || []).length, 2);
   assert.equal((block.match(/height=\{activeSheet\.height\}/g) || []).length, 2);
   assert.match(block, /#334155/);
   assert.match(block, /#94A3B8/);
