@@ -17,25 +17,35 @@ function actionsTrack() {
   return source.slice(start, end);
 }
 
-/** The desktop template of one breakpoint, as its list of tracks. */
-function desktopTracks(breakpoint) {
-  const entry = source.match(/const PIECES_GRID_DESKTOP =\s*'([^']+)'/);
-  assert.ok(entry, 'PIECES_GRID_DESKTOP is a plain string constant');
+/** The desktop template of one breakpoint and one unit, as its list of tracks. */
+function desktopTracks(breakpoint, unit = 'cm') {
+  const block = source.match(/const PIECES_GRID_DESKTOP: Record<DisplayUnit, string> = \{([^}]*)\};/);
+  assert.ok(block, 'PIECES_GRID_DESKTOP is keyed by the display unit');
+  const entry = block[1].match(new RegExp(`\\b${unit}: '([^']+)'`));
+  assert.ok(entry, `PIECES_GRID_DESKTOP has an entry for ${unit}`);
   const match = entry[1].match(new RegExp(`(?:^|\\s)${breakpoint}:grid-cols-\\[([^\\]]+)\\]`));
-  assert.ok(match, `a template for ${breakpoint}`);
+  assert.ok(match, `a template for ${breakpoint} in ${unit}`);
   return match[1].split('_');
 }
 
-test('the handle button shows a bold J, struck through and dimmed without a handle', () => {
+test('the handle button shows a bold J, plain in the three states, with a corner mark for the no-handle ones', () => {
   const start = source.indexOf('data-testid="piece-handle"');
   const end = source.indexOf('handleCycleGrain(', start);
   assert.ok(start > 0 && end > start);
   const button = source.slice(start, end);
 
   assert.match(button, /<span[^>]*font-black[^>]*>\s*J\s*<\/span>/, 'a bold J is the face of the button');
-  assert.match(button, /=== 'handle' \? '' : 'line-through opacity-70'/, 'the J is struck through and dimmed in the two no-handle states');
-  assert.match(button, /=== 'fixed' && \(\s*<Lock\b/, 'a lock marks the fixed direction');
-  assert.match(button, /=== 'free' && \(\s*<RotateCw\b/, 'a turn arrow marks the piece that may be turned');
+  // The J stays readable: never struck through nor dimmed, in any state.
+  assert.doesNotMatch(button, /line-through/, 'the J is not struck through');
+  const face = button.slice(button.indexOf('<span'), button.indexOf('</span>'));
+  assert.doesNotMatch(face, /opacity|line-through/);
+  // Without the handle it is nudged up and left, away from the corner mark.
+  assert.match(face, /=== 'handle' \? '' : '-translate-x-px -translate-y-px'/, 'the J moves off the corner in the two no-handle states');
+  assert.match(button, /=== 'fixed' && \(\s*<Lock\b[^>]*bottom-0 end-0 w-\[7px\] h-\[7px\]/, 'a small lock in the bottom-end corner marks the fixed direction');
+  assert.match(button, /=== 'free' && \(\s*<RotateCw\b[^>]*bottom-0 end-0 w-\[7px\] h-\[7px\]/, 'a small turn arrow marks the piece that may be turned');
+  // Background and mark carry the meaning, so the J is the same size in all three states.
+  assert.match(face, /text-\[11px\] sm:text-xs lg:text-\[11px\] xl:text-xs font-black/);
+  assert.match(button, /'bg-studio-field text-slate-500/, 'a field background without the handle');
   // Same box, colours, title and label as before.
   assert.match(button, /w-\[18px\] h-\[18px\] sm:w-5 sm:h-5/);
   assert.match(button, /'bg-amber-600 text-white'/);
@@ -82,6 +92,7 @@ test('no button of the actions track changes width on hover or selection', () =>
     assert.match(button, /sm:opacity-0|sm:group-hover:opacity-100/, `${name} fades in on sm+`);
     assert.match(button, /group-hover:opacity-100/, `${name} shows on hover`);
     assert.match(button, /focus-visible:opacity-100/, `${name} is visible when it has the focus`);
+    assert.match(button, /\[@media\(hover:none\)\]:opacity-100/, `${name} is visible where nothing can hover (touch tablets)`);
     assert.match(button, /group-focus-within:opacity-100/, `${name} shows when the row has the focus`);
     assert.doesNotMatch(button, /\bhidden\b|invisible|pointer-events-none/, `${name} stays focusable`);
   }
@@ -121,18 +132,26 @@ test('the actions track holds its five buttons at every width, so nothing wraps 
 });
 
 test('the desktop grid gives the quantity a fixed narrow track, shared by header, rows and direct entry', () => {
-  for (const breakpoint of ['sm', 'lg', 'xl']) {
-    const tracks = desktopTracks(breakpoint);
-    assert.equal(tracks.length, 6, `${breakpoint}: number, name, dimensions, quantity, edges, actions`);
-    const quantity = tracks[3];
-    assert.match(quantity, /^\d+px$/, `${breakpoint}: the quantity track is fixed`);
-    // Wide enough for the 28px input (three digits of 11px mono are about 20px), nothing more.
-    assert.ok(parseInt(quantity, 10) >= 28 && parseInt(quantity, 10) <= 36, `${breakpoint}: quantity ${quantity}`);
-    // The name and the dimensions take what is left.
-    assert.match(tracks[1], /^minmax\(0,1fr\)$/);
-    assert.match(tracks[2], /^minmax\(\d+px,1fr\)$/);
-    assert.ok(parseInt(tracks[2].match(/\d+/)[0], 10) >= 82, 'the dimensions hold "2780.0 × 2080.0"');
+  for (const unit of ['cm', 'mm']) {
+    for (const breakpoint of ['sm', 'lg', 'xl']) {
+      const tracks = desktopTracks(breakpoint, unit);
+      assert.equal(tracks.length, 6, `${unit} ${breakpoint}: number, name, dimensions, quantity, edges, actions`);
+      const quantity = tracks[3];
+      assert.match(quantity, /^\d+px$/, `${unit} ${breakpoint}: the quantity track is fixed`);
+      // Wide enough for the 28px input (three digits of 11px mono are about 20px), nothing more.
+      assert.ok(parseInt(quantity, 10) >= 28 && parseInt(quantity, 10) <= 36, `${unit} ${breakpoint}: quantity ${quantity}`);
+      // The name takes the larger share of what is left, the dimensions never go under their floor.
+      assert.match(tracks[1], /^minmax\(0,1\.5fr\)$/, `${unit} ${breakpoint}: the name is 1.5fr`);
+      assert.match(tracks[2], /^minmax\(\d+px,1fr\)$/);
+      // "230.0 × 120.0" is 70px and "2780.0 × 2080.0" is 82px in 10px mono (84px at sm and xl, larger type).
+      const floor = parseInt(tracks[2].match(/\d+/)[0], 10);
+      const needed = unit === 'cm' && breakpoint === 'lg' ? 72 : 84;
+      assert.equal(floor, needed, `${unit} ${breakpoint}: dimensions floor`);
+    }
   }
+  // At lg the number and the quantity are the narrowest they can be.
+  assert.equal(desktopTracks('lg')[0], '24px');
+  assert.equal(desktopTracks('lg')[3], '28px');
   // The quantity input fits the track.
   assert.match(source, /className="w-6 sm:w-7 h-6 text-center bg-brand-400/);
 
@@ -146,19 +165,47 @@ test('the desktop grid gives the quantity a fixed narrow track, shared by header
   const fn = source.match(/function piecesGridClass\([^)]*\): string \{\s*return `([^`]*)`;/);
   assert.ok(fn, 'piecesGridClass builds the class');
   assert.match(fn[1], /\$\{PIECES_GRID_PHONE\[unit\]\}/);
-  assert.match(fn[1], /\$\{PIECES_GRID_DESKTOP\}/);
+  assert.match(fn[1], /\$\{PIECES_GRID_DESKTOP\[unit\]\}/);
+  // The gap in the class is the one the widths below are computed with.
+  assert.match(fn[1], /gap-1 sm:gap-1\.5 lg:gap-1 xl:gap-1\.5/);
   assert.equal((source.match(/piecesGridClass\(displayUnit\)/g) || []).length, 3, 'header, row and direct-entry line');
 });
 
+/** Width of the name track once the grid is laid out (1.5fr name, minmax(floor,1fr) dimensions). */
+function nameWidth(breakpoint, unit, row, gap) {
+  const tracks = desktopTracks(breakpoint, unit);
+  const fixed = tracks.filter((track) => /^\d+px$/.test(track)).reduce((sum, track) => sum + parseInt(track, 10), 0);
+  const floor = parseInt(tracks[2].match(/\d+/)[0], 10);
+  const free = row - fixed - 5 * gap;
+  const dimensions = Math.max(floor, free / 2.5);
+  return free - dimensions;
+}
+
 test('on sm, lg and xl the name keeps room next to the fixed tracks', () => {
-  // Row widths between the paddings: the table sits in a 5/12 column from 1024px.
-  const rows = { sm: 536, lg: 336, xl: 443 };
-  const gaps = { sm: 6, lg: 4, xl: 6 };
-  for (const [breakpoint, row] of Object.entries(rows)) {
-    const tracks = desktopTracks(breakpoint);
-    const fixed = tracks.filter((track) => /^\d+px$/.test(track)).reduce((sum, track) => sum + parseInt(track, 10), 0);
-    const dimensions = parseInt(tracks[2].match(/\d+/)[0], 10);
-    const name = row - fixed - 5 * gaps[breakpoint] - dimensions;
-    assert.ok(name >= 40, `${breakpoint}: ${name}px left for the name`);
+  // Row widths between the paddings. The atelier gives the table a 5/12 column from 1024px
+  // (main max-w-[1500px] px-6, gap-6): column = (vw - 48 - 11 * 24) * 5 / 12 + 4 * 24, minus the
+  // card padding and the row's px-3 (56px). Below 1024px the table is alone: vw - 48 - 56.
+  const column = (vw) => Math.round(((Math.min(vw, 1500) - 48 - 11 * 24) * 5) / 12 + 4 * 24 - 56);
+  const cases = [
+    ['sm', 640, 640 - 48 - 56, 6],
+    ['lg', 1024, column(1024), 4],
+    ['lg', 1100, column(1100), 4],
+    ['lg', 1279, column(1279), 4],
+    ['xl', 1280, column(1280), 6],
+    ['xl', 1500, column(1500), 6],
+  ];
+  // Matches the row widths first computed for this table (336px and 443px), give or take a pixel of rounding.
+  assert.ok(Math.abs(column(1024) - 336) <= 1);
+  assert.ok(Math.abs(column(1280) - 443) <= 1);
+  for (const [breakpoint, vw, row, gap] of cases) {
+    const name = nameWidth(breakpoint, 'cm', row, gap);
+    assert.ok(name >= 58, `${breakpoint} at ${vw}px: ${name.toFixed(0)}px left for the name`);
+    // Twelve equal tracks used to give the name three of them: it is not narrower than that from 1100px up.
+    if (vw >= 1100) {
+      const old = (3 * (row - 11 * (breakpoint === 'sm' ? 6 : gap))) / 12 + 2 * gap;
+      assert.ok(name >= old, `${breakpoint} at ${vw}px: name ${name.toFixed(0)}px, was ${old.toFixed(0)}px`);
+    }
   }
+  // In millimetres the 84px floor costs the name a few pixels at 1024px, never below 50px.
+  assert.ok(nameWidth('lg', 'mm', 336, 4) >= 50);
 });

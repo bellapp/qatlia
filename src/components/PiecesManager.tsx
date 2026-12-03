@@ -54,26 +54,33 @@ const PIECES_GRID_PHONE: Record<DisplayUnit, string> = {
 
 /**
  * The pieces table from `sm` up: number, name, dimensions, quantity, edges,
- * actions. The quantity track is fixed at 32px (a 28px input holds three
- * digits), and so are the number, edges and actions tracks: the actions track
- * holds all five buttons for good (the duplicate and delete buttons only fade
- * in, they never take room when the row is hovered), so it is sized to them,
- * not to a share of the row. The name and the dimensions share what is left.
- * - sm and xl: 20/20/20/24/22px buttons and four 2px gaps = 114px;
+ * actions. The number, quantity, edges and actions tracks are fixed (a 28px
+ * input holds three digits): the actions track holds all five buttons for
+ * good (the duplicate and delete buttons only fade in, they never take room
+ * when the row is hovered), so it is sized to them, not to a share of the row.
+ * The name (1.5fr) and the dimensions (1fr, never under their floor) share
+ * what is left, so the name gets the larger part at wide widths.
+ * - sm and xl: 36px number, 32px quantity, 32px edges, 20/20/20/24/22px
+ *   buttons and four 2px gaps = 114px; the gap is 6px (`sm:gap-1.5`, kept
+ *   at xl by `xl:gap-1.5`);
  * - lg (1024 to 1279px, where the table sits in a 5/12 column and the row is
- *   only 336px wide at 1024): 18px buttons, 98px, the phone geometry;
- * - the dimensions track never goes under 84px, the width of "2780.0 × 2080.0"
- *   in 10px mono.
+ *   only 336px wide at 1024): 24px number, 28px quantity, 28px edges, 18px
+ *   buttons, 98px, the phone geometry, 4px gaps;
+ * - the dimensions floor follows the unit and the type size: at lg (10px
+ *   mono) "230.0 × 120.0" is 70px and "2780.0 × 2080.0" is 82px, so 72px in
+ *   cm and 84px in mm; at sm and xl (11px and 12px) it stays at 84px.
  * The class names are spelled out whole so Tailwind can find them.
  */
-const PIECES_GRID_DESKTOP =
-  'sm:grid-cols-[36px_minmax(0,1fr)_minmax(84px,1fr)_32px_32px_114px] lg:grid-cols-[30px_minmax(0,1fr)_minmax(84px,1fr)_32px_28px_98px] xl:grid-cols-[36px_minmax(0,1fr)_minmax(84px,1fr)_32px_32px_114px]';
+const PIECES_GRID_DESKTOP: Record<DisplayUnit, string> = {
+  cm: 'sm:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px] lg:grid-cols-[24px_minmax(0,1.5fr)_minmax(72px,1fr)_28px_28px_98px] xl:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px]',
+  mm: 'sm:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px] lg:grid-cols-[24px_minmax(0,1.5fr)_minmax(84px,1fr)_28px_28px_98px] xl:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px]',
+};
 
 /** Grid shared by the header, every row and the direct-entry line, so their
  *  columns stay aligned. Below 360px the twelve equal tracks stay, from 360px
  *  the phone template, from `sm` the desktop one. */
 function piecesGridClass(unit: DisplayUnit): string {
-  return `grid grid-cols-12 ${PIECES_GRID_PHONE[unit]} ${PIECES_GRID_DESKTOP} gap-1 sm:gap-1.5 lg:gap-1 px-2 sm:px-3`;
+  return `grid grid-cols-12 ${PIECES_GRID_PHONE[unit]} ${PIECES_GRID_DESKTOP[unit]} gap-1 sm:gap-1.5 lg:gap-1 xl:gap-1.5 px-2 sm:px-3`;
 }
 
 /** Type size of the two figures. Millimetres carry one more digit, so they
@@ -1133,25 +1140,26 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         title={t(`pieces.row.handleTitle.${pieceHandleState(piece, panelHasGrain, grainLocked)}`)}
                         aria-label={t('pieces.row.handleAria', { name: piece.name || String(index + 1) })}
                       >
-                        {/* The bold « J » names the button at a glance. With
-                            the handle it is plain; without one it is struck
-                            through and dimmed, with a corner mark for the
-                            two ways: a lock when the piece keeps its
-                            direction, a turn arrow when it may be turned.
-                            The title carries the full wording. */}
+                        {/* The bold « J » names the button at a glance, plain
+                            and at full contrast in the three states: the
+                            meaning is in the background (amber with the
+                            handle) and in a small mark in the bottom corner,
+                            which the J is nudged away from: a lock when the
+                            piece keeps its direction, a turn arrow when it
+                            may be turned. The title carries the full wording. */}
                         <span
                           aria-hidden="true"
-                          className={`text-xs font-black leading-none ${
-                            pieceHandleState(piece, panelHasGrain, grainLocked) === 'handle' ? '' : 'line-through opacity-70'
+                          className={`text-[11px] sm:text-xs lg:text-[11px] xl:text-xs font-black leading-none ${
+                            pieceHandleState(piece, panelHasGrain, grainLocked) === 'handle' ? '' : '-translate-x-px -translate-y-px'
                           }`}
                         >
                           J
                         </span>
                         {pieceHandleState(piece, panelHasGrain, grainLocked) === 'fixed' && (
-                          <Lock className="absolute bottom-px end-px w-2 h-2" strokeWidth={3} aria-hidden="true" />
+                          <Lock className="absolute bottom-0 end-0 w-[7px] h-[7px]" strokeWidth={3} aria-hidden="true" />
                         )}
                         {pieceHandleState(piece, panelHasGrain, grainLocked) === 'free' && (
-                          <RotateCw className="absolute bottom-px end-px w-2 h-2" strokeWidth={3} aria-hidden="true" />
+                          <RotateCw className="absolute bottom-0 end-0 w-[7px] h-[7px]" strokeWidth={3} aria-hidden="true" />
                         )}
                       </button>
                     ) : (
@@ -1189,7 +1197,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                       data-testid="piece-duplicate"
                       onClick={() => handleDuplicate(piece.id || '')}
                       disabled={disabled}
-                      className="w-[18px] h-[18px] sm:w-5 sm:h-5 lg:w-[18px] lg:h-[18px] xl:w-5 xl:h-5 shrink-0 rounded bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-brand-400 hover:text-slate-950 transition-opacity duration-150 flex items-center justify-center disabled:opacity-40 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100"
+                      className="w-[18px] h-[18px] sm:w-5 sm:h-5 lg:w-[18px] lg:h-[18px] xl:w-5 xl:h-5 shrink-0 rounded bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-brand-400 hover:text-slate-950 transition-opacity duration-150 flex items-center justify-center disabled:opacity-40 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                       title={t('pieces.row.duplicateTitle')}
                       aria-label={t('pieces.row.duplicateAria', { name: piece.name || String(index + 1) })}
                     >
@@ -1221,7 +1229,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemove(piece.id || '')}
-                      className="w-[18px] h-[18px] sm:w-[22px] sm:h-[22px] lg:w-[18px] lg:h-[18px] xl:w-[22px] xl:h-[22px] shrink-0 flex items-center justify-center rounded-md text-slate-600 hover:text-rose-400 hover:bg-rose-500/10 opacity-100 sm:opacity-0 group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100 transition-opacity"
+                      className="w-[18px] h-[18px] sm:w-[22px] sm:h-[22px] lg:w-[18px] lg:h-[18px] xl:w-[22px] xl:h-[22px] shrink-0 flex items-center justify-center rounded-md text-slate-600 hover:text-rose-400 hover:bg-rose-500/10 opacity-100 sm:opacity-0 group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
                       aria-label={t('pieces.row.deleteAria')}
                     >
                       <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 lg:w-3 lg:h-3 xl:w-3.5 xl:h-3.5" aria-hidden="true" />
