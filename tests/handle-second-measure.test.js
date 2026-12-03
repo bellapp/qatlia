@@ -194,6 +194,23 @@ test('client sheet: no overlap, handle pieces only on the profiles, the rest nev
   assert.equal(plinth.rotated, true);
 });
 
+test('a 200 x 45 column door is refused with the way out; written 45 x 200 it is placed along the handle', () => {
+  const refused = optimizeCutting2D([{ id: 'col', name: 'col', height: 200, width: 45, quantity: 1, material: 'mdf' }], [J], OPTIONS);
+  assert.equal(refused.placedPieces.length, 0);
+  const [col] = refused.unplacedPieces;
+  assert.equal(col.unplacedReasonCode, 'handle_both_sides');
+  assert.match(col.unplacedReason, /Si la poignée est sur le grand côté, écrivez cette mesure en second\.$/);
+  assert.deepEqual([col.height, col.width], [200, 45]);
+
+  const fixed = optimizeCutting2D([{ id: 'col', name: 'col', height: 45, width: 200, quantity: 1, material: 'mdf' }], [J], OPTIONS);
+  assert.equal(fixed.unplacedPieces.length, 0);
+  const [door] = fixed.placedPieces;
+  assert.equal(door.rotated, true);
+  assert.equal(door.width, 45, 'first measure across the sheet');
+  assert.equal(door.height, 200, 'second measure along the profile');
+  assert.ok(touchesProfile(door, J), 'against the profile');
+});
+
 test('too wide for the J panel is now the first measure; a long second measure fits', () => {
   const pieces = [
     { id: 'deep', name: 'deep', height: 120.1, width: 40, quantity: 1, material: 'mdf', edges: { ...U } },

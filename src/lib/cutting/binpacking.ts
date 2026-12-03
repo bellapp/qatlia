@@ -409,7 +409,7 @@ const UNPLACED_REASON_TEXT: Record<UnplacedReasonCode, string> = {
   no_matching_stock: 'Aucun panneau en stock ne correspond au matériau de cette pièce.',
   single_sheet_material_limit: 'Cette pièce n\'a pas pu être incluse car une seule plaque est utilisée pour l\'ensemble de la commande, réservée à un autre matériau.',
   oversize: 'Cette pièce est plus grande que le panneau en stock, même pivotée. Augmentez les dimensions du panneau.',
-  handle_both_sides: 'Sa hauteur est aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées.',
+  handle_both_sides: 'Sa hauteur est aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées. Si la poignée est sur le grand côté, écrivez cette mesure en second.',
 };
 
 // Oversize on a handle panel: a piece with a handle lies one way only, its

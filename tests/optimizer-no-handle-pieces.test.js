@@ -99,6 +99,18 @@ test('no noHandle piece: the J plan is unchanged', () => {
   }
 });
 
+test('the J reference case still spreads over several sheets, every piece placed', () => {
+  const ref = SNAPSHOT.cases.find((c) => c.name.startsWith('J: reference panel'));
+  assert.ok(ref);
+  // The two tall pieces are written 30 x 200: the first measure goes across the
+  // panel, a 200 first measure would touch both handles and be refused.
+  const tall = ref.pieces.find((p) => p.name === 'Tall');
+  assert.deepEqual([tall.height, tall.width, tall.quantity], [30, 200, 2]);
+  assert.ok(ref.result.sheetsUsed >= 2, 'several sheets');
+  assert.equal(ref.result.placedPieces.length, 10);
+  assert.equal(ref.result.unplacedPieces.length, 0);
+});
+
 test('plain panel: noHandle changes nothing', () => {
   const plainCases = SNAPSHOT.cases.filter((c) => !c.sheet.hasHandleProfile);
   assert.ok(plainCases.length >= 3);

@@ -48,6 +48,10 @@ export function planInputsKey({ pieces, sheets, options, cutMode }: PlanInputs):
     ...(s.hasHandleProfile ? [true] : []),
     // Same for the profile width, which only a handle panel has.
     ...(s.hasHandleProfile && s.handleProfileWidth != null ? [s.handleProfileWidth] : []),
+    // A J plan computed before 2026-12-03 laid the first measure along the
+    // profile; since then it is the second. Only on a handle panel, so such a
+    // plan (saved in a draft) reads as outdated and a project without one keeps its key.
+    ...(s.hasHandleProfile ? ['handleAlongWidth'] : []),
   ]);
   const optionKey = [
     options.kerfWidth, !!options.singleSheetOnly, !!options.considerMaterial, !!options.edgeBanding, !!options.grainDirection,

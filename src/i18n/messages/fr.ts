@@ -404,7 +404,7 @@ export const fr = {
       fallbackName: 'Pièce {index}',
       noStock: 'pas assez de panneaux en stock',
       more: '+ {count} autres pièces non placées',
-      handleBothSides: 'hauteur aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées',
+      handleBothSides: 'hauteur aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées. Si la poignée est sur le grand côté, écrivez cette mesure en second.',
     },
     plan: {
       sheetTab: 'Panneau {index}',

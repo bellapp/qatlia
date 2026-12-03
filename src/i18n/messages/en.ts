@@ -363,7 +363,7 @@ export const en: Catalog = {
       fallbackName: 'Piece {index}',
       noStock: 'not enough stock panels',
       more: '+ {count} more unplaced pieces',
-      handleBothSides: 'height as wide as the panel or wider: it would touch both handles',
+      handleBothSides: "height equal to or more than the panel's width: it would touch both handles. If the handle is on the long side, enter that measure second.",
     },
     plan: {
       sheetTab: 'Sheet {index}',

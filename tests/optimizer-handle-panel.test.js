@@ -143,7 +143,7 @@ test('a piece whose height is as wide as the panel is unplaced with handle_both_
   assert.equal(result.placedPieces.length, 1);
   const wide = result.unplacedPieces.find((u) => u.id === 'wide_0');
   assert.equal(wide.unplacedReasonCode, 'handle_both_sides');
-  assert.equal(wide.unplacedReason, 'Sa hauteur est aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées.');
+  assert.equal(wide.unplacedReason, 'Sa hauteur est aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées. Si la poignée est sur le grand côté, écrivez cette mesure en second.');
   const tall = result.unplacedPieces.find((u) => u.id === 'tall_0');
   assert.equal(tall.unplacedReasonCode, 'oversize');
   // A piece with a handle lies one way only: no « même pivotée ».
