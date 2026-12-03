@@ -57,6 +57,32 @@ export function handleProfileWidthOf(sheet: { width: number; handleProfileWidth?
   return typeof value === 'number' && isValidHandleProfileWidth(value, sheet.width) ? value : DEFAULT_HANDLE_PROFILE_WIDTH_CM;
 }
 
+/**
+ * The free rects of a handle sheet, cut back to the zone a piece without a
+ * handle may take: never over a profile (x < p or x + width > W - p). A side
+ * that reaches a profile is cut at the profile line, the saw taking its kerf on
+ * the piece side, so the zone starts at p + kerf and ends at W - p - kerf. A
+ * rect clear of both profiles is returned as is; one left empty is dropped.
+ * `source` is the rect it came from, `clipped` whether either side moved.
+ */
+export function clipToProfileZone(
+  rects: HandleRect[],
+  spec: { width: number; profileWidth: number; kerf: number },
+): { rect: HandleRect; source: HandleRect; clipped: boolean }[] {
+  const { width, profileWidth: p, kerf } = spec;
+  const out: { rect: HandleRect; source: HandleRect; clipped: boolean }[] = [];
+  for (const source of rects) {
+    let left = source.x;
+    let right = source.x + source.width;
+    let clipped = false;
+    if (left < p - 1e-9) { left = p + kerf; clipped = true; }
+    if (right > width - p + 1e-9) { right = width - p - kerf; clipped = true; }
+    if (right - left <= EPS) continue;
+    out.push({ rect: clipped ? { ...source, x: left, width: right - left } : { ...source }, source, clipped });
+  }
+  return out;
+}
+
 interface Band {
   width: number;
   items: HandleItem[];
