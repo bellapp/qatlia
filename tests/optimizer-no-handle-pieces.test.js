@@ -61,15 +61,29 @@ test('clipToProfileZone trims only rects that reach a profile', () => {
   assert.equal(out[0].rect.y, 0);
   assert.equal(out[0].rect.height, 10);
   assert.equal(out[0].clipped, true);
+  assert.equal(out[0].clippedLeft, true);
+  assert.equal(out[0].clippedRight, false);
 
   assert.equal(out[1].source, rects[1]);
   assert.equal(out[1].rect.x, 61);
   assert.ok(Math.abs(out[1].rect.x + out[1].rect.width - 116.7) < EPS);
   assert.equal(out[1].clipped, true);
+  assert.equal(out[1].clippedLeft, false);
+  assert.equal(out[1].clippedRight, true);
 
   assert.equal(out[2].source, rects[2]);
   assert.deepEqual(out[2].rect, rects[2]);
   assert.equal(out[2].clipped, false);
+  assert.equal(out[2].clippedLeft, false);
+  assert.equal(out[2].clippedRight, false);
+
+  // A rect that reaches both profiles is cut on both sides.
+  const [both] = clipToProfileZone([{ x: 0, y: 0, width: 118, height: 10 }], { width: 120.1, profileWidth: 3, kerf: 0.4 });
+  assert.ok(Math.abs(both.rect.x - 3.4) < EPS);
+  assert.ok(Math.abs(both.rect.x + both.rect.width - 116.7) < EPS);
+  assert.equal(both.clipped, true);
+  assert.equal(both.clippedLeft, true);
+  assert.equal(both.clippedRight, true);
 });
 
 test('no noHandle piece: the J plan is unchanged', () => {
@@ -157,6 +171,47 @@ test('band-end offcut is clipped on the left profile', () => {
   const strip = { x: 0, y: 200.4, width: 3.4, height: 74.6 };
   for (const o of result.offcuts) assert.equal(overlaps(o, strip), false, o.id);
   assert.equal(sheet.usedArea, 200 * 56 + 270 * 55 + 30 * 45);
+});
+
+test('a zone clipped on both profiles costs one rip per profile', () => {
+  // A 118 wide band (handle pieces go up to W) leaves a band end that reaches
+  // both profiles: the piece placed in it frees the left profile (rip at x = p)
+  // and the right one (rip at x = W - p), each over the band end's height.
+  const pieces = [
+    { id: 'wide', name: 'Wide', height: 150, width: 118, quantity: 1, material: 'mdf' },
+    { id: 'box', name: 'Box', height: 100, width: 100, quantity: 1, material: 'mdf', noHandle: true },
+  ];
+  const result = optimizeCutting2D(pieces, [J], OPTIONS);
+  assert.equal(result.sheetsUsed, 1);
+  assert.equal(result.unplacedPieces.length, 0);
+  const [box] = placed(result, 'box');
+  assert.ok(Math.abs(box.x - 3.4) < 1e-6, `x ${box.x}`);
+  assert.ok(Math.abs(box.y - 150.4) < 1e-6, `y ${box.y}`);
+  assertOutOfProfiles(box, J, 3);
+  const sheet = result.sheets[0];
+  const round = (v) => Math.round(v * 1000) / 1000;
+  // Cuts carry no position: the band's cuts, then the left profile rip, then
+  // the right profile rip (both 275 - 150.4 = 124.6 long), then the packer's.
+  assert.deepEqual(sheet.cuts.map((c) => [c.axis, round(c.lengthCm)]), [
+    ['vertical', 275],
+    ['horizontal', 118],
+    ['vertical', 124.6],
+    ['vertical', 124.6],
+    ['vertical', 100],
+    ['horizontal', 113.3],
+  ]);
+  sheet.cuts.forEach((cut, n) => assert.equal(cut.id, `sheet0_cut_${n}`));
+  // Both rips are counted in the linear metres of cut.
+  const totalCm = result.sheets.flatMap((s) => s.cuts).reduce((sum, c) => sum + c.lengthCm, 0);
+  assert.equal(result.totalLinearCutMeters, Math.round((totalCm / 100) * 10) / 10);
+  assert.ok(Math.abs(result.totalLinearCutMeters - 8.555) <= 0.05 + 1e-9, `${result.totalLinearCutMeters} m`);
+  // Neither ripped-off profile strip of the band end is an offcut.
+  for (const strip of [
+    { x: 0, y: 150.4, width: 3.4, height: 124.6 },
+    { x: 116.7, y: 150.4, width: 1.3, height: 124.6 },
+  ]) {
+    for (const o of result.offcuts) assert.equal(overlaps(o, strip), false, `${o.id} over ${strip.x}`);
+  }
 });
 
 test('noHandle pieces only: every sheet is an extra sheet with two profile rips', () => {
@@ -289,6 +344,45 @@ test('noHandle piece follows the ordinary grain rule', () => {
   assert.equal(p.height, 263.2);
   assert.equal(p.width, 7);
   assertOutOfProfiles(p, grained, 3);
+});
+
+test("a noHandle piece with 'horizontal' grain is fixed along the height on a J panel", () => {
+  // Spec « Saisie »: set earlier on a plain panel, 'horizontal' reads on a J
+  // panel as the fixed direction along the height, like 'vertical'.
+  const door = { id: 'door', name: 'Door', height: 86.6, width: 40, quantity: 1, material: 'mdf' };
+  const big = { id: 'big', name: 'Big', height: 100, width: 70, quantity: 1, material: 'mdf', noHandle: true };
+  for (const sheet of [J, { ...J, hasGrain: true }]) {
+    const label = sheet.hasGrain ? 'grained J' : 'J';
+    const horizontal = optimizeCutting2D([door, { ...big, grain: 'horizontal' }], [sheet], OPTIONS);
+    const vertical = optimizeCutting2D([door, { ...big, grain: 'vertical' }], [sheet], OPTIONS);
+    assert.deepEqual(horizontal, vertical, label);
+    const [p] = placed(horizontal, 'big');
+    assert.ok(p, `${label}: placed`);
+    assert.equal(p.height, 100, `${label}: first measure along the height`);
+    assert.equal(p.width, 70, label);
+    assert.equal(p.rotated, false, label);
+    assertOutOfProfiles(p, sheet, 3);
+  }
+
+  // A plinth too long for the height is not turned to fit across the panel.
+  const plinth = { id: 'plinth', name: 'Plinth', height: 7, width: 263.2, quantity: 1, material: 'mdf', noHandle: true };
+  const lying = optimizeCutting2D([{ ...plinth, grain: 'horizontal' }], [J], OPTIONS);
+  const standing = optimizeCutting2D([{ ...plinth, grain: 'vertical' }], [J], OPTIONS);
+  assert.deepEqual(lying, standing);
+  assert.equal(lying.placedPieces.length, 0);
+});
+
+test("plain panel: 'horizontal' grain is unchanged, with or without noHandle", () => {
+  const plain = { ...J, hasHandleProfile: false, hasGrain: true };
+  const big = { id: 'big', name: 'Big', height: 100, width: 70, quantity: 1, material: 'mdf', grain: 'horizontal' };
+  const without = optimizeCutting2D([big], [plain], OPTIONS);
+  const flagged = optimizeCutting2D([{ ...big, noHandle: true }], [plain], OPTIONS);
+  assert.deepEqual(flagged, without);
+  // As today: the grain runs across the piece, so it lies turned on the panel.
+  const [p] = without.placedPieces;
+  assert.equal(p.width, 100);
+  assert.equal(p.height, 70);
+  assert.equal(p.rotated, false);
 });
 
 // Small deterministic PRNG (mulberry32), so a failing case can be replayed.

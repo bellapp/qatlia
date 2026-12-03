@@ -478,10 +478,13 @@ function expandPieces(
     // On a handle panel the first measure of a piece with a handle always runs
     // along the handle: its own grain setting is ignored, nothing is swapped
     // or turned. A piece without a handle follows the plain-panel rules (the
-    // handle panel's grain is read along its height, see `panelGrainOf`).
+    // handle panel's grain is read along its height, see `panelGrainOf`),
+    // except that its 'horizontal' setting reads as 'vertical': fixed along
+    // the height, like the panel's forced grain.
     const handleLocked = !!handleSheet && !p.noHandle;
     const panelGrain = panelGrainFor((p.material || defaultMaterial) as MaterialType);
-    const pieceGrain = handleLocked ? null : effectivePieceGrain(p, panelGrain);
+    const pieceGrain = handleLocked ? null
+      : effectivePieceGrain(handleSheet && p.grain === 'horizontal' ? { ...p, grain: 'vertical' } : p, panelGrain);
     const grainConstrained = pieceGrain !== null;
     const dimsSwappedForGrain = grainConstrained && (pieceGrain === 'horizontal') !== (panelGrain === 'horizontal');
     const baseName = p.name && p.name.trim() ? p.name.trim() : undefined;
@@ -2378,8 +2381,8 @@ function rectContains(outer: FreeRect, inner: FreeRect): boolean {
  * and inside the margin, filled by the free-rect packer with every strategy;
  * the one placing the most area wins, the first on a tie. A zone left empty
  * stays the offcut it was; a used one leaves the packer's rests. A clipped
- * zone that takes a piece costs one more rip, along its height, to free the
- * profile, which is not an offcut. Null when nothing fits.
+ * zone that takes a piece costs one more rip per clipped side, along its
+ * height, to free that profile, which is not an offcut. Null when nothing fits.
  */
 function fillHandleSheetFreeZones(
   items: ExpandedPiece[],
@@ -2417,9 +2420,12 @@ function fillHandleSheetFreeZones(
     ...laidFreeRects.filter((source) => !used.some((zone) => zone.source === source)),
     ...chosen.freeRects.filter((rect) => used.some((zone) => rectContains(zone.rect, rect))),
   ];
-  const profileRips = used
-    .filter((zone) => zone.clipped)
-    .map((zone) => ({ axis: 'vertical' as const, lengthCm: zone.rect.height }));
+  // One rip per profile a used zone was cut back from, left then right: a zone
+  // that reaches both profiles frees both.
+  const profileRips = used.flatMap((zone) => [
+    ...(zone.clippedLeft ? [{ axis: 'vertical' as const, lengthCm: zone.rect.height }] : []),
+    ...(zone.clippedRight ? [{ axis: 'vertical' as const, lengthCm: zone.rect.height }] : []),
+  ]);
   const cuts: CutInstruction[] = [...sheetResult.cuts, ...profileRips, ...chosen.cuts].map((cut, n) => ({
     id: `sheet${sheetResult.index}_cut_${n}`, sheetIndex: sheetResult.index, axis: cut.axis, lengthCm: cut.lengthCm,
   }));
