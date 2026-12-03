@@ -1156,10 +1156,10 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                           J
                         </span>
                         {pieceHandleState(piece, panelHasGrain, grainLocked) === 'fixed' && (
-                          <Lock className="absolute bottom-0 end-0 w-[7px] h-[7px]" strokeWidth={3} aria-hidden="true" />
+                          <Lock className="absolute bottom-0 right-0 w-[7px] h-[7px]" strokeWidth={3} aria-hidden="true" />
                         )}
                         {pieceHandleState(piece, panelHasGrain, grainLocked) === 'free' && (
-                          <RotateCw className="absolute bottom-0 end-0 w-[7px] h-[7px]" strokeWidth={3} aria-hidden="true" />
+                          <RotateCw className="absolute bottom-0 right-0 w-[7px] h-[7px]" strokeWidth={3} aria-hidden="true" />
                         )}
                       </button>
                     ) : (

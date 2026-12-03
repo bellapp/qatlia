@@ -41,8 +41,17 @@ test('the handle button shows a bold J, plain in the three states, with a corner
   assert.doesNotMatch(face, /opacity|line-through/);
   // Without the handle it is nudged up and left, away from the corner mark.
   assert.match(face, /=== 'handle' \? '' : '-translate-x-px -translate-y-px'/, 'the J moves off the corner in the two no-handle states');
-  assert.match(button, /=== 'fixed' && \(\s*<Lock\b[^>]*bottom-0 end-0 w-\[7px\] h-\[7px\]/, 'a small lock in the bottom-end corner marks the fixed direction');
-  assert.match(button, /=== 'free' && \(\s*<RotateCw\b[^>]*bottom-0 end-0 w-\[7px\] h-\[7px\]/, 'a small turn arrow marks the piece that may be turned');
+  assert.match(button, /=== 'fixed' && \(\s*<Lock\b[^>]*bottom-0 right-0 w-\[7px\] h-\[7px\]/, 'a small lock in the bottom-right corner marks the fixed direction');
+  assert.match(button, /=== 'free' && \(\s*<RotateCw\b[^>]*bottom-0 right-0 w-\[7px\] h-\[7px\]/, 'a small turn arrow marks the piece that may be turned');
+  // A J's hook is always on the left of the glyph, whatever the page
+  // direction, so the mark is pinned physically (right-0), also in RTL:
+  // end-0 / start-0 would put it on the hook in Arabic.
+  const marks = button.match(/<(?:Lock|RotateCw)\b[^>]*>/g) || [];
+  assert.equal(marks.length, 2, 'the lock and the turn arrow are the two corner marks');
+  for (const mark of marks) {
+    assert.match(mark, /\bright-0\b/, 'the corner mark is pinned to the physical right');
+    assert.doesNotMatch(mark, /\b(?:end|start)-0\b/, 'the corner mark does not follow the page direction');
+  }
   // Background and mark carry the meaning, so the J is the same size in all three states.
   assert.match(face, /text-\[11px\] sm:text-xs lg:text-\[11px\] xl:text-xs font-black/);
   assert.match(button, /'bg-studio-field text-slate-500/, 'a field background without the handle');
