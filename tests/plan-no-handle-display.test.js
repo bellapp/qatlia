@@ -48,12 +48,20 @@ test('atelier draws the sheet bands with planProfileWidth', () => {
   assert.match(SVG.slice(0, at), /\{isHandlePlanSheet\(result, activeSheetIndex\) && \(\s*<g\s*$/);
   const block = SVG.slice(at, SVG.indexOf('</g>', at));
   assert.match(block, /x="0"/);
-  assert.match(block, /x=\{activeSheet\.width - planProfileWidth\(result\)\}/);
-  assert.equal((block.match(/width=\{planProfileWidth\(result\)\}/g) || []).length, 2);
+  // The width is read from the plan once, then used by both bands.
+  assert.equal((SOURCE.match(/planProfileWidth\(result\)/g) || []).length, 1);
+  assert.match(SOURCE, /const planBandWidth = result \? planProfileWidth\(result\) : 0;/);
+  assert.match(block, /x=\{activeSheet\.width - planBandWidth\}/);
+  assert.equal((block.match(/width=\{planBandWidth\}/g) || []).length, 2);
   assert.doesNotMatch(block, /1\.2/);
-  // The strip on a handle piece is still 1.2 cm.
+  // The strip on a handle piece stays 1.2 cm, the constant the PDF uses too.
   const strip = SVG.slice(SVG.indexOf('data-testid="piece-handle-strip"'));
-  assert.match(strip.slice(0, 400), /width="1\.2"/);
+  assert.match(strip.slice(0, 400), /width=\{HANDLE_STRIP_CM\}/);
+  assert.match(SOURCE, /import \{[^}]*\bHANDLE_STRIP_CM\b[^}]*\} from '@\/lib\/cutting\/handle-panel'/);
+  assert.equal(loadTsModule('src/lib/cutting/handle-panel.ts').HANDLE_STRIP_CM, 1.2);
+  const pdfRoute = fs.readFileSync(path.resolve(__dirname, '..', 'src/app/api/export-pdf/route.ts'), 'utf8');
+  assert.match(pdfRoute, /import \{[^}]*\bHANDLE_STRIP_CM\b[^}]*\} from '@\/lib\/cutting\/handle-panel'/);
+  assert.doesNotMatch(pdfRoute, /const HANDLE_STRIP_CM/);
   // The legend and the import follow.
   assert.doesNotMatch(SOURCE, /isHandlePlanSheet\(result\.placedPieces/);
   assert.match(SOURCE, /import \{[^}]*\bisHandlePlanSheet\b[^}]*\bplanProfileWidth\b[^}]*\} from '@\/lib\/cutting\/handle-panel'/);

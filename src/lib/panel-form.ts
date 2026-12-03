@@ -7,7 +7,7 @@
  * the optimizer can cut. Pure module, no browser access.
  */
 import { MATERIAL_TYPE_VALUES, type MaterialType } from '@/lib/cutting/binpacking';
-import { isValidHandleProfileWidth } from '@/lib/cutting/handle-panel';
+import { MAX_HANDLE_PROFILE_WIDTH_CM, MIN_HANDLE_PROFILE_WIDTH_CM, isValidHandleProfileWidth } from '@/lib/cutting/handle-panel';
 import { MAX_GEOMETRY } from '@/lib/cutting/optimize-schema';
 import { PRESET_COLOR_MAX_CHARS, type GrainOrientation } from '@/lib/panel-preset-rules';
 import { PANEL_CATALOG } from '@/lib/panel-catalog';
@@ -53,6 +53,23 @@ export const EMPTY_PANEL_FORM: PanelFormValues = {
   handleProfileWidth: '',
   price: '',
 };
+
+/** The bounds of a profile width, in the display unit (0.5 to 10 cm is 5 to 100 mm). */
+export function handleProfileWidthBounds(unit: DisplayUnit): { min: number; max: number } {
+  return { min: fromCanonicalCm(MIN_HANDLE_PROFILE_WIDTH_CM, unit), max: fromCanonicalCm(MAX_HANDLE_PROFILE_WIDTH_CM, unit) };
+}
+
+/**
+ * The values of `atelier.stock.handleProfileWidthError`: its bounds in the
+ * display unit, each written by `format` (the locale's number formatter).
+ */
+export function handleProfileWidthErrorParams(
+  unit: DisplayUnit,
+  format: (value: number) => string,
+): { min: string; max: string; unit: DisplayUnit } {
+  const { min, max } = handleProfileWidthBounds(unit);
+  return { min: format(min), max: format(max), unit };
+}
 
 /** A number typed by hand: a decimal comma reads as a decimal point. */
 const typed = (value: string) => value.trim().replace(',', '.');

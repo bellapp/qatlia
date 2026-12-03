@@ -58,7 +58,7 @@ import {
   type PanelPreset,
 } from '@/lib/panel-presets';
 import { listPanelFor, saveActionFor, typedPanelPrice } from '@/lib/atelier-panel-choice';
-import { STOCK_MATERIAL_VALUES } from '@/lib/panel-form';
+import { STOCK_MATERIAL_VALUES, handleProfileWidthErrorParams } from '@/lib/panel-form';
 import { isLyingHandlePanel, savedPriceChange } from '@/lib/panel-preset-rules';
 import { usePanelPresets } from '@/lib/use-panel-presets';
 import { OptionsPanel } from '@/components/OptionsPanel';
@@ -100,7 +100,13 @@ import { uncountedEdgeMetres } from '@/lib/uncounted-edges';
 import { readShowEdges, saveShowEdges } from '@/lib/show-edges';
 import { EDGE_COLOR, EDGE_DASH_CM, EDGE_HALO, EDGE_HALO_CM, EDGE_STROKE_CM, edgeLines, hasEdgeLines } from '@/lib/cutting/edge-lines';
 import { SCREEN_MEASURES, shortMeasure, sideMeasures } from '@/lib/cutting/side-measures';
-import { isHandlePlanSheet, planProfileWidth } from '@/lib/cutting/handle-panel';
+import {
+  DEFAULT_HANDLE_PROFILE_WIDTH_CM,
+  HANDLE_STRIP_CM,
+  isHandlePlanSheet,
+  isValidHandleProfileWidth,
+  planProfileWidth,
+} from '@/lib/cutting/handle-panel';
 import PlanMeasures from '@/components/PlanMeasures';
 import { buildPersistedProjectPayload } from '@/lib/projects/persistence-payload';
 import {
@@ -130,6 +136,7 @@ import {
   DEFAULT_DISPLAY_UNIT,
   parseDisplayInputToCanonical,
   formatDisplayValue,
+  fromCanonicalCm,
   readStoredDisplayUnit,
   writeStoredDisplayUnit,
   resolveProjectUnitMetadata,
@@ -376,6 +383,10 @@ export default function Dashboard() {
   // the draft, e.g. after a cm↔mm toggle or a fresh optimization run.
   const [sheetHeightDraft, setSheetHeightDraft] = useState<string>('');
   const [sheetWidthDraft, setSheetWidthDraft] = useState<string>('');
+  // The J panel's profile width as typed, in the display unit ('' = the default,
+  // 3 cm), and whether the last value typed was refused (kept off the sheet).
+  const [handleWidthDraft, setHandleWidthDraft] = useState<string>('');
+  const [handleWidthInvalid, setHandleWidthInvalid] = useState<boolean>(false);
   // Persisted historical marker: does this project's unit metadata trace
   // back to a legacy (pre-metadata) record? Unlike `pendingUnitMigration`,
   // this never resets to false once true — a rewritten legacy record keeps
@@ -463,6 +474,7 @@ export default function Dashboard() {
     hasGrain: !!activeSheet.hasGrain,
     grainOrientation: activeSheet.hasGrain ? (activeSheet.hasHandleProfile ? 'vertical' : (activeSheet.grainOrientation ?? 'vertical')) : undefined,
     ...(activeSheet.hasHandleProfile ? { hasHandleProfile: true } : {}),
+    ...(activeSheet.hasHandleProfile && typeof activeSheet.handleProfileWidth === 'number' ? { handleProfileWidth: activeSheet.handleProfileWidth } : {}),
     pricePerSheet: typedPanelPrice(panelPriceDraft, activeSheet.pricePerSheet),
   };
   const listPanel = listPanelFor(cardPanel, savedPresets, pickedPresetId);
@@ -773,6 +785,38 @@ const commitPanelName = () => {
     }
     setSheets([{ ...activeSheet, [field]: canonical }]);
     setDraft(formatDisplayValue(canonical, displayUnit));
+  };
+
+  // The profile width field follows the sheet's width (a picked panel, a
+  // restored project) and the display unit; never every keystroke.
+  useEffect(() => {
+    setHandleWidthDraft(typeof activeSheet.handleProfileWidth === 'number' ? String(fromCanonicalCm(activeSheet.handleProfileWidth, displayUnit)) : '');
+    setHandleWidthInvalid(false);
+  }, [activeSheet.handleProfileWidth, activeSheet.hasHandleProfile, pickedPresetId, displayUnit]);
+
+  /**
+   * Commits the profile width typed on the J panel card (display unit). Empty
+   * is the default (3 cm): the key is taken off the sheet, never set to null.
+   * A value the plan could not use (outside 0.5 to 10 cm, or not less than half
+   * the panel) is not applied: the sheet keeps its width and the error shows.
+   */
+  const commitHandleProfileWidth = (raw: string) => {
+    const text = raw.trim().replace(',', '.');
+    const { handleProfileWidth: _previousWidth, ...withoutWidth } = activeSheet;
+    void _previousWidth;
+    if (text === '') {
+      setHandleWidthInvalid(false);
+      if (activeSheet.handleProfileWidth !== undefined) setSheets([withoutWidth]);
+      return;
+    }
+    const canonical = parseDisplayInputToCanonical(text, displayUnit);
+    if (canonical === null || !isValidHandleProfileWidth(canonical, activeSheet.width)) {
+      setHandleWidthInvalid(true);
+      return;
+    }
+    setHandleWidthInvalid(false);
+    setHandleWidthDraft(String(fromCanonicalCm(canonical, displayUnit)));
+    if (canonical !== activeSheet.handleProfileWidth) setSheets([{ ...withoutWidth, handleProfileWidth: canonical }]);
   };
 
   useEffect(() => {
@@ -1463,7 +1507,7 @@ const commitPanelName = () => {
         void downscaleDataUrl(scanImage, 600, 0.7).then((thumb) => {
           if (thumb) setScanSheets(scanSheetsRef.current.map((s) => (s === sheet ? { ...s, thumb } : s)));
         });
-        const readPieces = (offset: number): Piece[] => data.pieces.map((p: { name?: string; width?: number | string; height?: number | string; quantity?: number | string; material?: string; color?: string }, i: number) => {
+        const readPieces = (offset: number): Piece[] => data.pieces.map((p: { name?: string; width?: number | string; height?: number | string; quantity?: number | string; material?: string; color?: string; noHandle?: boolean }, i: number) => {
           // /api/vision always extracts and returns canonical centimetres
           // (see its prompt), so no magnitude-based mm heuristic is applied
           // here — a legitimate 600 cm bar must survive untouched. Only a
@@ -1486,6 +1530,10 @@ const commitPanelName = () => {
             // Chants read from the sheet's edge column, like a manual
             // toggle: sides only, no banding type chosen yet.
             ...(scannedEdges(p) ? { edges: scannedEdges(p) } : {}),
+            // A blank case in the sheet's handle column: no handle. Nothing
+            // else is set (no grain), so the piece follows the panel: it is
+            // fixed on a grained panel and free on a plain one.
+            ...(p.noHandle === true ? { noHandle: true } : {}),
             color: getResolvedPieceColor({
               color: p.color,
               id: `ext_${Date.now()}_${i}`,
@@ -1817,6 +1865,8 @@ const commitPanelName = () => {
   const costDetail = result?.costingInput ? buildCostDetail(result.costingInput) : null;
   // Sides to band that the price leaves out. A price of zero is a choice.
   const uncountedEdges = result && edgePrice !== 0 ? uncountedEdgeMetres(result) : 0;
+  // Width at which the plan draws the profile bands of a handle sheet, from the plan itself.
+  const planBandWidth = result ? planProfileWidth(result) : 0;
   const showEdgePriceField = () => {
     setShowAdvancedOptions(true);
     // Once the settings are unfolded.
@@ -2163,6 +2213,8 @@ const commitPanelName = () => {
                 disabled={isOptimizing}
                 showScanMarks={scanSheets.length > 1}
                 panelHasGrain={cutMode !== '1d' && !!activeSheet.hasGrain}
+                grainLocked={!!options.grainDirection}
+                handlePanel={cutMode !== '1d' && !!activeSheet.hasHandleProfile}
               />
             </div>
 
@@ -2210,9 +2262,10 @@ const commitPanelName = () => {
                         hasGrain: !!preset.hasGrain,
                         grainOrientation: preset.hasGrain ? (preset.hasHandleProfile ? 'vertical' : preset.grainOrientation ?? 'vertical') : undefined,
                       };
-                      const { pricePerSheet: _previousPrice, hasHandleProfile: _previousHandle, ...withoutPrice } = activeSheet;
+                      const { pricePerSheet: _previousPrice, hasHandleProfile: _previousHandle, handleProfileWidth: _previousWidth, ...withoutPrice } = activeSheet;
                       void _previousPrice;
                       void _previousHandle;
+                      void _previousWidth;
                       const nextSheet: Sheet = {
                         ...withoutPrice,
                         label: preset.name,
@@ -2221,6 +2274,8 @@ const commitPanelName = () => {
                         material: (preset.material as MaterialType) || activeSheet.material,
                         ...grain,
                         ...(preset.hasHandleProfile ? { hasHandleProfile: true } : {}),
+                        // Only a number: the sheet never carries a null width.
+                        ...(preset.hasHandleProfile && typeof preset.handleProfileWidth === 'number' ? { handleProfileWidth: preset.handleProfileWidth } : {}),
                         color: preset.color || undefined,
                         ...(isPanelPrice(preset.pricePerSheet) ? { pricePerSheet: preset.pricePerSheet } : {}),
                       };
@@ -2357,8 +2412,10 @@ const commitPanelName = () => {
                     type="checkbox"
                     checked={!!activeSheet.hasHandleProfile}
                     onChange={(e) => {
-                      const { hasHandleProfile: _previousHandle, ...withoutHandle } = activeSheet;
+                      // Unticked, the profile width goes with it (the key is removed, never set to null).
+                      const { hasHandleProfile: _previousHandle, handleProfileWidth: _previousWidth, ...withoutHandle } = activeSheet;
                       void _previousHandle;
+                      void _previousWidth;
                       // Ticked, the grain (if any, even one switched off) goes back along the height.
                       setSheets([
                         e.target.checked
@@ -2373,6 +2430,39 @@ const commitPanelName = () => {
                 </label>
                 {isLyingHandlePanel(activeSheet) && (
                   <p role="status" className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">{t('atelier.stock.handleLying')}</p>
+                )}
+              </div>
+              )}
+
+              {/* Width of each handle profile, typed in the display unit; empty
+                  is 3 cm. Only while the J box is ticked, and never for bars. */}
+              {cutMode !== '1d' && activeSheet.hasHandleProfile && (
+              <div className="px-4 pb-3 -mt-1">
+                <label htmlFor="handle-profile-width-input" className="text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
+                  {t('atelier.stock.handleProfileWidth', { unit: displayUnit })}
+                </label>
+                <input
+                  id="handle-profile-width-input"
+                  data-testid="handle-profile-width-input"
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
+                  value={handleWidthDraft}
+                  placeholder={String(fromCanonicalCm(DEFAULT_HANDLE_PROFILE_WIDTH_CM, displayUnit))}
+                  aria-invalid={handleWidthInvalid || undefined}
+                  aria-describedby={handleWidthInvalid ? 'handle-profile-width-error' : undefined}
+                  onChange={(e) => {
+                    setHandleWidthDraft(e.target.value);
+                    setHandleWidthInvalid(false);
+                  }}
+                  onBlur={(e) => commitHandleProfileWidth(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                  className={`w-24 px-2.5 py-1.5 rounded-lg bg-studio-field border text-slate-800 dark:text-slate-200 font-mono font-bold text-xs outline-none focus:border-brand-500/50 focus:ring-1 focus:ring-brand-500/20 transition-all placeholder:font-sans placeholder:font-normal ${handleWidthInvalid ? 'border-red-500' : 'border-studio-border'}`}
+                />
+                {handleWidthInvalid && (
+                  <p id="handle-profile-width-error" role="alert" className="mt-1 text-[11px] font-semibold text-red-600 dark:text-red-400">
+                    {t('atelier.stock.handleProfileWidthError', handleProfileWidthErrorParams(displayUnit, n))}
+                  </p>
                 )}
               </div>
               )}
@@ -2817,8 +2907,8 @@ const commitPanelName = () => {
                             from the computed plan, not the panel card (see isHandlePlanSheet). */}
                         {isHandlePlanSheet(result, activeSheetIndex) && (
                           <g data-testid="sheet-handle-profile" pointerEvents="none" fill={isDark ? '#94A3B8' : '#334155'} fillOpacity={isDark ? 0.6 : 0.45}>
-                            <rect x="0" y="0" width={planProfileWidth(result)} height={activeSheet.height} />
-                            <rect x={activeSheet.width - planProfileWidth(result)} y="0" width={planProfileWidth(result)} height={activeSheet.height} />
+                            <rect x="0" y="0" width={planBandWidth} height={activeSheet.height} />
+                            <rect x={activeSheet.width - planBandWidth} y="0" width={planBandWidth} height={activeSheet.height} />
                           </g>
                         )}
 
@@ -2871,7 +2961,7 @@ const commitPanelName = () => {
                               {p.handleSide && (
                                 <rect
                                   data-testid="piece-handle-strip" pointerEvents="none"
-                                  x={p.handleSide === 'left' ? p.x : p.x + p.width - 1.2} y={p.y} width="1.2" height={p.height}
+                                  x={p.handleSide === 'left' ? p.x : p.x + p.width - HANDLE_STRIP_CM} y={p.y} width={HANDLE_STRIP_CM} height={p.height}
                                   fill={isDark ? '#94A3B8' : '#334155'} fillOpacity={isDark ? 0.6 : 0.45}
                                 />
                               )}
