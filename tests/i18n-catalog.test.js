@@ -85,7 +85,7 @@ test('translate resolves a dotted key in the requested locale', () => {
   assert.equal(translate('fr', 'nav.login'), catalogs.fr.nav.login);
   assert.equal(translate('en', 'nav.login'), catalogs.en.nav.login);
   assert.equal(translate('ar', 'nav.login'), catalogs.ar.nav.login);
-  assert.equal(translate('fr', 'stats.waste.label'), catalogs.fr.stats.waste.label);
+  assert.equal(translate('fr', 'stats.users.label'), catalogs.fr.stats.users.label);
 });
 
 test('translate substitutes every occurrence of a {var} placeholder', () => {

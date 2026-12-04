@@ -109,6 +109,11 @@ export function listSummary(pieces: ReadPiece[], sheet: ReadSheet | null): Photo
 export const AVERAGE_PANEL_PRICE_MAD = 600;
 const AVERAGE_PANEL_AREA_M2 = (DEFAULT_STOCK_SHEET.height * DEFAULT_STOCK_SHEET.width) / 10000;
 
+/** What an area of reusable offcuts is worth at the average panel price, in MAD (unrounded). */
+export function reusableOffcutValueMad(reusableM2: number): number {
+  return (reusableM2 * AVERAGE_PANEL_PRICE_MAD) / AVERAGE_PANEL_AREA_M2;
+}
+
 /**
  * The area of a plan's reusable offcuts (at least 15 × 15 cm, the optimizer's
  * rule), in m². Never more, on a panel, than what its pieces leave free.
@@ -155,7 +160,7 @@ function offcutLines(lang: Lang, summary: PhotoSummary): string[] {
   // Under a whole panel, a percentage of it (owner, 27/11/2026: « 0.8 لوحة, c'est mieux en pourcentage »);
   // from one panel on, the count of panels.
   const percent = Math.round(panels * 100);
-  const value = Math.round((summary.reusableM2 * AVERAGE_PANEL_PRICE_MAD) / AVERAGE_PANEL_AREA_M2 / 10) * 10;
+  const value = Math.round(reusableOffcutValueMad(summary.reusableM2) / 10) * 10;
   if (lang === 'ar') {
     const share = panels < 1 ? `${ltr(lang, `${percent}%`)} ديال لوحة` : `${ltr(lang, number(panels, lang))} لوحة`;
     // « الشوت », the French « les chutes » the artisans say in the workshop

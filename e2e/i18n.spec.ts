@@ -4,9 +4,9 @@ import { test, expect, type Page } from '@playwright/test';
 // flip the document direction for Arabic — including on the very first paint of
 // a seeded visit, where a late React effect would show a French/LTR flash.
 
-const HERO_FR = 'Optimisez vos panneaux';
-const HERO_EN = 'Optimize your panels';
-const HERO_AR = 'حسِّن قصّ ألواحك';
+const HERO_FR = 'Une photo de la fiche';
+const HERO_EN = 'One photo of the sheet';
+const HERO_AR = 'صوّر ورقة القياسات';
 
 /**
  * The language picker is a select-only combobox (LocaleProvider's `LocaleSwitcher`)

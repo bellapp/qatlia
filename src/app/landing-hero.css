@@ -1,0 +1,238 @@
+/*
+ * The landing hero's demo: the handwritten sheet is photographed (viewfinder,
+ * shutter, flash, « photo taken » badge), then a line sweeps across it and the
+ * cutting plan QatliA computed for that sheet replaces it. One 9 s loop.
+ *
+ * Kept out of landing-page.tsx on purpose: the claims audit reads every string
+ * literal of the TSX sources for « number + % », and keyframe stops and
+ * centring offsets would trip it.
+ *
+ * Arabic mirrors the sweep (right to left) and moves the shutter to the other
+ * side; html[dir] changes at runtime when the visitor switches language.
+ */
+
+/* JetBrains Mono has no Arabic letters: in Arabic the page's mono labels and
+   buttons fall back to the body font instead of a spaced-out system mono. */
+html[lang='ar'] .lp-root .font-mono {
+  font-family: inherit;
+}
+
+/* The hero's background: a 32 px drafting grid. */
+.lp-grid {
+  background-color: #f8fafc;
+  background-image: linear-gradient(#e2e8f0 1px, transparent 1px), linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+html.dark .lp-grid {
+  background-color: rgb(var(--color-canvas));
+  background-image: linear-gradient(rgb(var(--color-border) / 0.5) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--color-border) / 0.5) 1px, transparent 1px);
+}
+
+.lp-demo {
+  position: relative;
+  height: 460px;
+  overflow: hidden;
+  background: #e3e1dc;
+}
+
+/* The sheet and the plan are cropped inside a fixed 386 × 460 scene, scaled
+   down on a phone so the whole sheet stays visible. */
+.lp-scene {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 386px;
+  height: 460px;
+  overflow: hidden;
+  transform: translateX(-50%);
+  transform-origin: top center;
+}
+
+.lp-sheet {
+  display: block;
+  width: auto;
+  max-width: none;
+  height: 488px;
+  margin: -14px 0 0 -22px;
+}
+
+.lp-plan {
+  position: absolute;
+  top: 15px;
+  left: 28px;
+  width: 330px;
+  height: 428px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1.5px solid #475569;
+  border-radius: 2px;
+  box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.45);
+}
+
+.lp-plan img {
+  display: block;
+  width: 532px;
+  max-width: none;
+  height: auto;
+  margin: -131px 0 0 -89px;
+}
+
+.lp-viewfinder {
+  position: absolute;
+  inset: 44px 12% 14px;
+  opacity: 0;
+  pointer-events: none;
+  animation: lp-viewfinder 9s ease-out infinite;
+}
+
+.lp-viewfinder i {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #f5a623;
+}
+.lp-viewfinder .tl { top: 0; left: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 6px; }
+.lp-viewfinder .tr { top: 0; right: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 6px; }
+.lp-viewfinder .bl { bottom: 0; left: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 6px; }
+.lp-viewfinder .br { bottom: 0; right: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 6px; }
+
+.lp-shutter {
+  position: absolute;
+  top: 50%;
+  right: -64px;
+  display: flex;
+  width: 52px;
+  height: 52px;
+  margin-top: -26px;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.35);
+}
+html[dir='rtl'] .lp-shutter { right: auto; left: -64px; }
+
+.lp-shutter b {
+  display: block;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: lp-shutter 9s linear infinite;
+}
+
+.lp-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: #ffffff;
+  pointer-events: none;
+  animation: lp-flash 9s linear infinite;
+}
+
+.lp-reveal {
+  position: absolute;
+  inset: 0;
+  background: #f1f5f9;
+  animation: lp-reveal 9s linear infinite;
+}
+html[dir='rtl'] .lp-reveal { animation-name: lp-reveal-rtl; }
+
+.lp-scanline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  margin-left: -1px;
+  opacity: 0;
+  background: #f5a623;
+  box-shadow: 0 0 14px 3px rgba(245, 166, 35, 0.7);
+  pointer-events: none;
+  animation: lp-scanline 9s linear infinite;
+}
+html[dir='rtl'] .lp-scanline { animation-name: lp-scanline-rtl; }
+
+.lp-snapped {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  animation: lp-snapped 9s ease-out infinite;
+}
+
+@keyframes lp-viewfinder {
+  0%, 6% { opacity: 0; transform: scale(1.08); }
+  14% { opacity: 1; transform: scale(1); }
+  29% { opacity: 1; transform: scale(1); }
+  33% { opacity: 0; transform: scale(1); }
+  100% { opacity: 0; }
+}
+@keyframes lp-shutter {
+  0%, 20% { transform: scale(1); }
+  22% { transform: scale(0.7); }
+  25%, 100% { transform: scale(1); }
+}
+@keyframes lp-flash {
+  0%, 21% { opacity: 0; }
+  22% { opacity: 0.9; }
+  27%, 100% { opacity: 0; }
+}
+@keyframes lp-snapped {
+  0%, 23% { opacity: 0; transform: translate(-50%, 8px); }
+  26% { opacity: 1; transform: translate(-50%, 0); }
+  60% { opacity: 1; transform: translate(-50%, 0); }
+  64%, 100% { opacity: 0; transform: translate(-50%, 0); }
+}
+/* The sweep and the reveal run on the same linear clock, so the plan's edge
+   is always under the line. */
+@keyframes lp-scanline {
+  0%, 32% { left: 0; opacity: 0; }
+  34% { opacity: 1; }
+  63% { opacity: 1; }
+  65%, 100% { left: 100%; opacity: 0; }
+}
+@keyframes lp-scanline-rtl {
+  0%, 32% { left: 100%; opacity: 0; }
+  34% { opacity: 1; }
+  63% { opacity: 1; }
+  65%, 100% { left: 0; opacity: 0; }
+}
+@keyframes lp-reveal {
+  0%, 32% { clip-path: inset(0 100% 0 0); opacity: 1; }
+  65%, 90% { clip-path: inset(0 0 0 0); opacity: 1; }
+  97% { clip-path: inset(0 0 0 0); opacity: 0; }
+  100% { clip-path: inset(0 100% 0 0); opacity: 0; }
+}
+@keyframes lp-reveal-rtl {
+  0%, 32% { clip-path: inset(0 0 0 100%); opacity: 1; }
+  65%, 90% { clip-path: inset(0 0 0 0); opacity: 1; }
+  97% { clip-path: inset(0 0 0 0); opacity: 0; }
+  100% { clip-path: inset(0 0 0 100%); opacity: 0; }
+}
+
+@media (max-width: 520px) {
+  .lp-demo { height: 344px; }
+  .lp-scene { transform: translateX(-50%) scale(0.74); }
+  .lp-shutter { display: none; }
+}
+
+/* No motion: the plan, the result, is shown at once. */
+@media (prefers-reduced-motion: reduce) {
+  .lp-viewfinder,
+  .lp-flash,
+  .lp-snapped,
+  .lp-scanline {
+    animation: none;
+    opacity: 0;
+  }
+  .lp-reveal,
+  html[dir='rtl'] .lp-reveal {
+    animation: none;
+    clip-path: none;
+    opacity: 1;
+  }
+}

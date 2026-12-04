@@ -1,488 +1,534 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Scissors, Camera, TrendingUp, FileText, Layers, Languages, Check, X, Mail, MessageCircle } from 'lucide-react';
+import { Camera, CircleCheck, Mail, MessageCircle, Play } from 'lucide-react';
 import { QatlIALogo } from '@/components/QatlIALogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { LocaleSwitcher, useLocale } from '@/components/LocaleProvider';
-import { SELECTABLE_LOCALES } from '@/i18n';
+import { formatNumber, type Locale } from '@/i18n';
 import { CREDIT_PACKS, PACK_IDS, formatPrice, packPrice } from '@/lib/billing/catalog';
 import { DEFAULT_CURRENCY } from '@/lib/currency';
 import { useCurrency } from '@/components/CurrencySwitcher';
 import { creditPackLabelKeys } from '@/i18n/domain';
 import { SIGNUP_FREE_CREDITS } from '@/lib/billing/policy';
 import { SUPPORT_EMAIL, supportMailto, supportWhatsAppUrl } from '@/lib/support';
+import { whatsappLink } from '@/lib/whatsapp/site-contact';
+import { formatStatForDisplay, type PublicStats } from '@/lib/stats/display';
+import './landing-hero.css';
 
-/** Vision analyses granted on sign-up; optimization and exports stay free. */
+/**
+ * Every figure printed on this page is read from the code or the database
+ * that backs it: the sign-up grant, the billing catalog (`CREDIT_PACKS`), the
+ * daily key figures (public_stats()), and the one real job the hero shows.
+ * Nothing here is a marketing round number.
+ */
 const FREE_VISION_CREDITS = SIGNUP_FREE_CREDITS;
 
 /**
- * Every figure printed on this page is read from the code that enforces it:
- * the sign-up grant above, the billing catalog (`CREDIT_PACKS`), and the list
- * of shipped locales. Nothing here is a marketing round number.
+ * The job the hero demo shows: a real handwritten sheet
+ * (public/landing/fiche-887.png) and the plan QatliA computed for it
+ * (public/landing/plan-887.webp).
  */
-const MAX_PACK = CREDIT_PACKS.atelier_max;
+const DEMO_JOB = { lines: 8, pieces: 27, panelHeightCm: 278, panelWidthCm: 208, costMad: 887.09 } as const;
 
-const STATS = ['waste', 'surface', 'time', 'credits'] as const;
+/**
+ * The « QatliA de A à Z » tutorial on the @Qatlia YouTube channel, one per
+ * language. Played from the start, and only loaded when the visitor clicks.
+ */
+const TUTORIAL_VIDEOS: Record<Locale, string> = {
+  fr: 'rpPj1KqF14I',
+  en: 'gwDckSTtUB4',
+  ar: '_74bs_X2cuE',
+};
 
-/** The navy band's four figures — value from code, label from the catalog. */
-const HERO_STATS = [
-  { key: 'credits', value: String(FREE_VISION_CREDITS) },
-  // The free plan's figure, in the visitor's currency (see `freeValue`).
-  { key: 'free', value: null },
-  { key: 'max', value: MAX_PACK.displayCredits },
-  { key: 'langs', value: String(SELECTABLE_LOCALES.length) },
+/** The four totals shown as « +N »; the offcut value has its own card. */
+const KEY_FIGURES = [
+  { key: 'users', of: (s: PublicStats) => s.users },
+  { key: 'plans', of: (s: PublicStats) => s.plans },
+  { key: 'sheets', of: (s: PublicStats) => s.sheetsRead },
+  { key: 'offcuts', of: (s: PublicStats) => s.reusableOffcuts },
 ] as const;
 
-/** Six things the product really does, in a 3×2 grid, icons all amber. */
-const FEATURES = [
-  { key: 'scan', icon: Camera },
-  { key: 'guillotine', icon: Scissors },
-  { key: 'report', icon: FileText },
-  { key: 'edges', icon: Layers },
-  { key: 'waste', icon: TrendingUp },
-  { key: 'langs', icon: Languages },
+const STEPS = ['one', 'two', 'three', 'four'] as const;
+
+const PROOF = [
+  { key: 'photo', tone: 'text-amber-700 dark:text-brand-400' },
+  { key: 'edges', tone: 'text-slate-900 dark:text-white' },
+  { key: 'pdf', tone: 'text-emerald-700 dark:text-emerald-400' },
 ] as const;
 
-const STEPS = [
-  { key: 'one', number: '1' },
-  { key: 'two', number: '2' },
-  { key: 'three', number: '3' },
+const VIDEO_CHECKS = ['handwritten', 'edges', 'failed'] as const;
+
+const FAQ = [
+  ['q5', 'a5'], ['q1', 'a1'], ['q2', 'a2'], ['q3', 'a3'], ['q4', 'a4'], ['q6', 'a6'],
 ] as const;
 
-/** Eyebrow + heading + blueprint rule, shared by every section header. */
-function SectionHeading({ eyebrow, title }: { eyebrow: string; title: string }) {
+/** Line icons drawn for this page (amber, 18 px), one per feature. */
+const FEATURE_ICONS = {
+  kerf: <path d="M4 4v16M20 4v16M9 12h6" />,
+  grain: <path strokeLinecap="round" d="M3 8c3-2 6 2 9 0s6-2 9 0M3 13c3-2 6 2 9 0s6-2 9 0M3 18c3-2 6 2 9 0s6-2 9 0" />,
+  edges: (
+    <>
+      <rect x="4" y="6" width="16" height="12" strokeDasharray="3 3" />
+      <path d="M4 6v12M4 6h16" strokeWidth="3" />
+    </>
+  ),
+  waste: (
+    <>
+      <rect x="3" y="4" width="18" height="16" />
+      <path d="M12 4v16M3 12h9" />
+      <path d="M15 15h3v3" strokeDasharray="2 2" />
+    </>
+  ),
+  report: <path strokeLinejoin="round" d="M6 2h9l5 5v15H6zM15 2v5h5M9 13h8M9 17h6" />,
+  langs: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />
+    </>
+  ),
+} as const;
+
+const FEATURES = Object.keys(FEATURE_ICONS) as (keyof typeof FEATURE_ICONS)[];
+
+const h2Class = 'text-[28px] sm:text-[32px] leading-[1.15] font-extrabold tracking-[-0.025em] text-slate-900 dark:text-white';
+const subClass = 'mt-2.5 text-base leading-relaxed text-slate-600 dark:text-slate-400';
+const cardClass = 'rounded-lg border border-slate-200 bg-white dark:border-studio-border dark:bg-studio-panel';
+const btnBase = 'inline-flex items-center justify-center gap-2 rounded-md font-mono font-bold whitespace-nowrap transition-colors';
+const btnAmber = `${btnBase} bg-amber-700 text-white hover:bg-amber-800 dark:bg-brand-400 dark:text-slate-950 dark:hover:bg-brand-500`;
+const btnLine = `${btnBase} bg-white text-slate-900 font-medium ring-1 ring-inset ring-slate-300 hover:bg-slate-100 dark:bg-transparent dark:text-slate-100 dark:ring-studio-border dark:hover:bg-studio-field`;
+
+/** The tutorial in the page's language: a poster first, the YouTube player once clicked. */
+function TutorialVideo({ locale }: { locale: Locale }) {
+  const { t } = useLocale();
+  const videoId = TUTORIAL_VIDEOS[locale];
+  const [playing, setPlaying] = useState(false);
+  // Switching language mid-video shows the new language's poster.
+  useEffect(() => setPlaying(false), [videoId]);
+
   return (
-    <div className="text-center mb-12">
-      <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-brand-500 dark:text-brand-400 mb-3 font-mono">{eyebrow}</p>
-      <h2 className="text-3xl sm:text-4xl font-black tracking-[-0.02em] text-slate-900 dark:text-white">{title}</h2>
-      <div aria-hidden="true" className="mx-auto mt-4 flex items-center justify-center gap-1.5">
-        <span className="h-px w-10 bg-studio-border" />
-        <span className="h-1.5 w-1.5 rounded-full bg-brand-400" />
-        <span className="h-px w-10 bg-studio-border" />
+    <div id="video" className="relative scroll-mt-24 aspect-video lg:aspect-auto lg:min-h-[360px] overflow-hidden bg-slate-900" data-testid="tutorial-video">
+      {playing ? (
+        <iframe
+          className="absolute inset-0 h-full w-full"
+          src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&start=0&rel=0`}
+          title={t('video.posterTitle')}
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          allowFullScreen
+        />
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => setPlaying(true)}
+            aria-label={t('video.play')}
+            className="group absolute inset-0 flex flex-col items-center justify-center gap-4 text-center"
+          >
+            <img src="/landing/video-poster.webp" alt="" className="absolute inset-0 h-full w-full object-cover opacity-20" loading="lazy" />
+            <span className="relative flex h-[76px] w-[76px] items-center justify-center rounded-full bg-brand-400 shadow-2xl shadow-black/50 transition-transform group-hover:scale-105">
+              <Play className="h-[30px] w-[30px] fill-slate-900 text-slate-900" aria-hidden="true" />
+            </span>
+            <span className="relative px-6">
+              <span className="block text-xl font-bold tracking-[-0.01em] text-white">{t('video.posterTitle')}</span>
+              <span className="mt-1.5 block font-mono text-xs text-slate-300">{t('video.posterSub')}</span>
+            </span>
+          </button>
+          <a
+            href={`https://www.youtube.com/watch?v=${videoId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="absolute bottom-3.5 start-4 inline-flex items-center gap-2 rounded bg-slate-900/75 px-2.5 py-1.5 font-mono text-[11px] text-white hover:bg-slate-900"
+          >
+            <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true">
+              <rect width="16" height="12" rx="3" fill="#FF0000" />
+              <path d="M6.5 3.5v5l4-2.5z" fill="#FFFFFF" />
+            </svg>
+            {t('video.youtube')}
+          </a>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The hero card: the real sheet is photographed, then its cutting plan sweeps in over it. */
+function HeroDemo() {
+  const { t, locale } = useLocale();
+  const panel = { size: `${DEMO_JOB.panelHeightCm} × ${DEMO_JOB.panelWidthCm}` };
+  const cost = formatNumber(locale, DEMO_JOB.costMad, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  return (
+    <div className={`${cardClass} overflow-hidden border-slate-300 shadow-[0_20px_40px_-24px_rgba(15,23,42,0.35)]`} data-testid="hero-demo">
+      <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-slate-200 bg-slate-100 px-4 py-2 font-mono text-[11px] dark:border-studio-border dark:bg-studio-field">
+        <span className="font-bold uppercase text-amber-700 dark:text-brand-400">{t('hero.demo.strip')}</span>
+        <span className="font-semibold text-emerald-700 dark:text-emerald-400">{t('hero.demo.noTyping')}</span>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-slate-200 px-4 py-2.5 dark:border-studio-border">
+        <span className="flex items-center gap-2 font-mono text-xs font-semibold text-slate-900 dark:text-white">
+          <span className="h-2 w-2 rounded-full bg-emerald-700" aria-hidden="true" />
+          {t('hero.demo.realResult', panel)}
+        </span>
+        <span className="font-mono text-[11px] text-slate-600 dark:text-slate-400">{t('hero.demo.flow')}</span>
+      </div>
+
+      <div className="lp-demo mx-4 my-3 rounded-md border border-slate-300 dark:border-studio-border">
+        <div className="lp-scene" dir="ltr">
+          <img
+            src="/landing/fiche-887.png"
+            alt={t('hero.demo.sheetAlt', { lines: DEMO_JOB.lines })}
+            width={410}
+            height={465}
+            className="lp-sheet"
+          />
+        </div>
+        <span className="absolute top-2.5 start-2.5 rounded bg-slate-900/80 px-2 py-1 font-mono text-[10px] font-bold uppercase text-white">
+          {t('hero.demo.sheetChip')}
+        </span>
+        <div className="lp-viewfinder" aria-hidden="true">
+          <i className="tl" />
+          <i className="tr" />
+          <i className="bl" />
+          <i className="br" />
+          <span className="lp-shutter"><b /></span>
+        </div>
+        <span className="lp-flash" aria-hidden="true" />
+        <div className="lp-reveal">
+          <div className="lp-scene" dir="ltr">
+            <div className="lp-plan">
+              <img
+                src="/landing/plan-887.webp"
+                alt={t('hero.demo.planAlt', { pieces: DEMO_JOB.pieces })}
+                width={897}
+                height={1054}
+              />
+            </div>
+          </div>
+          <span className="absolute top-2.5 start-2.5 rounded bg-amber-700 px-2 py-1 font-mono text-[10px] font-bold uppercase text-white">
+            {t('hero.demo.planChip')}
+          </span>
+        </div>
+        <span className="lp-scanline" aria-hidden="true" />
+        <span className="lp-snapped inline-flex items-center gap-2 rounded-full bg-emerald-700 px-3 py-1.5 font-mono text-[11px] font-bold text-white shadow-lg" aria-hidden="true">
+          <Camera className="h-[15px] w-[15px]" strokeWidth={2.2} />
+          {t('hero.demo.snapped')}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-slate-200 px-4 pb-3.5 pt-2.5 font-mono text-[11px] dark:border-studio-border">
+        <span className="text-slate-600 dark:text-slate-400">{t('hero.demo.summary', { lines: DEMO_JOB.lines, pieces: DEMO_JOB.pieces })}</span>
+        <span className="font-bold text-amber-700 dark:text-brand-400">{t('hero.demo.cost', { amount: cost })}</span>
       </div>
     </div>
   );
 }
 
-/** One line of a pricing card: amber check for what is included, grey cross for what is not. */
-function PlanLine({ children, included = true }: { children: React.ReactNode; included?: boolean }) {
+/** The daily key figures; a figure the database could not give is left out, and the section with none. */
+function KeyFigures({ stats }: { stats: PublicStats }) {
+  const { t, locale } = useLocale();
+  const figures = KEY_FIGURES.map((f) => ({ key: f.key, text: formatStatForDisplay(f.of(stats), locale) })).filter(
+    (f): f is { key: (typeof KEY_FIGURES)[number]['key']; text: string } => f.text !== null,
+  );
+  const value = formatStatForDisplay(stats.reusableOffcutValueMad, locale);
+  const basis = stats.offcutValueBasis;
+
   return (
-    <li className={`flex items-center gap-3 ${included ? 'text-slate-800 dark:text-slate-200' : 'text-slate-400 dark:text-slate-500'}`}>
-      {included ? (
-        <Check className="w-4 h-4 shrink-0 text-brand-500 dark:text-brand-400" aria-hidden="true" />
-      ) : (
-        <X className="w-4 h-4 shrink-0" aria-hidden="true" />
-      )}
-      {children}
-    </li>
+    <section id="chiffres" className="scroll-mt-20 border-b border-slate-200 bg-white dark:border-studio-border dark:bg-studio-panel/40">
+      <div className="mx-auto max-w-[1240px] px-6 py-14">
+        <h2 className="text-[22px] font-bold tracking-[-0.01em] text-slate-900 dark:text-white">{t('stats.title')}</h2>
+        <p className="mt-1.5 font-mono text-xs text-slate-600 dark:text-slate-400">{t('stats.subtitle')}</p>
+        <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 lg:auto-cols-fr lg:grid-flow-col" data-testid="key-figures">
+          {figures.map((f) => (
+            <div key={f.key} className={`${cardClass} px-[18px] pb-4 pt-[18px]`}>
+              <p className="text-[13px] text-slate-700 dark:text-slate-300">{t(`stats.${f.key}.label`)}</p>
+              <p className="mt-2.5 font-mono text-[28px] font-semibold tabular-nums text-slate-900 dark:text-white">{f.text}</p>
+              <p className="mt-2 font-mono text-[11px] text-slate-600 dark:text-slate-400">{t(`stats.${f.key}.hint`)}</p>
+            </div>
+          ))}
+          {value && (
+            <div className="col-span-2 rounded-lg border border-emerald-700/35 bg-emerald-50 px-[18px] pb-4 pt-[18px] md:col-span-1 dark:border-emerald-400/30 dark:bg-emerald-950/40">
+              <p className="text-[13px] text-emerald-900 dark:text-emerald-200">{t('stats.value.label')}</p>
+              <p className="mt-2.5 whitespace-nowrap font-mono text-[28px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                {value}
+                <span className="ms-1.5 text-[15px]">{t('stats.value.unit')}</span>
+              </p>
+              <p className="mt-2 font-mono text-[11px] text-emerald-900 dark:text-emerald-200">{t('stats.value.hint')}</p>
+            </div>
+          )}
+        </div>
+        {value && (
+          <p className="mt-4 font-mono text-[11px] text-slate-600 dark:text-slate-400">
+            {t('stats.valueNote', {
+              price: formatNumber(locale, basis.panelPriceMad),
+              size: `${basis.panelHeightCm} × ${basis.panelWidthCm}`,
+            })}
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
 
 /** `homeHref`: where the logo leads — the Arabic page links back to itself, not to /. */
-export default function LandingPage({ homeHref = '/' }: { homeHref?: string }) {
-  const { t } = useLocale();
+export default function LandingPage({ homeHref = '/', stats = null }: { homeHref?: string; stats?: PublicStats | null }) {
+  const { t, locale } = useLocale();
   // Prices in the visitor's currency (from their country, or their choice);
   // dirhams in the server render, the home market's.
   const currency = useCurrency().currency ?? DEFAULT_CURRENCY;
-  const freeValue = currency === 'EUR' ? '0 €' : currency === 'USD' ? '$0' : '0 MAD';
+  const showFigures =
+    stats !== null &&
+    (KEY_FIGURES.some((f) => formatStatForDisplay(f.of(stats), locale) !== null) ||
+      formatStatForDisplay(stats.reusableOffcutValueMad, locale) !== null);
+
+  const navLinks = [
+    ...(showFigures ? [{ href: '#chiffres', label: t('nav.keyFigures') }] : []),
+    { href: '#comment-ca-marche', label: t('nav.howItWorks') },
+    { href: '#tarifs', label: t('nav.pricing') },
+    { href: '#faq', label: t('nav.faq') },
+  ];
 
   return (
-    <div className="min-h-screen bg-studio-canvas text-slate-900 dark:text-slate-100 font-body antialiased overflow-x-hidden">
+    <div className="lp-root min-h-screen overflow-x-hidden bg-slate-50 font-body text-slate-900 antialiased dark:bg-studio-canvas dark:text-slate-100">
       {/* Navigation — wraps to two tidy rows on narrow screens instead of
-          clipping: nothing is ever cut off-canvas. The anchor nav only appears
-          from `md` up, so the mobile two-row layout is untouched. */}
-      <header className="sticky top-0 z-50 border-b border-studio-border/50 bg-studio-canvas/70 backdrop-blur-2xl">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 sm:px-10 py-2.5 sm:py-0 sm:h-16">
-          <Link href={homeHref} className="flex items-center gap-2 shrink-0 mr-auto md:mr-4" aria-label={t('nav.brandAria')}>
+          clipping. The anchor nav only appears from `md` up. */}
+      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/90 backdrop-blur-xl dark:border-studio-border dark:bg-studio-canvas/80">
+        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2.5 sm:h-16 sm:px-6 sm:py-0">
+          <Link href={homeHref} className="me-auto flex shrink-0 items-center gap-2 md:me-6" aria-label={t('nav.brandAria')}>
             <div className="text-brand-400"><QatlIALogo size="md" /></div>
-            <span className="font-display font-extrabold text-lg tracking-tight text-slate-900 dark:text-white">QatliA</span>
+            <span className="font-mono text-lg font-bold tracking-[-0.02em] text-slate-900 dark:text-white">
+              Qatli<span className="text-amber-700 dark:text-brand-400">A</span>
+            </span>
           </Link>
-          {/* Only the two sections that exist get an anchor — no dead FAQ link. */}
-          <nav className="hidden md:flex items-center gap-6 md:mr-auto">
-            <a href="#fonctionnalites" className="text-sm font-medium text-slate-600 hover:text-brand-500 dark:text-slate-300 dark:hover:text-brand-400 transition-colors">
-              {t('nav.features')}
-            </a>
-            <a href="#tarifs" className="text-sm font-medium text-slate-600 hover:text-brand-500 dark:text-slate-300 dark:hover:text-brand-400 transition-colors">
-              {t('nav.pricing')}
-            </a>
+          <nav className="hidden items-center gap-7 md:me-auto md:flex">
+            {navLinks.map((link) => (
+              <a key={link.href} href={link.href} className="text-sm font-medium text-slate-600 transition-colors hover:text-amber-700 dark:text-slate-300 dark:hover:text-brand-400">
+                {link.label}
+              </a>
+            ))}
           </nav>
-          <Link href="/auth/login" className="text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors whitespace-nowrap">
+          <Link href="/auth/login" className="whitespace-nowrap text-xs font-medium text-slate-600 transition-colors hover:text-slate-900 sm:text-sm dark:text-slate-300 dark:hover:text-white">
             {t('nav.login')}
           </Link>
           <LocaleSwitcher />
           <ThemeToggle className="hidden sm:inline-flex" />
-          <Link
-            href="/atelier"
-            className="ml-auto sm:ml-0 px-3.5 sm:px-5 py-2.5 rounded-xl bg-brand-400 hover:bg-brand-500 text-slate-950 font-black text-xs sm:text-sm transition-all shadow-lg shadow-brand-500/20 active:scale-95 whitespace-nowrap shrink-0"
-          >
+          <Link href="/atelier" className={`${btnAmber} ms-auto shrink-0 px-3.5 py-2 text-xs sm:ms-0`}>
             <span className="sm:hidden">{t('nav.tryFreeShort')}</span>
             <span className="hidden sm:inline">{t('nav.tryFree')}</span>
           </Link>
         </div>
       </header>
 
-      <section className="relative pt-24 pb-20 sm:pt-32 sm:pb-28 px-6 sm:px-10">
-        <div className="absolute inset-0 bg-[radial-gradient(800px_circle_at_50%_-100px,rgba(245,166,35,0.08),transparent_70%)] pointer-events-none" />
-        <div className="max-w-4xl mx-auto text-center relative">
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FEF3E2] dark:bg-brand-400/10 border border-brand-500/30 text-amber-700 dark:text-brand-400 text-xs font-bold mb-6">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-400 animate-pulse" />
-            {t('hero.badge')}
-          </div>
-
-          {/* MIX: tighter tracking + a blueprint rule under the highlight line */}
-          <h1 className="text-4xl sm:text-5xl lg:text-7xl font-black tracking-[-0.03em] text-slate-900 dark:text-white leading-[1.02]">
-            {t('hero.titleLead')}
-            <br />
-            <span className="text-brand-400 underline decoration-brand-500/40 decoration-[3px] underline-offset-8">{t('hero.titleHighlight')}</span>
-          </h1>
-
-          {/* Action slogan directly under the headline (user directive) */}
-          <p className="mt-5 text-lg sm:text-2xl font-black tracking-tight text-brand-500 dark:text-brand-400">
-            {t('hero.actionSlogan')}
-          </p>
-
-          <p className="mt-6 text-base sm:text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto leading-relaxed">
-            {t('hero.subtitle')}
-          </p>
-
-          {/* Slogan 1: gain in two beats, second beat highlighted in brand color */}
-          <p className="mt-7 text-lg sm:text-2xl font-black tracking-tight text-slate-800 dark:text-slate-200">
-            {t('hero.taglineGain')}{' '}
-            <span className="text-brand-500 dark:text-brand-400">{t('hero.taglineSave')}</span>
-          </p>
-
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link
-              href="/atelier"
-              className="group px-8 py-4 rounded-2xl bg-brand-400 hover:bg-brand-500 text-slate-950 font-black text-base transition-all shadow-xl shadow-brand-500/25 active:scale-[0.98] flex items-center gap-2.5"
-            >
-              <Scissors className="w-5 h-5" />
-              {t('hero.ctaPrimary')}
-              <ArrowRight className="w-4 h-4 rtl:rotate-180 ltr:group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform" />
-            </Link>
-            <Link
-              href="/auth/login"
-              className="px-8 py-4 rounded-2xl border border-studio-border hover:border-studio-border-hover text-slate-700 dark:text-slate-300 font-bold text-base transition-all"
-            >
-              {t('hero.ctaSecondary')}
-            </Link>
-          </div>
-
-          <p className="mt-4 text-[11px] text-slate-600">
-            {t('hero.note', { count: FREE_VISION_CREDITS })}
-          </p>
-
-          {/* Product screenshot (real app capture) in a framed instrument window,
-              like the Stitch mix hero: soft amber glow + fine border + browser dot. */}
-          <div className="relative mt-14 max-w-3xl mx-auto">
-            <div aria-hidden="true" className="absolute -inset-6 bg-[radial-gradient(400px_circle_at_50%_30%,rgba(245,166,35,0.14),transparent_70%)] pointer-events-none" />
-            <div className="relative rounded-2xl border border-studio-border bg-white shadow-2xl shadow-slate-900/10 overflow-hidden">
-              {/* window chrome bar */}
-              <div className="flex items-center gap-1.5 px-4 py-2.5 bg-studio-field/70 border-b border-studio-border">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-400/80" />
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80" />
-                <span className="ms-3 text-[10px] font-mono text-slate-500" dir="ltr">qatlia.ma — atelier</span>
-              </div>
-              <img
-                src="/hero-atelier.webp"
-                alt={t('hero.screenshotAlt')}
-                width={810}
-                height={770}
-                className="w-full h-auto block"
-                loading="eager"
-              />
+      {/* Hero — the promise on one side, the proof on the other: the real
+          sheet photographed and turned into its cutting plan. */}
+      <section className="lp-grid border-b border-slate-200 dark:border-studio-border">
+        <div className="mx-auto grid max-w-[1240px] items-center gap-12 px-6 pb-16 pt-12 sm:pb-20 sm:pt-[72px] lg:grid-cols-2 lg:gap-14">
+          <div>
+            <span className="inline-flex items-center rounded border border-amber-700/30 bg-[#FDF3E7] px-3 py-1 font-mono text-xs font-semibold text-amber-700 dark:bg-brand-400/10 dark:text-brand-400">
+              {t('hero.badge')}
+            </span>
+            <h1 className="mt-6 text-[36px] font-extrabold leading-[1.04] tracking-[-0.035em] text-slate-900 sm:text-5xl lg:text-[44px] xl:text-5xl dark:text-white">
+              {t('hero.titleLead')}
+              <br />
+              <span className="text-amber-700 xl:whitespace-nowrap dark:text-brand-400">{t('hero.titleHighlight')}</span>
+            </h1>
+            <p className="mt-6 max-w-[520px] text-lg leading-relaxed text-slate-600 dark:text-slate-400">{t('hero.subtitle')}</p>
+            <div className="mt-8 flex flex-wrap gap-2.5">
+              <Link href="/atelier" className={`${btnAmber} px-4 py-3 text-[13px]`}>
+                <Camera className="h-[18px] w-[18px]" aria-hidden="true" />
+                {t('hero.ctaPrimary')}
+              </Link>
+              <a href="#video" className={`${btnLine} px-4 py-3 text-[13px]`}>
+                <Play className="h-4 w-4 fill-amber-700 text-amber-700 dark:fill-brand-400 dark:text-brand-400" aria-hidden="true" />
+                {t('hero.ctaVideo')}
+              </a>
             </div>
+            <p className="mt-3 text-[13px] text-slate-600 dark:text-slate-400">{t('hero.note', { count: FREE_VISION_CREDITS })}</p>
+            <dl className="mt-8 grid max-w-[520px] grid-cols-3 gap-4 border-t border-slate-300 pt-5 dark:border-studio-border">
+              {PROOF.map((p) => (
+                <div key={p.key} className="flex flex-col-reverse">
+                  <dt className="mt-1 font-mono text-[11px] text-slate-600 dark:text-slate-400">{t(`hero.proof.${p.key}.label`)}</dt>
+                  <dd className={`font-mono text-lg font-bold sm:text-xl ${p.tone}`}>{t(`hero.proof.${p.key}.value`)}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
+          <HeroDemo />
         </div>
       </section>
 
-      {/* Slogan 2 band: three action beats, oversized typographic treatment.
-          Only the final word carries the brand color — works identically for
-          FR / EN / AR without relying on sentence punctuation.
-          Under it, the Stitch stats row: four figures, every one of them read
-          from code (sign-up grant, billing catalog, shipped locales). */}
-      {/* MIX: deep-navy band, saw-tooth top edge (industrial cue), white type */}
-      <section className="relative bg-[#0F172A] dark:bg-[#060B14] py-12 px-6 sm:px-10 overflow-hidden">
-        {/* Saw-tooth divider along the top — echoes the saw-blade logo. The
-            triangles carry the color of the section *above* (the hero canvas),
-            otherwise they vanish into the band they sit in. */}
-        <svg aria-hidden="true" className="absolute top-0 left-0 w-full h-2 text-white dark:text-[#060B14]" preserveAspectRatio="none" viewBox="0 0 120 8">
-          <path d="M0 8 L6 0 L12 8 Z" fill="currentColor" />
-          {Array.from({ length: 9 }, (_, i) => (
-            <path key={i} d={`M${(i + 1) * 12} 8 L${(i + 1) * 12 + 6} 0 L${(i + 1) * 12 + 12} 8 Z`} fill="currentColor" transform={`translate(0,0)`} />
-          ))}
-        </svg>
-        {(() => {
-          const slogan = t('hero.actionSlogan');
-          const words = slogan.split(' ');
-          const last = words.pop() ?? '';
-          return (
-            <p className="max-w-5xl mx-auto text-center text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white leading-tight pt-2">
-              {words.join(' ')}{' '}
-              <span className="text-brand-400">{last}</span>
-            </p>
-          );
-        })()}
+      {showFigures && stats && <KeyFigures stats={stats} />}
 
-        <div className="max-w-4xl mx-auto mt-10 grid grid-cols-2 sm:grid-cols-4 gap-y-8 sm:divide-x sm:divide-dashed sm:divide-white/10 rtl:sm:divide-x-reverse">
-          {HERO_STATS.map((stat) => (
-            <div key={stat.key} className="text-center px-4">
-              <p className="font-mono text-[28px] sm:text-[32px] leading-none font-bold text-brand-400" dir="ltr">
-                {stat.value ?? freeValue}
-              </p>
-              <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.15em] text-slate-400 leading-tight">
-                {t(`hero.stats.${stat.key}`)}
-              </p>
+      {/* How it works — the tutorial first, then the four steps it walks through. */}
+      <section id="comment-ca-marche" className="scroll-mt-20 border-b border-slate-200 dark:border-studio-border">
+        <div className="mx-auto max-w-[1240px] px-6 py-20 sm:py-[88px]">
+          <h2 className={h2Class}>{t('steps.title')}</h2>
+          <p className={subClass}>{t('steps.subtitle')}</p>
+          <div className={`${cardClass} mt-9 grid overflow-hidden border-slate-300 lg:grid-cols-[1.15fr_1fr]`}>
+            <TutorialVideo locale={locale} />
+            <div className="flex flex-col justify-center px-6 py-8 sm:px-9 sm:py-10">
+              <h3 className="text-[22px] font-bold leading-tight tracking-[-0.02em] text-slate-900 sm:text-[26px] dark:text-white">{t('video.title')}</h3>
+              <p className="mt-4 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">{t('video.body')}</p>
+              <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2">
+                {VIDEO_CHECKS.map((key) => (
+                  <li key={key} className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    <CircleCheck className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
+                    {t(`video.checks.${key}`)}
+                  </li>
+                ))}
+              </ul>
             </div>
-          ))}
+          </div>
+          <ol className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="steps-list">
+            {STEPS.map((step) => (
+              <li key={step} className={`${cardClass} px-[22px] pb-6 pt-[22px]`}>
+                <span className="font-mono text-xs font-bold text-amber-700 dark:text-brand-400">{t(`steps.${step}.tag`)}</span>
+                <h3 className="mt-3.5 text-[17px] font-bold text-slate-900 dark:text-white">{t(`steps.${step}.title`)}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{t(`steps.${step}.desc`)}</p>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
-      <section className="max-w-5xl mx-auto px-6 sm:px-10 pt-14 pb-20">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {STATS.map((stat) => (
-            <div key={stat} className="relative p-4 pt-5 rounded-2xl bg-studio-panel/50 border border-studio-border/70 text-center overflow-hidden">
-              {/* MIX: amber top rule — technical measurement cue */}
-              <span aria-hidden="true" className="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-0.5 bg-brand-500/70 rounded-full" />
-              {/* Non-numeric wording by design: the only figure left here is the
-                  credit grant, which the sign-up flow really applies. Measured
-                  optimizer numbers live in docs/optimizer-benchmark.md, which is
-                  not a web route, so no link is offered rather than a broken one. */}
-              <p className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight font-mono">
-                {t(`stats.${stat}.title`, { count: FREE_VISION_CREDITS })}
-              </p>
-              <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-tight">
-                {t(`stats.${stat}.label`)}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Features — 6 cards, 3×2 on desktop, on the alternate surface that gives
-          the page its Stitch rhythm (white → navy → #F8FAFC → white). */}
-      <section id="fonctionnalites" className="bg-[#F8FAFC] dark:bg-[#0B1424] border-y border-studio-border/60 px-6 sm:px-10 py-20 sm:py-24">
-        <div className="max-w-6xl mx-auto">
-          <SectionHeading eyebrow={t('features.eyebrow')} title={t('features.title')} />
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {FEATURES.map((feat) => (
-              <div key={feat.key} className="group p-8 rounded-2xl bg-white dark:bg-studio-panel border border-studio-border hover:border-brand-400 transition-colors shadow-sm space-y-4">
-                <span className="shrink-0 w-12 h-12 rounded-xl bg-brand-300 dark:bg-brand-400/10 border border-brand-500/20 text-brand-500 dark:text-brand-400 flex items-center justify-center">
-                  <feat.icon className="w-6 h-6" />
+      <section id="fonctionnalites" className="scroll-mt-20 border-b border-slate-200 bg-white dark:border-studio-border dark:bg-studio-panel/40">
+        <div className="mx-auto max-w-[1240px] px-6 py-20 sm:py-[88px]">
+          <h2 className={h2Class}>{t('features.title')}</h2>
+          <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map((key) => (
+              <article key={key} className="rounded-lg border border-slate-200 bg-slate-50 p-6 dark:border-studio-border dark:bg-studio-panel">
+                <span className="flex h-[34px] w-[34px] items-center justify-center rounded-md bg-amber-700/10 text-amber-700 dark:bg-brand-400/10 dark:text-brand-400" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    {FEATURE_ICONS[key]}
+                  </svg>
                 </span>
-                <h3 className="font-bold text-slate-900 dark:text-white text-xl tracking-[-0.01em]">{t(`features.${feat.key}.title`)}</h3>
-                <p className="text-base text-slate-600 dark:text-slate-400 leading-relaxed">{t(`features.${feat.key}.desc`)}</p>
+                <h3 className="mt-4 text-[17px] font-bold text-slate-900 dark:text-white">{t(`features.${key}.title`)}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{t(`features.${key}.desc`)}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Pricing — prices and allowances are read from src/lib/billing/catalog.ts,
+          in the visitor's currency, so a card can never quote an amount the
+          checkout does not charge. The highlighted pack is the catalog's. */}
+      <section id="tarifs" className="scroll-mt-20 border-b border-slate-200 dark:border-studio-border">
+        <div className="mx-auto max-w-[1240px] px-6 py-20 sm:py-[88px]">
+          <h2 className={h2Class}>{t('pricing.title')}</h2>
+          <p className={subClass}>{t('pricing.subtitle')}</p>
+          <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="pricing-packs">
+            {PACK_IDS.map((id) => {
+              const pack = CREDIT_PACKS[id];
+              const labels = creditPackLabelKeys(id);
+              const price = packPrice(pack, currency);
+              const perAnalysis = Math.round((price / pack.credits) * 100) / 100;
+              return (
+                <article
+                  key={id}
+                  className={`flex flex-col rounded-lg bg-white dark:bg-studio-panel ${
+                    pack.highlight
+                      ? 'border-2 border-amber-700 p-[22px] shadow-[0_16px_32px_-20px_rgba(180,83,9,0.45)] dark:border-brand-400'
+                      : 'border border-slate-200 p-6 dark:border-studio-border'
+                  }`}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className={`font-mono text-xs font-bold uppercase ${pack.highlight ? 'text-amber-700 dark:text-brand-400' : 'text-slate-600 dark:text-slate-400'}`}>
+                      {t(labels.name)}
+                    </span>
+                    {pack.highlight && (
+                      <span className="rounded bg-amber-700 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-white dark:bg-brand-400 dark:text-slate-950">
+                        {t('pricing.popular')}
+                      </span>
+                    )}
+                  </span>
+                  <p className="mt-4 font-mono text-[34px] font-semibold leading-none tabular-nums text-slate-900 dark:text-white" dir="ltr" translate="no">
+                    {formatPrice(price, currency)}
+                  </p>
+                  <p className="mt-2 font-mono text-xs text-slate-600 dark:text-slate-400">
+                    {t('pricing.perAnalysis', { count: pack.displayCredits, price: formatPrice(perAnalysis, currency) })}
+                  </p>
+                  <p className="mt-3.5 min-h-[44px] flex-grow text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                    {t(labels.description, { count: pack.credits })}
+                  </p>
+                  <Link href="/credits" className={`${pack.highlight ? btnAmber : btnLine} mt-5 px-3.5 py-2.5 text-[13px]`}>
+                    {t('pricing.packCta')}
+                  </Link>
+                </article>
+              );
+            })}
+          </div>
+          <div className={`${cardClass} mt-4 flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:gap-5`}>
+            <span className="font-mono text-xs font-bold uppercase text-emerald-700 dark:text-emerald-400">{t('pricing.freeName')}</span>
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">{t('pricing.freeLine', { count: FREE_VISION_CREDITS })}</p>
+            <Link href="/signup" className={`${btnLine} px-3.5 py-2 text-[13px] sm:ms-auto`}>
+              {t('pricing.freeCta')}
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ — verifiable answers only: every entry describes real app behaviour. */}
+      <section id="faq" className="scroll-mt-20 border-b border-slate-200 bg-white dark:border-studio-border dark:bg-studio-panel/40">
+        <div className="mx-auto grid max-w-[1240px] gap-10 px-6 py-20 sm:py-[88px] lg:grid-cols-[0.8fr_1.2fr] lg:gap-14">
+          <div>
+            <h2 className={h2Class}>{t('faq2.title')}</h2>
+            <p className={subClass}>{t('faq2.subtitle')}</p>
+            <p className="mt-5 flex flex-wrap gap-2.5">
+              <a href={supportWhatsAppUrl(t('support.prefill'))} target="_blank" rel="noopener noreferrer" className={`${btnLine} px-3.5 py-2 text-[13px]`}>
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                WhatsApp
+              </a>
+              <a href={supportMailto()} dir="ltr" className={`${btnLine} px-3.5 py-2 text-[13px]`}>
+                <Mail className="h-4 w-4" aria-hidden="true" />
+                {SUPPORT_EMAIL}
+              </a>
+            </p>
+          </div>
+          <div className="border-b border-slate-200 dark:border-studio-border">
+            {FAQ.map(([q, a]) => (
+              <div key={q} className="border-t border-slate-200 py-5 dark:border-studio-border">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">{t(`faq2.${q}`)}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{t(`faq2.${a}`)}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* How it works */}
-      <section className="max-w-4xl mx-auto px-6 sm:px-10 py-20 sm:py-24">
-        <SectionHeading eyebrow={t('steps.eyebrow')} title={t('steps.title')} />
-
-        <div className="grid sm:grid-cols-3 gap-6">
-          {STEPS.map((item) => (
-            <div key={item.key} className="relative p-6 rounded-2xl bg-studio-panel/50 border border-studio-border/70 text-center space-y-3">
-              <span className="inline-flex w-10 h-10 rounded-xl bg-brand-400 text-slate-950 font-black text-lg items-center justify-center">
-                {item.number}
-              </span>
-              <h3 className="font-black text-slate-900 dark:text-white">{t(`steps.${item.key}.title`)}</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{t(`steps.${item.key}.desc`)}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Pricing — Stitch card anatomy, QatlIA figures. Prices and allowances are
-          read from src/lib/billing/catalog.ts so a card can never quote an amount
-          the checkout does not charge. No "priority exports" tier: every export
-          is free on every plan. */}
-      <section id="tarifs" className="bg-[#F8FAFC] dark:bg-[#0B1424] border-y border-studio-border/60 px-6 sm:px-10 py-20 sm:py-24">
-        <div className="max-w-6xl mx-auto">
-          <SectionHeading eyebrow={t('pricing.eyebrow')} title={t('pricing.title', { count: FREE_VISION_CREDITS })} />
-
-          {/* Free plan — the sign-up grant, as a band above the paid packs. */}
-          <div className="flex flex-col md:flex-row md:items-center gap-6 p-6 sm:p-8 rounded-2xl bg-white dark:bg-studio-panel border border-studio-border shadow-sm">
-            <div className="md:w-56 shrink-0">
-              <h3 className="text-2xl font-black tracking-[-0.01em] text-slate-900 dark:text-white">{t('pricing.freeName')}</h3>
-              <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">{t('pricing.freeDesc', { count: FREE_VISION_CREDITS })}</p>
-              <p className="mt-4 font-mono text-[32px] leading-none font-bold text-slate-900 dark:text-white" dir="ltr" translate="no">
-                {freeValue}
-              </p>
-            </div>
-            <ul className="flex-grow grid sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-              <PlanLine>{t('pricing.freeOptimize')}</PlanLine>
-              <PlanLine>{t('pricing.freeExports')}</PlanLine>
-              {/* The free tier DOES include the sign-up credits (audit fix:
-                  'Scan IA désactivé' contradicted the hero offer). The figure
-                  comes from SIGNUP_FREE_CREDITS, never from the locale copy. */}
-              <PlanLine>{t('pricing.freeNoScan', { count: FREE_VISION_CREDITS })}</PlanLine>
-              <PlanLine>{t('pricing.freeCredits', { count: FREE_VISION_CREDITS })}</PlanLine>
-            </ul>
-            <Link
-              href="/signup"
-              className="md:w-56 shrink-0 text-center py-3 rounded-xl border border-studio-border hover:border-studio-border-hover text-slate-800 dark:text-slate-200 font-bold text-sm transition-colors"
-            >
-              {t('pricing.freeCta')}
-            </Link>
+      <section className="mx-auto max-w-[1240px] px-6 py-16 sm:py-[72px]">
+        <div className="flex flex-col gap-8 rounded-xl bg-slate-900 p-8 sm:p-12 lg:flex-row lg:items-center lg:justify-between lg:gap-10 dark:bg-[#0B1424] dark:ring-1 dark:ring-studio-border">
+          <div>
+            <h2 className="text-[28px] font-extrabold leading-[1.15] tracking-[-0.025em] text-white sm:text-[32px]">{t('finalCta.title')}</h2>
+            <p className="mt-3 max-w-[560px] text-base leading-relaxed text-slate-300">{t('finalCta.body', { count: FREE_VISION_CREDITS })}</p>
           </div>
-
-          {/* Every pack sold, in catalog order; the highlighted one is the
-              catalog's `highlight`, not a choice made here. */}
-          <div className="mt-6 grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {PACK_IDS.map((id) => {
-              const pack = CREDIT_PACKS[id];
-              const labels = creditPackLabelKeys(id);
-              return (
-                <div
-                  key={id}
-                  className={`relative flex flex-col p-6 rounded-2xl bg-white dark:bg-studio-panel ${
-                    pack.highlight
-                      ? 'border-2 border-brand-400 shadow-xl shadow-brand-500/10'
-                      : 'border border-studio-border shadow-sm'
-                  }`}
-                >
-                  {pack.highlight && (
-                    <span className="absolute -top-3 end-6 px-3 py-1 rounded-full bg-brand-400 text-slate-950 font-mono text-[10px] font-bold uppercase tracking-[0.12em]">
-                      {t('pricing.popular')}
-                    </span>
-                  )}
-                  <h3 className="text-lg font-black tracking-[-0.01em] text-slate-900 dark:text-white">{t(labels.name)}</h3>
-                  <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">{t(labels.description, { count: pack.credits })}</p>
-                  <p className="mt-6 font-mono text-[36px] leading-none font-bold text-slate-900 dark:text-white" dir="ltr" translate="no">
-                    {formatPrice(packPrice(pack, currency), currency)}
-                  </p>
-                  <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-                    {t('pricing.packSuffix', { count: pack.displayCredits })}
-                  </p>
-                  <ul className="mt-6 mb-8 space-y-3 flex-grow text-sm">
-                    <PlanLine>{t('pricing.packAllFree')}</PlanLine>
-                    <PlanLine>{t('pricing.packScan')}</PlanLine>
-                  </ul>
-                  <Link
-                    href="/credits"
-                    className={`mt-auto w-full text-center py-3 rounded-xl font-black text-sm transition-colors ${
-                      pack.highlight
-                        ? 'bg-brand-400 hover:bg-brand-500 text-slate-950 shadow-lg shadow-brand-500/20'
-                        : 'border border-studio-border hover:border-brand-400 text-slate-800 dark:text-slate-200'
-                    }`}
-                  >
-                    {t('pricing.packCta')}
-                  </Link>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Workshop FAQ — verifiable answers only (audit recommendation):
-          every entry describes real app behavior, no invented claims. */}
-      <section className="max-w-3xl mx-auto px-6 sm:px-10 pb-24">
-        <div className="text-center mb-10">
-          <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-brand-400 mb-3 font-mono">{t('faq2.eyebrow')}</p>
-          <h2 className="text-3xl sm:text-4xl font-black tracking-[-0.02em] text-slate-900 dark:text-white">{t('faq2.title')}</h2>
-        </div>
-        <div className="space-y-3">
-          {([
-            ['q1', 'a1'], ['q2', 'a2'], ['q3', 'a3'], ['q4', 'a4'], ['q5', 'a5'], ['q6', 'a6'],
-          ] as const).map(([q, a]) => (
-            <details key={q} className="group rounded-xl bg-studio-panel border border-studio-border overflow-hidden">
-              <summary className="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer text-sm font-bold text-slate-800 dark:text-slate-200 hover:text-brand-500 dark:hover:text-brand-400 transition-colors list-none">
-                {t(`faq2.${q}` as const)}
-                <span className="shrink-0 w-5 h-5 rounded-full bg-studio-field flex items-center justify-center text-slate-500 text-xs group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
-              </summary>
-              <p className="px-5 pb-4 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                {t(`faq2.${a}` as const)}
-              </p>
-            </details>
-          ))}
-        </div>
-      </section>
-
-      {/* CTA Footer */}
-      <section className="max-w-3xl mx-auto px-6 sm:px-10 py-20 text-center">
-        <div className="p-10 sm:p-14 rounded-3xl bg-[#0F172A] dark:bg-[#0B1424] border border-[#1E3A5F] relative overflow-hidden shadow-2xl shadow-brand-500/10">
-          <div className="absolute inset-0 bg-[radial-gradient(400px_circle_at_50%_50%,rgba(245,166,35,0.10),transparent_70%)] pointer-events-none" />
-          <div className="relative space-y-5">
-            <h2 className="text-2xl sm:text-3xl font-black tracking-[-0.02em] text-white">{t('finalCta.title')}</h2>
-            <p className="text-slate-300 text-sm max-w-lg mx-auto">
-              {t('finalCta.body', { count: FREE_VISION_CREDITS })}
-            </p>
-            <Link
-              href="/atelier"
-              className="inline-flex items-center gap-2.5 px-8 py-4 rounded-2xl bg-brand-400 hover:bg-brand-500 text-slate-950 font-black text-base transition-all shadow-xl shadow-brand-500/25 active:scale-[0.98]"
-            >
-              <Scissors className="w-5 h-5" />
+          <div className="flex flex-none flex-wrap gap-3">
+            <Link href="/atelier" className={`${btnBase} bg-brand-400 px-5 py-3 text-sm text-slate-900 hover:bg-brand-500`}>
               {t('finalCta.button')}
-              <ArrowRight className="w-4 h-4 rtl:rotate-180" />
             </Link>
+            <a
+              href={whatsappLink('general', locale)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${btnBase} px-5 py-3 text-sm text-white ring-1 ring-inset ring-white/30 hover:bg-white/10`}
+            >
+              {t('finalCta.whatsapp')}
+            </a>
           </div>
         </div>
       </section>
 
-      {/* Footer — Stitch layout (brand left, links right, dashed top rule) on the
-          real navy ground. Only routes that exist are linked; the legal row is
-          what Creem's store review looks for. */}
-      <footer className="bg-[#0F172A] dark:bg-[#060B14] border-t border-dashed border-white/15 px-6 sm:px-10 py-10">
-        <div className="max-w-6xl mx-auto flex flex-col gap-8 md:flex-row md:items-start md:justify-between">
-          <div className="text-center md:text-start">
-            <div className="flex items-center justify-center md:justify-start gap-2 text-sm mb-2">
-              <span className="text-brand-400"><QatlIALogo size="sm" /></span>
-              <span className="font-black text-white tracking-tight">{t('footer.brand')}</span>
-            </div>
-            <p className="text-[11px] text-slate-400 max-w-md leading-relaxed">{t('footer.tagline')}</p>
-            <div className="mt-4 flex flex-wrap items-center justify-center md:justify-start gap-x-4 gap-y-2 text-[11px]">
-              <span className="font-mono uppercase tracking-[0.12em] text-slate-500">{t('support.footerHeading')}</span>
-              <a
-                href={supportWhatsAppUrl(t('support.prefill'))}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 font-semibold text-slate-300 hover:text-brand-400 transition-colors"
-              >
-                <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                WhatsApp
-              </a>
-              <a
-                href={supportMailto()}
-                dir="ltr"
-                className="inline-flex items-center gap-1.5 font-semibold text-slate-300 hover:text-brand-400 transition-colors"
-              >
-                <Mail className="w-3.5 h-3.5" aria-hidden="true" />
-                {SUPPORT_EMAIL}
-              </a>
-            </div>
-          </div>
-
-          <nav className="flex flex-wrap items-center justify-center md:justify-end gap-x-6 gap-y-3">
-            <a href="#fonctionnalites" className="font-mono text-[11px] uppercase tracking-[0.12em] text-slate-400 hover:text-brand-400 transition-colors">
-              {t('nav.features')}
-            </a>
-            <a href="#tarifs" className="font-mono text-[11px] uppercase tracking-[0.12em] text-slate-400 hover:text-brand-400 transition-colors">
-              {t('nav.pricing')}
-            </a>
-            <Link href="/credits" className="font-mono text-[11px] uppercase tracking-[0.12em] text-slate-400 hover:text-brand-400 transition-colors">
-              {t('footer.links.credits')}
-            </Link>
-            <Link href="/auth/login" className="font-mono text-[11px] uppercase tracking-[0.12em] text-slate-400 hover:text-brand-400 transition-colors">
-              {t('nav.login')}
-            </Link>
+      {/* Footer — the legal row is what Creem's store review looks for. */}
+      <footer className="border-t border-slate-200 bg-white dark:border-studio-border dark:bg-studio-panel/40">
+        <div className="mx-auto flex max-w-[1240px] flex-col gap-4 px-6 py-6 font-mono text-xs text-slate-600 md:flex-row md:items-center md:justify-between dark:text-slate-400">
+          <span suppressHydrationWarning>
+            © {new Date().getFullYear()} {t('footer.brand')} (qatlia.ma) · {t('footer.tagline')}
+          </span>
+          <nav aria-label={t('legal.otherDocs')} className="flex flex-wrap gap-x-5 gap-y-2">
+            <Link href="/terms" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.terms')}</Link>
+            <Link href="/privacy" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.privacy')}</Link>
+            <Link href="/refund" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.refund')}</Link>
           </nav>
         </div>
-        <nav
-          aria-label={t('legal.otherDocs')}
-          className="max-w-6xl mx-auto mt-8 pt-6 border-t border-white/10 flex flex-wrap items-center justify-center md:justify-start gap-x-5 gap-y-2 text-[11px]"
-        >
-          <Link href="/terms" className="text-slate-400 hover:text-brand-400 transition-colors">{t('legal.nav.terms')}</Link>
-          <Link href="/privacy" className="text-slate-400 hover:text-brand-400 transition-colors">{t('legal.nav.privacy')}</Link>
-          <Link href="/refund" className="text-slate-400 hover:text-brand-400 transition-colors">{t('legal.nav.refund')}</Link>
-        </nav>
       </footer>
     </div>
   );
