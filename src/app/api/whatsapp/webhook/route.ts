@@ -15,7 +15,7 @@ import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig, type WhatsAppConfig } from '@/lib/whatsapp/config';
 import { verifySignature } from '@/lib/whatsapp/signature';
 import { parseWebhook, type EchoEvent, type InboundEvent } from '@/lib/whatsapp/payload';
-import { COPY, EXAMPLE_FICHE_URL, PRICING_TRY, type Lang } from '@/lib/whatsapp/copy';
+import { COPY, EXAMPLE_FICHE_URL, PRICING_TRY, carriesAdvisorLink, type Lang } from '@/lib/whatsapp/copy';
 import {
   HANDOFF_HOURS,
   decide,
@@ -598,10 +598,12 @@ async function answerWithAssistant(
 
   // Nothing to answer while the photo's own answer is on the way (allowSilence).
   if (answer.reply === '') return;
-  if (!(await deliver(db, config, waId, answer.reply, 'assistant'))) return;
+  // A reply that gives the advisor's number is that number's message: logged as such, never followed by it.
+  const replyGivesLink = redirect && carriesAdvisorLink(answer.reply);
+  if (!(await deliver(db, config, waId, answer.reply, replyGivesLink ? ADVISOR_LINK_KIND : 'assistant'))) return;
   if (!answer.handoff) return;
   if (redirect) {
-    if (!linkSent) await deliver(db, config, waId, COPY.redirect[lang], ADVISOR_LINK_KIND);
+    if (!linkSent && !replyGivesLink) await deliver(db, config, waId, COPY.redirect[lang], ADVISOR_LINK_KIND);
   } else {
     await updateContact(db, waId, { handoffUntil: handoffDeadline(now) });
   }

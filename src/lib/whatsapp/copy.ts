@@ -59,6 +59,14 @@ export const CREDITS_LINK = 'https://qatlia.ma/wa/credits';
 
 const SUPPORT_URL = supportWhatsAppUrl();
 
+/**
+ * The text gives the advisor's number (Pelé Grosso, 04/12/2026: the assistant
+ * wrote it in its own reply, then the route sent the redirect message too).
+ */
+export function carriesAdvisorLink(text: string): boolean {
+  return text.includes(SUPPORT_URL);
+}
+
 // Packs are listed from the catalog so a price change reaches the bot too.
 const PACK_LINES_FR = Object.values(CREDIT_PACKS)
   .map((pack) => `• ${pack.credits} crédits : ${formatMAD(pack.priceMAD)}`)
@@ -417,13 +425,19 @@ Exemple : 60x40x2`,
     fr: `📄 Vous avez envoyé plusieurs photos : ce plan est celui d'une seule photo. Les autres se lisent dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`,
     ar: `📄 صيفطتي كتر من تصويرة: هاد المخطط ديال تصويرة وحدة. الأخرين صوّرهم فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`,
   },
+  // رشيد, 03/12/2026: the same sheet sent again 12 days later, its link
+  // expired, got « the other sheets »: without the link, it may be the same one.
   already: (lang, link) => {
     if (lang === 'ar') {
-      const first = link ? `الورقة الأولى ديالك تقرات 👉 ${link}\n` : '';
-      return `${first}الأوراق الأخرى صوّرهم فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
+      if (!link) {
+        return `الورقة ديالك تقرات من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا تقرا أوراق أخرى، صوّرها فالورشة من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
+      }
+      return `الورقة الأولى ديالك تقرات 👉 ${link}\nالأوراق الأخرى صوّرهم فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
     }
-    const first = link ? `Votre première fiche est déjà lue 👉 ${link}\n` : '';
-    return `${first}Les fiches suivantes se lisent dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
+    if (!link) {
+      return `Votre fiche a déjà été lue 👍 Pour revoir son plan, ou lire d'autres fiches, prenez-la en photo dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
+    }
+    return `Votre première fiche est déjà lue 👉 ${link}\nLes fiches suivantes se lisent dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
   },
   tooBig: (lang, pieceCount) =>
     lang === 'ar'

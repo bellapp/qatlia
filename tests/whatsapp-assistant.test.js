@@ -121,10 +121,11 @@ test('the assistant knows the edge-banding marks of the example sheet', () => {
 });
 
 // 21/11/2026: « اكتبهم فورقة وصوّرها » six times to a carpenter typing his measurements.
-test('typed measurements go to the atelier, never back onto paper', () => {
+// ♥️WAliDA♥️, 04/12/2026: the workshop only once the bot has read a sheet (whatsapp-simple-messages.test.js).
+test('typed measurements are never sent back onto paper', () => {
   const { ATELIER_LINK } = load('src/lib/whatsapp/copy.ts');
   const prompt = buildSystemPrompt('coexistence');
-  assert.ok(prompt.includes('ne lui demande jamais de les recopier sur une feuille'));
+  assert.ok(prompt.includes('Ne lui demande jamais de recopier ses mesures sur une feuille'));
   assert.ok(prompt.includes(ATELIER_LINK));
   // The bot reads a first typed list itself; the assistant only sees what it could not plan.
   assert.ok(prompt.includes('taper ses mesures ici (ex : 180x60x2'));
