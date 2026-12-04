@@ -1110,10 +1110,10 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                       hover or selection, duplicate and delete only fade in. */}
                   <div className={`${WIDE_SPAN} min-w-0 overflow-visible flex items-center justify-end gap-0.5`}>
                     {/* Swap H<->W for this piece, which turns it by 90°: the
-                        quarter-turn icon (right angle + arrow) is the symbol,
-                        the title carries the translated wording. 14px, one
-                        step up from the other icons, so its corner square
-                        stays readable in the 18px box. */}
+                        quarter-turn icon (the piece standing, then lying) is
+                        the symbol, the title carries the translated wording.
+                        14px, one step up from the other icons, so the two
+                        pieces stay readable in the 18px box. */}
                     <button
                       type="button"
                       onClick={() => handleSwapDimensions(piece.id || '')}

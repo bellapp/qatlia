@@ -87,7 +87,10 @@ test('both swap buttons use the quarter-turn icon, not the circle arrow nor the 
   assert.match(toolbar[0], /pieces\.swapAllAria/);
 });
 
-test('the quarter-turn icon draws a right angle, its corner square and a quarter-circle arrow', () => {
+// Owner, 2026-12-04: the right angle still read as « rotation » on a phone;
+// the owner picked the drawing of the piece itself turning (variant D), drawn
+// with a solid lying piece so it stays clear at 14 px.
+test('the quarter-turn icon draws a standing piece, an arrow and the same piece lying', () => {
   const icon = fs.readFileSync(path.resolve('src/components/QuarterTurnIcon.tsx'), 'utf8');
   // Drawn like the lucide icons next to it: 24 × 24, stroke in the text colour.
   assert.match(icon, /viewBox="0 0 24 24"/);
@@ -95,11 +98,14 @@ test('the quarter-turn icon draws a right angle, its corner square and a quarter
   assert.match(icon, /fill="none"/);
   // The caller's className and aria-hidden reach the svg.
   assert.match(icon, /\{\.\.\.props\}/);
-  assert.match(icon, /d="M4 20V5"/, 'the upright side');
-  assert.match(icon, /d="M4 20H19"/, 'the lying side');
-  assert.match(icon, /d="M4 15H9V20"/, 'the right-angle square in the corner');
-  assert.match(icon, /d="M4 5A15 15 0 0 1 19 20"/, 'a quarter circle from one side to the other');
-  assert.match(icon, /d="M15\.5 17L19 20\.5L22 16\.8"/, 'the arrowhead at the end of the turn');
+  assert.match(icon, /<rect x="2" y="2" width="7" height="12" rx="1" \/>/, 'the standing piece');
+  assert.match(icon, /<rect x="10" y="15" width="12" height="7" rx="1" \/>/, 'the same piece lying: its width and height swapped');
+  assert.match(icon, /d="M12 3A9 9 0 0 1 21 12"/, 'a quarter-circle arrow from one to the other');
+  assert.match(icon, /d="M18\.6 10L21 12\.6L23 9\.8"/, 'the arrowhead at the end of the turn');
+  // Solid lines only: dashes turn into grey dots at 14 px.
+  assert.doesNotMatch(icon, /dasharray/i);
+  // The right angle of the previous drawing is gone.
+  assert.doesNotMatch(icon, /M4 15H9V20/);
 });
 
 test('no button of the actions track changes width on hover or selection', () => {
