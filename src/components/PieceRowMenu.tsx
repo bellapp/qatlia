@@ -57,12 +57,16 @@ export function PieceMenuList({ color, onLocate, onDuplicate, onColorChange, onR
     onDone({ returnFocus });
   };
   const handleColorBlur = (event: React.FocusEvent<HTMLInputElement>) => {
+    const target = event.relatedTarget;
     // The focus went nowhere on the page: a picker or a native dialog took
     // it (phones, desktop Firefox). The menu, and the input the picker
     // answers to, must stay; a press outside, Escape or Tab still close it.
-    if (event.relatedTarget === null) return;
+    if (target === null) return;
     // Arrows and Tab move to another item: the menu stays.
-    if (event.currentTarget.closest('[role="menu"]')?.contains(event.relatedTarget as Node)) return;
+    if (event.currentTarget.closest('[role="menu"]')?.contains(target as Node)) return;
+    // A press on a « ⋮ » (this row's or another's): its click decides. Closing
+    // here, on the press, would let the click on this row's ⋮ open it again.
+    if ((target as Element).closest?.('[data-piece-menu-trigger]')) return;
     if (!document.hasFocus()) return;
     onDone({ returnFocus: false });
   };
@@ -99,9 +103,15 @@ export function PieceMenuList({ color, onLocate, onDuplicate, onColorChange, onR
         <span className="w-3 h-3 shrink-0 rounded-full border border-studio-border" style={{ backgroundColor: color }} aria-hidden="true" />
         <input
           // The native `change` comes once the picker closes on a choice; React's
-          // onChange is the live `input` event, so it is listened to here.
+          // onChange is the live `input` event, so it is listened to here. The
+          // last value is applied before the menu closes: a browser may send
+          // `change` without any `input` before it.
           ref={(input) => {
-            if (input) input.onchange = () => onDone({ returnFocus: true });
+            if (!input) return;
+            input.onchange = () => {
+              onColorChange(input.value);
+              onDone({ returnFocus: true });
+            };
           }}
           type="color"
           role="menuitem"
@@ -254,6 +264,7 @@ export function PieceRowMenu({ name, open, onOpenChange, disabled = false, ...it
         ref={triggerRef}
         type="button"
         data-testid="piece-menu-btn"
+        data-piece-menu-trigger=""
         onClick={() => onOpenChange(!open)}
         disabled={disabled}
         aria-haspopup="menu"

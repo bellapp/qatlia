@@ -138,7 +138,12 @@ test.describe('Atelier localization', () => {
     await expect(page.getByText('Edging:', { exact: true })).toBeVisible();
     // Existing rows read English too — aria names, not just the visible chrome.
     await expect(page.getByRole('spinbutton', { name: 'Quantity' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Delete', exact: true }).first()).toBeAttached();
+    // Duplicate, colour and delete live in each row's « ⋮ » menu.
+    const more = page.getByRole('button', { name: /^More actions for piece / }).first();
+    await expect(more).toBeVisible();
+    await more.click();
+    await expect(page.getByRole('menuitem', { name: 'Delete', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
     // The optimizer CTA.
     await expect(page.getByRole('button', { name: 'Optimize the cut plan' })).toBeVisible();
   });

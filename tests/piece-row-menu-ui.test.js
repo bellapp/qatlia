@@ -148,9 +148,10 @@ test('« Couleur » is a real colour input over its whole item, applied live, cl
   // (the choice is made) or a blur out of the menu while the window has focus
   // (a native dialog takes the window's focus: the menu must stay for it).
   assert.match(MENU_SRC, /onChange=\{\(event\) => onColorChange\(event\.target\.value\)\}/);
-  assert.match(MENU_SRC, /input\.onchange = \(\) => onDone\(\{ returnFocus: true \}\)/);
-  assert.match(MENU_SRC, /if \(event\.relatedTarget === null\) return;/);
-  assert.match(MENU_SRC, /event\.currentTarget\.closest\('\[role="menu"\]'\)\?\.contains\(event\.relatedTarget as Node\)/);
+  assert.match(MENU_SRC, /input\.onchange = \(\) => \{\s*onColorChange\(input\.value\);\s*onDone\(\{ returnFocus: true \}\);\s*\};/);
+  assert.match(MENU_SRC, /if \(target === null\) return;/);
+  assert.match(MENU_SRC, /event\.currentTarget\.closest\('\[role="menu"\]'\)\?\.contains\(target as Node\)/);
+  assert.match(MENU_SRC, /if \(\(target as Element\)\.closest\?\.\('\[data-piece-menu-trigger\]'\)\) return;/);
   assert.match(MENU_SRC, /if \(!document\.hasFocus\(\)\) return;/);
 });
 
@@ -215,37 +216,51 @@ test('every item runs its action, then closes the menu; the focus goes back to �
   colorInput.props.onChange({ target: { value: '#123456' } });
   colorInput.props.onChange({ target: { value: '#654321' } });
   assert.deepEqual(calls, ['color #123456', 'color #654321']);
-  // …until the native change event (the picker is closed on a choice).
-  const native = {};
+  // …until the native change event (the picker is closed on a choice). The
+  // input's last value is applied first: a browser may send `change` without
+  // any `input` before it.
+  calls.length = 0;
+  const native = { value: '#0a0b0c' };
   colorInput.ref(native);
   native.onchange();
-  assert.deepEqual(calls, ['color #123456', 'color #654321', 'done, focus ⋮']);
+  assert.deepEqual(calls, ['color #0a0b0c', 'done, focus ⋮']);
   colorInput.ref(null);
 
-  // A blur to another item of the menu (arrows, Tab) keeps it open.
+  // Fake focus targets: an item of this menu, a « ⋮ » button, anything else.
+  const fakeElement = (name, isTrigger = false) => ({ name, closest: (selector) => (isTrigger && selector === '[data-piece-menu-trigger]' ? {} : null) });
+  const item = fakeElement('item');
+  const trigger = fakeElement('⋮', true);
+  const outside = fakeElement('outside');
   calls.length = 0;
-  const menu = { contains: (node) => node === 'item' };
+  const menu = { contains: (node) => node === item };
   const blur = (relatedTarget) => colorInput.props.onBlur({ relatedTarget, currentTarget: { closest: () => menu } });
   const hasFocus = (value) => { global.document = { hasFocus: () => value }; };
   try {
     hasFocus(true);
-    blur('item');
+    // A blur to another item of the menu (arrows, Tab) keeps it open.
+    blur(item);
     assert.deepEqual(calls, []);
     // The focus went nowhere on the page (a phone's picker, a native dialog):
     // the menu and its input stay for the picker.
     blur(null);
     assert.deepEqual(calls, []);
+    // A press on « ⋮ »: its click decides (it closes its own menu, or opens
+    // another row's). Closing here would let that click open it again.
+    blur(trigger);
+    assert.deepEqual(calls, []);
     hasFocus(false);
     blur(null);
-    blur('outside');
+    blur(outside);
     assert.deepEqual(calls, []);
     // Anywhere else: it closes, the focus left where it went.
     hasFocus(true);
-    blur('outside');
+    blur(outside);
     assert.deepEqual(calls, ['done']);
   } finally {
     delete global.document;
   }
+  // The trigger carries the attribute the blur looks for.
+  assert.match(buttons(actionsOf(rows(renderManager())[0]))[2], /\sdata-piece-menu-trigger=""/);
 });
 
 test('the menu gives the focus back to ⋮ without scrolling, when the item asks for it', () => {
