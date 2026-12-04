@@ -1042,6 +1042,47 @@ test('another user\'s pass does not cover the run', async () => {
   });
 });
 
+// The plan the atelier computes on its own after a photo asks for
+// `onlyIfCovered`: free, or refused before any debit.
+test('a run asked only if covered is refused with no debit when the pass is another user\'s', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = chargedRpc;
+
+  await withEnv(CONFIGURED, async () => {
+    const { issueAnalysisPass } = loadTsModule('src/lib/billing/analysis-pass.ts');
+    const foreign = issueAnalysisPass(CONFIGURED.SUPABASE_SERVICE_ROLE_KEY, '99999999-8888-4777-8666-555555555555');
+    const { POST } = loadTsModule('src/app/api/optimize/route.ts');
+    for (const analysisPass of [foreign, undefined, 'forged.123.abc']) {
+      state.admin.rpcCalls = [];
+      const res = await POST(optimizeRequest({ ...OPTIMIZE_BODY, analysisPass, onlyIfCovered: true }));
+      const body = await res.json();
+      assert.equal(res.status, 409);
+      assert.equal(body.error, 'NOT_COVERED');
+      assert.equal(body.result, undefined, 'no plan');
+      assert.equal(state.admin.rpcCalls.length, 0, 'nothing is debited');
+    }
+  });
+});
+
+test('a run asked only if covered runs for free under the user\'s own pass', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = chargedRpc;
+
+  await withEnv(CONFIGURED, async () => {
+    const { issueAnalysisPass } = loadTsModule('src/lib/billing/analysis-pass.ts');
+    const own = issueAnalysisPass(CONFIGURED.SUPABASE_SERVICE_ROLE_KEY, UUID);
+    const { POST } = loadTsModule('src/app/api/optimize/route.ts');
+    const res = await POST(optimizeRequest({ ...OPTIMIZE_BODY, analysisPass: own, onlyIfCovered: true }));
+    const body = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(body));
+    assert.equal(body.creditsCharged, 0);
+    assert.ok(body.result, 'the plan');
+    assert.equal(state.admin.rpcCalls.length, 0);
+  });
+});
+
 test('an invalid body is refunded only when it was charged', async () => {
   resetState();
   state.user = { id: UUID, email: 'artisan@example.ma' };

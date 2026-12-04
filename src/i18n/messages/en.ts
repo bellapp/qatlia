@@ -204,6 +204,11 @@ export const en: Catalog = {
     restored: {
       notice: 'Plan saved on {date}. Reopened as saved, with no new run.',
     },
+    photoPlan: {
+      notice: 'Plan computed from the photo, on a {size} panel. Check the pieces read: a misread measure changes the plan.',
+      noticeNoSize: 'Plan computed from the photo. Check the pieces read: a misread measure changes the plan.',
+      changePanel: 'Change the panel',
+    },
     scan: {
       cameraTitle: 'Camera',
       cameraDesc: 'Scan a paper cut list',
