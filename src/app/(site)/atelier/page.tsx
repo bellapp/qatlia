@@ -65,7 +65,7 @@ import { OptionsPanel } from '@/components/OptionsPanel';
 import { PiecesManager } from '@/components/PiecesManager';
 import { SheetTabs } from '@/components/SheetTabs';
 import { PlanFindBar } from '@/components/PlanFindBar';
-import { listPieceIdOfPlaced, locatablePieceIds, placedOf, sheetToShow, sheetsHolding, stepSheet, stripLocateLayer } from '@/lib/plan-locate';
+import { listPieceIdOfPlaced, locatablePieceIds, nextLocated, placedOf, sheetToShow, sheetsHolding, stepSheet, stripLocateLayer } from '@/lib/plan-locate';
 import { AuthModal } from '@/components/AuthModal';
 import {
   savePendingWork,
@@ -1946,9 +1946,14 @@ const commitPanelName = () => {
 
   // « Voir sur le plan » (src/lib/plan-locate.ts): the list lines with a copy
   // on the 2D plan on screen. The located one is dropped as soon as it is not
-  // one of them any more: no plan (new job), the line deleted, or a new plan
-  // that no longer places it.
-  const locatable = useMemo(() => locatablePieceIds(result, pieces), [result, pieces]);
+  // one of them any more: no plan (new job), the line deleted, a new plan
+  // that no longer places it, or a plan that no longer matches the list (an
+  // edit made it old, or a J plan with the old handle side): nothing is
+  // located on such a plan, and the find bar closes.
+  const locatable = useMemo(
+    () => (planIsStale || planIsOutdatedHandle ? new Set<string>() : locatablePieceIds(result, pieces)),
+    [result, pieces, planIsStale, planIsOutdatedHandle],
+  );
   const located = locatedPieceId !== null && locatable.has(locatedPieceId) ? locatedPieceId : null;
   useEffect(() => {
     if (locatedPieceId !== null && !locatable.has(locatedPieceId)) setLocatedPieceId(null);
@@ -1960,12 +1965,14 @@ const commitPanelName = () => {
   const locatedHere = locatedCopies.filter((p) => p.sheetIndex === activeSheetIndex);
   const locatedIndex = located !== null ? pieces.findIndex((piece) => piece.id === located) : -1;
   // A new plan that still places the located piece opens on a panel holding it.
+  // Keyed on the placements: a price update (repriceResult) keeps them, and
+  // leaves the panel on screen alone.
   useEffect(() => {
     if (located === null || !result) return;
     const holding = sheetsHolding(result, located);
     setActiveSheetIndex((current) => sheetToShow(holding, current));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [result]);
+  }, [result?.placedPieces]);
   /** From a row's menu: the first panel holding the piece (or the one on screen), the plan in view. */
   const locatePiece = (id: string) => {
     const holding = sheetsHolding(result, id);
@@ -1981,8 +1988,7 @@ const commitPanelName = () => {
   /** A tap on a piece of the plan locates its list line; a second tap on it clears. */
   const locateFromPlan = (placedPieceId: string | undefined) => {
     const id = listPieceIdOfPlaced({ pieceId: placedPieceId }, pieces);
-    if (id === null || !locatable.has(id)) return;
-    setLocatedPieceId((current) => (current === id ? null : id));
+    setLocatedPieceId((current) => nextLocated(current, id, locatable));
   };
 
   const showEdgePriceField = () => {

@@ -15,6 +15,7 @@ const {
   sheetsHolding,
   sheetToShow,
   stepSheet,
+  nextLocated,
   stripLocateLayer,
   LOCATE_LAYER_ATTR,
 } = loadTsModule('src/lib/plan-locate.ts');
@@ -136,6 +137,22 @@ test('◀ ▶ go through the panels holding the piece only, round and round', ()
   assert.equal(stepSheet([4], 4, 1), 4);
   assert.equal(stepSheet([4], 4, -1), 4);
   assert.equal(stepSheet([], 1, 1), 1);
+});
+
+test('a tap on the plan locates its line, a second tap on it clears, anything else keeps the current one', () => {
+  const locatable = new Set(['a', 'b']);
+  // Nothing located yet: the tapped line.
+  assert.equal(nextLocated(null, 'a', locatable), 'a');
+  // Another line: it takes over.
+  assert.equal(nextLocated('a', 'b', locatable), 'b');
+  // The same line again: cleared.
+  assert.equal(nextLocated('a', 'a', locatable), null);
+  // A piece whose line is gone, or not on this plan (or a stale plan, where
+  // nothing is locatable): the tap changes nothing.
+  assert.equal(nextLocated('a', null, locatable), 'a');
+  assert.equal(nextLocated(null, null, locatable), null);
+  assert.equal(nextLocated('a', 'c', locatable), 'a');
+  assert.equal(nextLocated(null, 'a', new Set()), null);
 });
 
 // --- exports ---------------------------------------------------------------

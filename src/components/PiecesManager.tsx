@@ -343,25 +343,6 @@ function getFeedbackClasses(tone: FeedbackTone): string {
     : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300';
 }
 
-/**
- * Opens the system colour picker of a row's (visually hidden) colour input,
- * from the « Couleur » item of its menu. `showPicker` where the browser has
- * it, a click otherwise; both need the tap that called this.
- */
-function openColorPicker(inputId: string): void {
-  const input = document.getElementById(inputId);
-  if (!(input instanceof HTMLInputElement)) return;
-  if (typeof input.showPicker === 'function') {
-    try {
-      input.showPicker();
-      return;
-    } catch {
-      // Refused (an older engine, or no user activation left): try a click.
-    }
-  }
-  input.click();
-}
-
 /** Rounds an already-canonical cm value to the same 0.1 cm precision used everywhere else. */
 function roundCanonical(valueCm: number): number {
   return Math.round(valueCm * 10) / 10;
@@ -412,6 +393,10 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
   const listRef = useRef<HTMLDivElement>(null);
   /** The row whose « ⋮ » menu is open: one at a time, opening another closes it. */
   const [menuOpenFor, setMenuOpenFor] = useState<string | null>(null);
+  // Rows turning disabled (a run starts) take the open menu with them.
+  useEffect(() => {
+    if (disabled) setMenuOpenFor(null);
+  }, [disabled]);
 
   // A piece located from the plan: its row comes into view inside the list's
   // own scroll box. Measured with rects and scrolled on the list alone, like
@@ -425,8 +410,9 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
     if (!row) return;
     const listBox = list.getBoundingClientRect();
     const rowBox = row.getBoundingClientRect();
-    if (rowBox.top < listBox.top) list.scrollBy({ top: rowBox.top - listBox.top });
-    else if (rowBox.bottom > listBox.bottom) list.scrollBy({ top: rowBox.bottom - listBox.bottom });
+    const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    if (rowBox.top < listBox.top) list.scrollBy({ top: rowBox.top - listBox.top, behavior });
+    else if (rowBox.bottom > listBox.bottom) list.scrollBy({ top: rowBox.bottom - listBox.bottom, behavior });
   }, [locatedPieceId]);
 
   const [newHeight, setNewHeight] = useState<string>('');
@@ -989,7 +975,8 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
         <div className="hidden min-[360px]:flex col-span-1 items-center sm:items-stretch justify-start sm:justify-center sm:overflow-hidden">
           <span className="whitespace-nowrap sm:truncate text-[9px] tracking-normal leading-none">{t('pieces.columns.edges')}</span>
         </div>
-        <div className={`${WIDE_SPAN} text-end pe-1`}>{t('pieces.columns.color')}</div>
+        {/* No title on screen: the column holds several buttons, each named. */}
+        <div className={`${WIDE_SPAN} text-end pe-1`}><span className="sr-only">{t('pieces.columns.actions')}</span></div>
       </div>
 
       <div ref={listRef} data-testid="pieces-list" className="max-h-[340px] overflow-y-auto scroll-smooth">
@@ -1007,7 +994,6 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
               const isLocated = !!piece.id && piece.id === locatedPieceId;
               const canLocate = !!onLocatePiece && !!piece.id && !!locatablePieceIds?.has(piece.id);
               const displayName = piece.name || t('pieces.row.fallbackName', { index: index + 1 });
-              const colorInputId = `piece-color-${piece.id || index}`;
               const edges = piece.edges || {};
               const matClass = MATERIAL_COLORS[(piece.material as string) || 'mdf'] || MATERIAL_COLORS.mdf;
               const rowColor = getResolvedPieceColor({
@@ -1259,17 +1245,8 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                       disabled={disabled}
                       onLocate={canLocate ? () => onLocatePiece?.(piece.id || '') : undefined}
                       onDuplicate={() => handleDuplicate(piece.id || '')}
-                      onPickColor={() => openColorPicker(colorInputId)}
+                      onColorChange={(value) => handleUpdate(piece.id || '', 'color', value)}
                       onRemove={() => handleRemove(piece.id || '')}
-                    />
-                    <input
-                      id={colorInputId}
-                      type="color"
-                      tabIndex={-1}
-                      value={rowColor}
-                      onChange={(event) => handleUpdate(piece.id || '', 'color', event.target.value)}
-                      className="sr-only"
-                      aria-label={t('pieces.row.colorAria', { name: displayName })}
                     />
                   </div>
                 </div>

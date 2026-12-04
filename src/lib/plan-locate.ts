@@ -94,6 +94,17 @@ export function stepSheet(sheets: readonly number[], current: number, step: 1 | 
 }
 
 /**
+ * The located line after a tap on a piece of the plan (`tappedId`: its list
+ * line, from `listPieceIdOfPlaced`): that line, or nothing when it was
+ * already the located one. A piece without a locatable line (deleted since
+ * the run, or a stale plan where nothing is locatable) changes nothing.
+ */
+export function nextLocated(current: string | null, tappedId: string | null, locatable: ReadonlySet<string>): string | null {
+  if (tappedId === null || !locatable.has(tappedId)) return current;
+  return current === tappedId ? null : tappedId;
+}
+
+/**
  * The highlight of a located piece lives in ONE group of the plan SVG, marked
  * with this attribute: the veil that fades the other pieces and the amber
  * frames of the located copies. Nothing else in the plan depends on it.

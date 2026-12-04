@@ -472,7 +472,7 @@ export const en: Catalog = {
       dimensions: 'H × W ({unit})',
       quantity: 'Qty',
       edges: 'Edging',
-      color: 'Color',
+      actions: 'Row actions',
     },
     empty: {
       filtered: 'No result for this filter.',
@@ -485,7 +485,6 @@ export const en: Catalog = {
       widthAria: 'Width {unit}',
       quantityAria: 'Quantity',
       colorLabel: 'Piece color',
-      colorAria: 'Color {name}',
       fallbackName: 'piece {index}',
       swapTitle: 'Swap height ↔ width',
       grainTitle: {

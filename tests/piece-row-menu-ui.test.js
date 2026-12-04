@@ -107,28 +107,60 @@ test('the « ⋮ » follows the rows\' disabled state', () => {
     const actions = buttons(actionsOf(row));
     for (const button of actions) assert.match(button, /\sdisabled=""/);
   }
+  // Review, 2026-12-04: rows turning disabled (a run starts) close an open menu.
+  assert.match(read(MANAGER), /useEffect\(\(\) => \{\s*if \(disabled\) setMenuOpenFor\(null\);\s*\}, \[disabled\]\);/);
 });
 
-test('the colour input stays in the row, out of sight, opened from the menu', () => {
-  const row = rows(renderManager())[0];
-  const input = row.match(/<input[^>]*type="color"[^>]*>/);
-  assert.ok(input, 'the colour input is still in the row');
-  assert.match(input[0], /class="sr-only"/);
-  assert.match(input[0], /tabindex="-1"/);
-  assert.match(input[0], /value="#112233"/);
-  assert.match(input[0], /aria-label="Couleur Côté"/);
+// Review, 2026-12-04: Safari on iPhone opens a colour picker only for a tap
+// on the input itself, never for showPicker() or click() from another element.
+test('« Couleur » is a real colour input over its whole item, applied live, closing when the choice is made', () => {
+  const noop = () => {};
+  const html = renderComponent(MENU, 'PieceMenuList', {
+    color: '#abcdef', onLocate: noop, onDuplicate: noop, onColorChange: noop, onRemove: noop, onDone: noop,
+  });
+  const item = html.match(/<div[^>]*role="none"[^>]*>[\s\S]*?<input[^>]*>/);
+  assert.ok(item, 'the « Couleur » item wraps its input');
+  const wrapper = item[0].match(/^<div[^>]*>/)[0];
+  assert.match(wrapper, /\brelative\b/);
+  assert.match(wrapper, /\bmin-h-10\b/);
+  assert.match(wrapper, /\bfocus-within:bg-studio-field\b/);
+  const input = item[0].match(/<input[^>]*>$/)[0];
+  assert.match(input, /type="color"/);
+  assert.match(input, /role="menuitem"/, 'the input itself is the item: Enter and Space open the picker');
+  assert.match(input, /data-testid="piece-menu-color"/);
+  assert.match(input, /aria-label="Couleur"/);
+  assert.match(input, /value="#abcdef"/);
+  for (const name of ['absolute', 'inset-0', 'w-full', 'h-full', 'opacity-0', 'cursor-pointer']) {
+    assert.ok(attr(input, 'class').split(/\s+/).includes(name), name);
+  }
+  assert.doesNotMatch(input, /tabindex/, 'reachable like the other items');
+  // The visible face stays: icon, word, current colour.
+  assert.match(item[0], /lucide-palette/);
+  assert.match(item[0], />Couleur</);
+  assert.match(item[0], /background-color:#abcdef/);
+
+  // No hidden input in the rows any more, and no showPicker path.
   const source = read(MANAGER);
-  assert.match(source, /onPickColor=\{\(\) => openColorPicker\(colorInputId\)\}/);
-  assert.match(source, /input\.showPicker\(\)/);
-  assert.match(source, /input\.click\(\)/);
+  assert.doesNotMatch(rows(renderManager())[0], /type="color"/);
+  assert.doesNotMatch(source, /showPicker|openColorPicker|colorInputId/);
+  assert.match(source, /onColorChange=\{\(value\) => handleUpdate\(piece\.id \|\| '', 'color', value\)\}/);
+  // Live on every move of the picker; the menu stays until the native change
+  // (the choice is made) or a blur out of the menu while the window has focus
+  // (a native dialog takes the window's focus: the menu must stay for it).
+  assert.match(MENU_SRC, /onChange=\{\(event\) => onColorChange\(event\.target\.value\)\}/);
+  assert.match(MENU_SRC, /input\.onchange = \(\) => onDone\(\{ returnFocus: true \}\)/);
+  assert.match(MENU_SRC, /event\.currentTarget\.closest\('\[role="menu"\]'\)\?\.contains\(event\.relatedTarget as Node \| null\)/);
+  assert.match(MENU_SRC, /if \(!document\.hasFocus\(\)\) return;/);
 });
 
 test('the menu lists « Voir sur le plan », « Dupliquer », « Couleur », a separator, then « Supprimer » in red', () => {
   const noop = () => {};
   const html = renderComponent(MENU, 'PieceMenuList', {
-    color: '#abcdef', onLocate: noop, onDuplicate: noop, onPickColor: noop, onRemove: noop, onDone: noop,
+    color: '#abcdef', onLocate: noop, onDuplicate: noop, onColorChange: noop, onRemove: noop, onDone: noop,
   });
-  const items = [...html.matchAll(/<(button|div)\b([^>]*)>/g)].map((m) => ({ tag: m[1], attrs: m[2] }));
+  const items = [...html.matchAll(/<(button|div|input)\b([^>]*)>/g)]
+    .map((m) => ({ tag: m[1], attrs: m[2] }))
+    .filter((item) => /role="(?:menuitem|separator)"/.test(item.attrs));
   assert.deepEqual(items.map((item) => (item.attrs.match(/role="(\w+)"/) || [])[1]), ['menuitem', 'menuitem', 'menuitem', 'separator', 'menuitem']);
   assert.deepEqual(
     items.map((item) => (item.attrs.match(/data-testid="([^"]+)"/) || [])[1]),
@@ -143,36 +175,83 @@ test('the menu lists « Voir sur le plan », « Dupliquer », « Couleur », a s
   assert.match(html, /lucide-copy/);
   assert.match(html, /lucide-palette/);
   // « Couleur » shows the current colour.
-  assert.match(html, /data-testid="piece-menu-color"[\s\S]*background-color:#abcdef/);
+  assert.match(html, /role="none"[\s\S]*background-color:#abcdef[\s\S]*data-testid="piece-menu-color"/);
 
   // Without onLocate, the item is absent, not disabled.
-  const without = renderComponent(MENU, 'PieceMenuList', { color: '#abcdef', onDuplicate: noop, onPickColor: noop, onRemove: noop, onDone: noop });
+  const without = renderComponent(MENU, 'PieceMenuList', { color: '#abcdef', onDuplicate: noop, onColorChange: noop, onRemove: noop, onDone: noop });
   assert.doesNotMatch(without, /piece-menu-locate|Voir sur le plan/);
   assert.equal((without.match(/role="menuitem"/g) || []).length, 3);
 });
 
-test('every item runs its action, then closes the menu', () => {
+test('every item runs its action, then closes the menu; the focus goes back to ⋮ after Dupliquer and Couleur', () => {
   const { PieceMenuList } = loadComponentModule(MENU);
   const calls = [];
   const element = PieceMenuList({
     color: '#000000',
     onLocate: () => calls.push('locate'),
     onDuplicate: () => calls.push('duplicate'),
-    onPickColor: () => calls.push('color'),
+    onColorChange: (value) => calls.push(`color ${value}`),
     onRemove: () => calls.push('remove'),
-    onDone: () => calls.push('done'),
+    onDone: ({ returnFocus }) => calls.push(returnFocus ? 'done, focus ⋮' : 'done'),
   });
   const clickable = [];
+  let colorInput = null;
   const walk = (node) => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) return node.forEach(walk);
     if (node.props?.onClick) clickable.push(node.props.onClick);
+    if (node.type === 'input') colorInput = node;
     walk(node.props?.children);
   };
   walk(element);
-  assert.equal(clickable.length, 4);
+  assert.equal(clickable.length, 3, 'locate, duplicate, delete are buttons');
   clickable.forEach((click) => click());
-  assert.deepEqual(calls, ['locate', 'done', 'duplicate', 'done', 'color', 'done', 'remove', 'done']);
+  assert.deepEqual(calls, ['locate', 'done', 'duplicate', 'done, focus ⋮', 'remove', 'done']);
+
+  // Couleur: every move of the picker applies the colour, the menu stays…
+  calls.length = 0;
+  assert.ok(colorInput, 'the colour input');
+  colorInput.props.onChange({ target: { value: '#123456' } });
+  colorInput.props.onChange({ target: { value: '#654321' } });
+  assert.deepEqual(calls, ['color #123456', 'color #654321']);
+  // …until the native change event (the picker is closed on a choice).
+  const native = {};
+  colorInput.ref(native);
+  native.onchange();
+  assert.deepEqual(calls, ['color #123456', 'color #654321', 'done, focus ⋮']);
+  colorInput.ref(null);
+
+  // A blur to another item of the menu (arrows, Tab) keeps it open.
+  calls.length = 0;
+  const menu = { contains: (node) => node === 'item' };
+  const blur = (relatedTarget) => colorInput.props.onBlur({ relatedTarget, currentTarget: { closest: () => menu } });
+  const hasFocus = (value) => { global.document = { hasFocus: () => value }; };
+  try {
+    hasFocus(true);
+    blur('item');
+    assert.deepEqual(calls, []);
+    // A native dialog took the window's focus (Firefox, desktop): the menu stays.
+    hasFocus(false);
+    blur(null);
+    assert.deepEqual(calls, []);
+    // Anywhere else: it closes, the focus left where it went.
+    hasFocus(true);
+    blur('outside');
+    assert.deepEqual(calls, ['done']);
+  } finally {
+    delete global.document;
+  }
+});
+
+test('the menu gives the focus back to ⋮ without scrolling, when the item asks for it', () => {
+  assert.match(
+    MENU_SRC,
+    /onDone=\{\(\{ returnFocus \}\) => \{\s*onOpenChange\(false\);\s*if \(returnFocus\) triggerRef\.current\?\.focus\(\{ preventScroll: true \}\);\s*\}\}/,
+  );
+  // Dupliquer asks for it; Voir sur le plan and Supprimer do not (tested above).
+  assert.match(MENU_SRC, /onClick=\{run\(onDuplicate, true\)\}/);
+  assert.match(MENU_SRC, /onClick=\{run\(onLocate\)\}/);
+  assert.match(MENU_SRC, /onClick=\{run\(onRemove\)\}/);
 });
 
 test('the menu follows the edge picker popover: portal, fixed, flips up, closes outside and on Escape', () => {
@@ -232,6 +311,24 @@ test('the located row is tinted amber and marked', () => {
   const effect = source.slice(source.indexOf('// A piece located from the plan'), source.indexOf('const [newHeight'));
   assert.match(effect, /list\.scrollBy\(/);
   assert.doesNotMatch(effect, /\.scrollIntoView\(/);
+  // Smooth, unless the system asks for reduced motion.
+  assert.match(effect, /const behavior: ScrollBehavior = window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches \? 'auto' : 'smooth';/);
+  assert.equal((effect.match(/list\.scrollBy\(\{ top: [^}]*, behavior \}\)/g) || []).length, 2);
+});
+
+// Review, 2026-12-04: the actions column has no visible title (its « Coul. »
+// named only one of its buttons), but screen readers still get one.
+test('the actions column header is empty on screen, named for screen readers', () => {
+  for (const [locale, word] of [['fr', 'Actions'], ['en', 'Row actions'], ['ar', 'خيارات']]) {
+    const html = renderManager({}, locale);
+    const header = html.slice(0, html.indexOf('data-testid="piece-row"'));
+    const cell = header.match(/<div class="col-span-4 min-\[360px\]:col-span-1 text-end pe-1">([\s\S]*?)<\/div>/);
+    assert.ok(cell, `${locale}: the actions header cell`);
+    assert.equal(cell[1], `<span class="sr-only">${word}</span>`, locale);
+  }
+  assert.doesNotMatch(renderManager(), /Coul\./);
+  // The old key is gone from the three catalogs.
+  for (const catalog of Object.values(catalogs)) assert.equal(catalog.pieces.columns.color, undefined);
 });
 
 test('nothing in the « ⋮ » button changes width on hover', () => {
@@ -251,6 +348,7 @@ const at = (catalog, keys) => keys.split('.').reduce((node, key) => (node == nul
 const placeholdersOf = (value) => [...value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
 const KEYS = [
+  'pieces.columns.actions',
   'pieces.row.menuAria',
   'pieces.row.menu.locate',
   'pieces.row.menu.duplicate',

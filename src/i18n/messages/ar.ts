@@ -473,7 +473,7 @@ export const ar: Catalog = {
       dimensions: 'الارتفاع × العرض ({unit})',
       quantity: 'الكمية',
       edges: 'الحواف',
-      color: 'اللون',
+      actions: 'خيارات',
     },
     empty: {
       filtered: 'لا نتيجة لهذه التصفية.',
@@ -486,7 +486,6 @@ export const ar: Catalog = {
       widthAria: 'العرض {unit}',
       quantityAria: 'الكمية',
       colorLabel: 'لون القطعة',
-      colorAria: 'لون {name}',
       fallbackName: 'القطعة {index}',
       swapTitle: 'تبديل الارتفاع ↔ العرض',
       grainTitle: {

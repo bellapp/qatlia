@@ -11,10 +11,10 @@ const source = fs.readFileSync(path.resolve('src/components/PiecesManager.tsx'),
 // 2026-12-04: duplicate, colour and delete moved into the « ⋮ » menu of the row.
 const menuSource = fs.readFileSync(path.resolve('src/components/PieceRowMenu.tsx'), 'utf8');
 
-/** The actions track of a piece row, from its comment to its hidden colour input. */
+/** The actions track of a piece row, from its comment to the end of its « ⋮ » menu tag. */
 function actionsTrack() {
   const start = source.indexOf('Three buttons in the 64px actions track');
-  const end = source.indexOf('type="color"', start);
+  const end = source.indexOf('/>', source.indexOf('<PieceRowMenu', start)) + 2;
   assert.ok(start > 0 && end > start, 'the actions track is in the file');
   return source.slice(start, end);
 }

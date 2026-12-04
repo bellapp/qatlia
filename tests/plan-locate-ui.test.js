@@ -106,7 +106,20 @@ test('the atelier hands the list its locate props and keeps the located id in on
   assert.match(tag, /locatedPieceId=\{located\}/);
   assert.match(tag, /onLocatePiece=\{locatePiece\}/);
   assert.match(PAGE, /const \[locatedPieceId, setLocatedPieceId\] = useState<string \| null>\(null\);/);
-  assert.match(PAGE, /const locatable = useMemo\(\(\) => locatablePieceIds\(result, pieces\), \[result, pieces\]\);/);
+  assert.match(PAGE, /const locatable = useMemo\(\s*\(\) => \(planIsStale \|\| planIsOutdatedHandle \? new Set<string>\(\) : locatablePieceIds\(result, pieces\)\),\s*\[result, pieces, planIsStale, planIsOutdatedHandle\],?\s*\);/);
+});
+
+// Review, 2026-12-04: a plan made old by an edit (or a J plan with the old
+// handle side) no longer matches the list; nothing is located on it.
+test('a stale or outdated plan offers « Voir sur le plan » nowhere and closes the find bar', () => {
+  // Both flags are known before the locate block reads them.
+  const block = PAGE.indexOf('const locatable = useMemo(');
+  assert.ok(PAGE.indexOf('const planIsStale = ') < block);
+  assert.ok(PAGE.indexOf('const planIsOutdatedHandle = ') < block);
+  // An empty set: the rows lose the item (canLocate), the plan stops answering
+  // taps, and the located id is dropped by the effect below, which closes the bar.
+  assert.match(PAGE, /if \(locatedPieceId !== null && !locatable\.has\(locatedPieceId\)\) setLocatedPieceId\(null\);/);
+  assert.match(PAGE.slice(PAGE.lastIndexOf('{', PAGE.indexOf('<PlanFindBar')), PAGE.indexOf('<PlanFindBar')), /^\{located !== null && \(\s*$/);
 });
 
 test('the located piece is cleared without a plan, once deleted, or when a new plan no longer places it', () => {
@@ -123,7 +136,10 @@ test('the located piece is cleared without a plan, once deleted, or when a new p
   // A new plan that still places it opens on a panel holding it.
   const effect = slice('// A new plan that still places the located piece', '/** From a row');
   assert.match(effect, /setActiveSheetIndex\(\(current\) => sheetToShow\(holding, current\)\)/);
-  assert.match(effect, /\}, \[result\]\);/);
+  // Only a new placement moves the tabs: a price update keeps placedPieces
+  // (repriceResult spreads the plan) and leaves the panel on screen alone.
+  assert.match(effect, /\}, \[result\?\.placedPieces\]\);/);
+  assert.match(slice('const repriceResult', '/** Reads a typed price'), /return \{ \.\.\.current, costingInput, costBreakdown: /);
   // ✕ closes.
   assert.match(slice('<PlanFindBar', '/>'), /onClose=\{\(\) => setLocatedPieceId\(null\)\}/);
 });
@@ -157,7 +173,8 @@ test('a tap on a piece of the plan finds its line; a second tap clears', () => {
   assert.match(SVG, /<g key=\{`\$\{p\.sheetIndex\}_\$\{p\.pieceNumber\}`\} onClick=\{\(\) => locateFromPlan\(p\.pieceId\)\}/);
   const handler = slice('const locateFromPlan = ', 'const showEdgePriceField');
   assert.match(handler, /listPieceIdOfPlaced\(\{ pieceId: placedPieceId \}, pieces\)/);
-  assert.match(handler, /setLocatedPieceId\(\(current\) => \(current === id \? null : id\)\)/);
+  // The decision is nextLocated (tests/plan-locate.test.js).
+  assert.match(handler, /setLocatedPieceId\(\(current\) => nextLocated\(current, id, locatable\)\)/);
 });
 
 test('the highlight lives in one layer over the plan: copies framed amber, the rest faded, a pulse off under reduced motion', () => {

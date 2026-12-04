@@ -527,7 +527,7 @@ export const fr = {
       dimensions: 'H × L ({unit})',
       quantity: 'Qté',
       edges: 'Chants',
-      color: 'Coul.',
+      actions: 'Actions',
     },
     empty: {
       filtered: 'Aucun résultat pour ce filtre.',
@@ -540,7 +540,6 @@ export const fr = {
       widthAria: 'Largeur {unit}',
       quantityAria: 'Quantité',
       colorLabel: 'Couleur de la pièce',
-      colorAria: 'Couleur {name}',
       fallbackName: 'pièce {index}',
       swapTitle: 'Permuter hauteur ↔ largeur',
       grainTitle: {

@@ -19,16 +19,19 @@ const VIEWPORT_MARGIN = 8;
 type MenuPosition = { top: number; left: number };
 
 interface PieceMenuListProps {
-  /** The piece's current colour, shown as a dot by « Couleur ». */
+  /** The piece's current colour: the value of « Couleur », shown as a dot. */
   color: string;
   /** « Voir sur le plan » is offered only when given: the piece sits on the plan. */
   onLocate?: () => void;
   onDuplicate: () => void;
-  /** Opens the system colour picker of the row (its input stays in the row). */
-  onPickColor: () => void;
+  /** Every move of the colour picker, applied at once. */
+  onColorChange: (color: string) => void;
   onRemove: () => void;
-  /** Called after any item, so the menu closes. */
-  onDone: () => void;
+  /**
+   * Closes the menu. `returnFocus`: after « Dupliquer » and « Couleur » the
+   * row is still there and the work goes on in it, so ⋮ takes the focus back.
+   */
+  onDone: (options: { returnFocus: boolean }) => void;
 }
 
 const ITEM_CLASS =
@@ -39,12 +42,27 @@ const ITEM_CLASS =
  * (only when the atelier can locate the piece, absent otherwise), « Dupliquer »,
  * « Couleur », a separator, then « Supprimer » in red. Exported on its own so
  * it can be rendered without the portal.
+ *
+ * « Couleur » is a real colour input, transparent, over the whole item: Safari
+ * on iPhone opens its picker only for a tap on the input itself (never for
+ * showPicker() or click() from elsewhere), and Enter or Space on the focused
+ * input open it from the keyboard. Each move of the picker is applied at once;
+ * the menu stays open behind the picker until the native `change` (a choice
+ * made) or a blur out of the menu.
  */
-export function PieceMenuList({ color, onLocate, onDuplicate, onPickColor, onRemove, onDone }: PieceMenuListProps) {
+export function PieceMenuList({ color, onLocate, onDuplicate, onColorChange, onRemove, onDone }: PieceMenuListProps) {
   const { t } = useLocale();
-  const run = (action: () => void) => () => {
+  const run = (action: () => void, returnFocus = false) => () => {
     action();
-    onDone();
+    onDone({ returnFocus });
+  };
+  const handleColorBlur = (event: React.FocusEvent<HTMLInputElement>) => {
+    // Arrows and Tab move to another item: the menu stays.
+    if (event.currentTarget.closest('[role="menu"]')?.contains(event.relatedTarget as Node | null)) return;
+    // A native colour dialog took the window's focus (desktop Firefox): the
+    // menu, and the input the dialog answers to, must stay.
+    if (!document.hasFocus()) return;
+    onDone({ returnFocus: false });
   };
   return (
     <>
@@ -64,23 +82,35 @@ export function PieceMenuList({ color, onLocate, onDuplicate, onPickColor, onRem
         type="button"
         role="menuitem"
         data-testid="piece-duplicate"
-        onClick={run(onDuplicate)}
+        onClick={run(onDuplicate, true)}
         className={`${ITEM_CLASS} text-slate-700 dark:text-slate-200 hover:bg-studio-field focus-visible:bg-studio-field`}
       >
         <Copy className="w-4 h-4 shrink-0" aria-hidden="true" />
         {t('pieces.row.menu.duplicate')}
       </button>
-      <button
-        type="button"
-        role="menuitem"
-        data-testid="piece-menu-color"
-        onClick={run(onPickColor)}
-        className={`${ITEM_CLASS} text-slate-700 dark:text-slate-200 hover:bg-studio-field focus-visible:bg-studio-field`}
+      <div
+        role="none"
+        className={`${ITEM_CLASS} relative text-slate-700 dark:text-slate-200 hover:bg-studio-field focus-within:bg-studio-field`}
       >
         <Palette className="w-4 h-4 shrink-0" style={{ color }} aria-hidden="true" />
         <span className="flex-1">{t('pieces.row.menu.color')}</span>
         <span className="w-3 h-3 shrink-0 rounded-full border border-studio-border" style={{ backgroundColor: color }} aria-hidden="true" />
-      </button>
+        <input
+          // The native `change` comes once the picker closes on a choice; React's
+          // onChange is the live `input` event, so it is listened to here.
+          ref={(input) => {
+            if (input) input.onchange = () => onDone({ returnFocus: true });
+          }}
+          type="color"
+          role="menuitem"
+          data-testid="piece-menu-color"
+          aria-label={t('pieces.row.menu.color')}
+          value={color}
+          onChange={(event) => onColorChange(event.target.value)}
+          onBlur={handleColorBlur}
+          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        />
+      </div>
       <div role="separator" className="my-1 h-px bg-studio-border" />
       <button
         type="button"
@@ -252,7 +282,13 @@ export function PieceRowMenu({ name, open, onOpenChange, disabled = false, ...it
           style={{ top: position.top, left: position.left, width: MENU_WIDTH }}
           className="fixed z-[100] rounded-lg border border-studio-border bg-studio-panel shadow-lg p-1"
         >
-          <PieceMenuList {...items} onDone={() => onOpenChange(false)} />
+          <PieceMenuList
+            {...items}
+            onDone={({ returnFocus }) => {
+              onOpenChange(false);
+              if (returnFocus) triggerRef.current?.focus({ preventScroll: true });
+            }}
+          />
         </div>,
         document.body
       )}
