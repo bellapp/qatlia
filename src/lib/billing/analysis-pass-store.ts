@@ -17,6 +17,21 @@ export function readAnalysisPass(): string | null {
   }
 }
 
+/**
+ * True while the pass still covers a run for at least `marginMs`, read from
+ * the expiry written in it (`<userId>.<expiresAt>.<signature>`). Only the
+ * server can tell whether it is genuine; this tells a run started on the
+ * artisan's behalf (the plan after a photo) that it would not be charged.
+ * Any other shape counts as no pass.
+ */
+export function analysisPassStillOpen(pass: unknown, now: number, marginMs = 2 * 60 * 1000): boolean {
+  if (typeof pass !== 'string') return false;
+  const parts = pass.split('.');
+  if (parts.length !== 3) return false;
+  const expiresAt = Number(parts[1]);
+  return Number.isSafeInteger(expiresAt) && expiresAt - now > marginMs;
+}
+
 export function storeAnalysisPass(pass: unknown): void {
   if (typeof pass !== 'string' || pass === '') return;
   try {

@@ -126,7 +126,8 @@ import { isUuid } from '@/lib/billing/grant';
 import { ScanSheets } from '@/components/ScanSheets';
 import { isPhotoPreview } from '@/lib/whatsapp/photo-summary';
 import { exportGate, photoPreviewStep } from '@/lib/whatsapp/photo-preview';
-import { readAnalysisPass, storeAnalysisPass } from '@/lib/billing/analysis-pass-store';
+import { analysisPassStillOpen, readAnalysisPass, storeAnalysisPass } from '@/lib/billing/analysis-pass-store';
+import { shouldPlanAfterPhoto } from '@/lib/photo-auto-plan';
 import { fileNameFromContentDisposition } from '@/lib/document-filename';
 import { piecesOnlyOnScreen } from '@/lib/new-job';
 import { planInputsKey, planShortcut } from '@/lib/plan-inputs';
@@ -346,6 +347,14 @@ export default function Dashboard() {
   // kept state is back on screen.
   const [resumeOffer, setResumeOffer] = useState<PendingWork | null>(null);
   const [resumeRequest, setResumeRequest] = useState<{ action: PendingAction; image?: string; resumed: boolean } | null>(null);
+  // The plan computed on its own once a photo is read (src/lib/photo-auto-plan.ts).
+  // The request is a counter so the run happens in the next render, with
+  // the pieces the photo added; the ref carries what the reading gave.
+  const [photoPlanRequest, setPhotoPlanRequest] = useState(0);
+  const photoPlanReadRef = useRef({ readCount: 0, allRead: false });
+  // The plan on screen came from the photo: says so and asks to check the pieces.
+  const [planFromPhoto, setPlanFromPhoto] = useState(false);
+  const stockCardRef = useRef<HTMLDivElement>(null);
   // A resumed scan or run spends a credit: at most one per page load.
   const resumingRef = useRef(false);
   // A project opened from history wins over older kept work.
@@ -1294,7 +1303,7 @@ const commitPanelName = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOptimizing]);
 
-  const handleRunOptimization = async ({ resumed = false }: { resumed?: boolean } = {}) => {
+  const handleRunOptimization = async ({ resumed = false, fromPhoto = false }: { resumed?: boolean; fromPhoto?: boolean } = {}) => {
     // Taken now: the pieces can still be edited while the answer is on its way.
     const runKey = planInputsKey({ pieces, sheets, options, cutMode });
     setIsOptimizing(true);
@@ -1344,6 +1353,8 @@ const commitPanelName = () => {
       setResult(optResult);
       setRestoredAt(null);
       setPlanKey(runKey);
+      // A run the artisan starts replaces the photo's plan and its notice.
+      setPlanFromPhoto(fromPhoto);
       // A paid plan now: no longer the free preview of a WhatsApp link.
       photoPreviewRef.current = false;
       setShowPhotoBanner(false);
@@ -1434,6 +1445,12 @@ const commitPanelName = () => {
    * photo of a project is charged. Photos past MAX_SCAN_SHEETS are ignored,
    * and the reading stops at the first one that fails.
    */
+  /** Asks for the plan once the photos are read; the next render decides and runs it. */
+  const requestPlanAfterPhoto = (read: { readCount: number; allRead: boolean }) => {
+    photoPlanReadRef.current = read;
+    setPhotoPlanRequest((n) => n + 1);
+  };
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     // Lets the same photo be picked again, which onChange would otherwise ignore.
@@ -1447,6 +1464,7 @@ const commitPanelName = () => {
     setVisionError(null);
     try {
       let readAll = true;
+      let readCount = 0;
       for (const file of chosen) {
         // eslint-disable-next-line no-await-in-loop
         const base64 = await readFileAsDataUrl(file);
@@ -1464,8 +1482,11 @@ const commitPanelName = () => {
           if (outcome === 'signin' && chosen.length > 1) setVisionError('atelier.scan.signInFirstPhoto');
           break;
         }
+        readCount++;
       }
       if (readAll && files.length > room) setVisionError('atelier.scan.extraPhotosIgnored');
+      // Once for the whole batch, after its last photo.
+      requestPlanAfterPhoto({ readCount, allRead: readAll });
     } catch (err) {
       setVisionError('atelier.visionError.network');
       console.error(err);
@@ -1628,10 +1649,25 @@ const commitPanelName = () => {
     if (!resumeRequest) return;
     const request = resumeRequest;
     setResumeRequest(null);
-    if (request.action === 'scan' && request.image) void runScan(request.image, { resumed: request.resumed });
-    else if (request.action === 'optimize') void handleRunOptimization({ resumed: request.resumed });
+    if (request.action === 'scan' && request.image) {
+      // The photo kept through a sign-in: once read, its plan follows.
+      void runScan(request.image, { resumed: request.resumed }).then((outcome) => {
+        if (outcome === 'read') requestPlanAfterPhoto({ readCount: 1, allRead: true });
+      });
+    } else if (request.action === 'optimize') void handleRunOptimization({ resumed: request.resumed });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resumeRequest]);
+
+  // The plan after the photo, run from the render that holds the read pieces.
+  // The pass is the one the paid reading left (a later photo of the same
+  // project is covered by it and brings none): still open, the run is free.
+  useEffect(() => {
+    if (!photoPlanRequest) return;
+    const hasAnalysisPass = analysisPassStillOpen(readAnalysisPass(), Date.now());
+    if (!shouldPlanAfterPhoto({ ...photoPlanReadRef.current, hasAnalysisPass, optimizing: isOptimizing })) return;
+    void handleRunOptimization({ fromPhoto: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photoPlanRequest]);
 
   // Work kept before a sign-in. Back in the tab that asked for it (Google
   // round trip, reload): resume on its own once signed in. In another tab
@@ -2239,7 +2275,9 @@ const commitPanelName = () => {
             </div>
 
             {/* Stock Panel Card */}
-            <div id="stock-card" data-tour="panel" className="overflow-hidden rounded-xl bg-studio-panel border border-studio-border shadow-sm">
+            {/* scroll-mt-32: « Changer le panneau » of a photo's plan scrolls
+                here, clear of the sticky header and bar (128 px). */}
+            <div id="stock-card" ref={stockCardRef} data-tour="panel" className="scroll-mt-32 overflow-hidden rounded-xl bg-studio-panel border border-studio-border shadow-sm">
               <div className="flex items-center justify-between px-4 py-3.5 border-b border-studio-border">
                 <div className="flex items-center gap-2.5">
                   <span className="w-8 h-8 rounded-lg bg-brand-400/10 border border-brand-500/20 flex items-center justify-center">
@@ -2692,6 +2730,34 @@ const commitPanelName = () => {
                     <p className="text-xs font-semibold text-sky-700 dark:text-sky-300 min-w-0">
                       {t('atelier.restored.notice', { date: formatDateTime(locale, restoredAt, RESTORED_DATE_OPTIONS) })}
                     </p>
+                  </div>
+                )}
+
+                {/* The plan computed on its own after the photo: it names the
+                    panel it used (the artisan may not have set theirs yet) and
+                    asks to check the pieces read. Gone once the artisan runs
+                    the plan again, edits the pieces or reopens a saved plan. */}
+                {planFromPhoto && !planIsStale && !planIsOutdatedHandle && !restoredAt && (
+                  <div
+                    role="status"
+                    data-testid="photo-plan-notice"
+                    className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30"
+                  >
+                    <p className="flex items-start gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300 min-w-0">
+                      <Camera className="w-4 h-4 shrink-0 mt-px" aria-hidden="true" />
+                      <span>
+                        {t('atelier.photoPlan.notice', {
+                          size: `${formatDisplayValue(activeSheet.height, displayUnit)} × ${formatDisplayValue(activeSheet.width, displayUnit)} ${displayUnit}`,
+                        })}
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => stockCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      className="min-h-9 px-4 inline-flex items-center rounded-lg bg-studio-panel border border-amber-500/40 text-amber-800 dark:text-amber-300 text-xs font-bold hover:bg-amber-500/10 transition-colors"
+                    >
+                      {t('atelier.photoPlan.changePanel')}
+                    </button>
                   </div>
                 )}
 

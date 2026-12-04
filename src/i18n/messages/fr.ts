@@ -244,6 +244,11 @@ export const fr = {
     restored: {
       notice: 'Plan enregistré le {date}. Rouvert tel quel, sans nouvelle optimisation.',
     },
+    // The plan computed on its own once the photo is read (src/lib/photo-auto-plan.ts).
+    photoPlan: {
+      notice: 'Plan calculé à partir de la photo, sur un panneau de {size}. Vérifiez les pièces lues : une mesure mal lue change le plan.',
+      changePanel: 'Changer le panneau',
+    },
     scan: {
       cameraTitle: 'Appareil photo',
       cameraDesc: 'Scanner une fiche de débit papier',
