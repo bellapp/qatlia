@@ -16,8 +16,6 @@ import {
   MoveHorizontal,
   Waves,
   ClipboardPaste,
-  Copy,
-  Palette,
 } from 'lucide-react';
 import { Piece, MaterialType, EdgeBandingConfig, MATERIAL_LIBRARY, EDGEBANDING_PRESETS } from '@/lib/cutting/binpacking';
 import { parsePiecesImport } from '@/lib/pieces/import-parser';
@@ -27,6 +25,7 @@ import { nextHandleState, pieceHandleState } from '@/lib/pieces/handle-state';
 import { parseDisplayInputToCanonical, formatDisplayValue, type DisplayUnit } from '@/lib/units';
 import { useLocale } from '@/components/LocaleProvider';
 import QuarterTurnIcon from './QuarterTurnIcon';
+import { PieceRowMenu } from './PieceRowMenu';
 import { EDGE_SIDE_KEYS, edgeBandingLabelKey, materialLabelKey, type EdgeSide } from '@/i18n/domain';
 
 /**
@@ -46,35 +45,37 @@ const IMPORT_EXAMPLE_VALUES = '230;45,5;2';
  * The dimensions track follows the unit: "230.0 × 120.0" is 70px in 10px
  * JetBrains Mono, "2780.0 × 2080.0" is 82px (74px at 9px, see
  * `DIMENSIONS_FONT`). Below 360px the old twelve tracks stay, without the
- * picker. The class names are spelled out whole so Tailwind can find them.
+ * picker. The actions track holds the swap and grain buttons (18px each), the
+ * « ⋮ » button (20px, 4px apart) and two 2px gaps: 64px. The class names are
+ * spelled out whole so Tailwind can find them.
  */
 const PIECES_GRID_PHONE: Record<DisplayUnit, string> = {
-  cm: 'min-[360px]:grid-cols-[16px_minmax(0,1fr)_72px_24px_18px_98px]',
-  mm: 'min-[360px]:grid-cols-[16px_minmax(0,1fr)_76px_24px_18px_98px] min-[390px]:grid-cols-[16px_minmax(0,1fr)_84px_24px_18px_98px]',
+  cm: 'min-[360px]:grid-cols-[16px_minmax(0,1fr)_72px_24px_18px_64px]',
+  mm: 'min-[360px]:grid-cols-[16px_minmax(0,1fr)_76px_24px_18px_64px] min-[390px]:grid-cols-[16px_minmax(0,1fr)_84px_24px_18px_64px]',
 };
 
 /**
  * The pieces table from `sm` up: number, name, dimensions, quantity, edges,
  * actions. The number, quantity, edges and actions tracks are fixed (a 28px
- * input holds three digits): the actions track holds all five buttons for
- * good (the duplicate and delete buttons only fade in, they never take room
- * when the row is hovered), so it is sized to them, not to a share of the row.
+ * input holds three digits): the actions track holds its three buttons for
+ * good (swap, grain or handle, and « ⋮ », whose menu carries duplicate,
+ * colour and delete), so it is sized to them, not to a share of the row.
  * The name (1.5fr) and the dimensions (1fr, never under their floor) share
  * what is left, so the name gets the larger part at wide widths.
- * - sm and xl: 36px number, 32px quantity, 32px edges, 20/20/20/24/22px
- *   buttons and four 2px gaps = 114px; the gap is 6px (`sm:gap-1.5`, kept
- *   at xl by `xl:gap-1.5`);
+ * - sm and xl: 36px number, 32px quantity, 32px edges, 20/20px buttons, the
+ *   24px « ⋮ » 4px apart and two 2px gaps = 72px; the gap is 6px
+ *   (`sm:gap-1.5`, kept at xl by `xl:gap-1.5`);
  * - lg (1024 to 1279px, where the table sits in a 5/12 column and the row is
  *   only 336px wide at 1024): 24px number, 28px quantity, 28px edges, 18px
- *   buttons, 98px, the phone geometry, 4px gaps;
+ *   buttons and a 20px « ⋮ », 64px, the phone geometry, 4px gaps;
  * - the dimensions floor follows the unit and the type size: at lg (10px
  *   mono) "230.0 × 120.0" is 70px and "2780.0 × 2080.0" is 82px, so 72px in
  *   cm and 84px in mm; at sm and xl (11px and 12px) it stays at 84px.
  * The class names are spelled out whole so Tailwind can find them.
  */
 const PIECES_GRID_DESKTOP: Record<DisplayUnit, string> = {
-  cm: 'sm:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px] lg:grid-cols-[24px_minmax(0,1.5fr)_minmax(72px,1fr)_28px_28px_98px] xl:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px]',
-  mm: 'sm:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px] lg:grid-cols-[24px_minmax(0,1.5fr)_minmax(84px,1fr)_28px_28px_98px] xl:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_114px]',
+  cm: 'sm:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_72px] lg:grid-cols-[24px_minmax(0,1.5fr)_minmax(72px,1fr)_28px_28px_64px] xl:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_72px]',
+  mm: 'sm:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_72px] lg:grid-cols-[24px_minmax(0,1.5fr)_minmax(84px,1fr)_28px_28px_64px] xl:grid-cols-[36px_minmax(0,1.5fr)_minmax(84px,1fr)_32px_32px_72px]',
 };
 
 /** Grid shared by the header, every row and the direct-entry line, so their
@@ -304,6 +305,16 @@ interface PiecesManagerProps {
    * other panel the row keeps its grain button.
    */
   handlePanel?: boolean;
+  /**
+   * « Voir sur le plan »: the ids of the lines with at least one copy on the
+   * 2D plan on screen (src/lib/plan-locate.ts). Only their « ⋮ » menu offers
+   * the item, and only when `onLocatePiece` is given too.
+   */
+  locatablePieceIds?: ReadonlySet<string>;
+  /** The line located on the plan right now: its row is tinted amber and scrolled into the list's view. */
+  locatedPieceId?: string | null;
+  /** « Voir sur le plan » on a row: the atelier shows where its copies sit on the plan. */
+  onLocatePiece?: (id: string) => void;
 }
 
 type ActivePanel = 'quick-add' | 'import' | 'template' | null;
@@ -347,6 +358,9 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
   panelHasGrain = false,
   grainLocked = false,
   handlePanel = false,
+  locatablePieceIds,
+  locatedPieceId = null,
+  onLocatePiece,
 }) => {
   const { t, tn } = useLocale();
   /** The grain the plan applies to a piece (src/lib/cutting/binpacking.ts, effectivePieceGrain). */
@@ -377,6 +391,29 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
   const [importUnit, setImportUnit] = useState<DisplayUnit>(displayUnit);
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateName>('Meuble TV');
   const listRef = useRef<HTMLDivElement>(null);
+  /** The row whose « ⋮ » menu is open: one at a time, opening another closes it. */
+  const [menuOpenFor, setMenuOpenFor] = useState<string | null>(null);
+  // Rows turning disabled (a run starts) take the open menu with them.
+  useEffect(() => {
+    if (disabled) setMenuOpenFor(null);
+  }, [disabled]);
+
+  // A piece located from the plan: its row comes into view inside the list's
+  // own scroll box. Measured with rects and scrolled on the list alone, like
+  // the sheet tabs: scrollIntoView would move the page too.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || !locatedPieceId) return;
+    const row = Array.from(list.querySelectorAll<HTMLElement>('[data-testid="piece-row"]')).find(
+      (element) => element.dataset.pieceId === locatedPieceId
+    );
+    if (!row) return;
+    const listBox = list.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
+    const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    if (rowBox.top < listBox.top) list.scrollBy({ top: rowBox.top - listBox.top, behavior });
+    else if (rowBox.bottom > listBox.bottom) list.scrollBy({ top: rowBox.bottom - listBox.bottom, behavior });
+  }, [locatedPieceId]);
 
   const [newHeight, setNewHeight] = useState<string>('');
   const [newWidth, setNewWidth] = useState<string>('');
@@ -938,7 +975,8 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
         <div className="hidden min-[360px]:flex col-span-1 items-center sm:items-stretch justify-start sm:justify-center sm:overflow-hidden">
           <span className="whitespace-nowrap sm:truncate text-[9px] tracking-normal leading-none">{t('pieces.columns.edges')}</span>
         </div>
-        <div className={`${WIDE_SPAN} text-end pe-1`}>{t('pieces.columns.color')}</div>
+        {/* No title on screen: the column holds several buttons, each named. */}
+        <div className={`${WIDE_SPAN} text-end pe-1`}><span className="sr-only">{t('pieces.columns.actions')}</span></div>
       </div>
 
       <div ref={listRef} data-testid="pieces-list" className="max-h-[340px] overflow-y-auto scroll-smooth">
@@ -953,6 +991,9 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
             {filteredList.map((piece, index) => {
               const isSelected = selectedIds.has(piece.id || '');
               const isFocused = focusedRow === piece.id;
+              const isLocated = !!piece.id && piece.id === locatedPieceId;
+              const canLocate = !!onLocatePiece && !!piece.id && !!locatablePieceIds?.has(piece.id);
+              const displayName = piece.name || t('pieces.row.fallbackName', { index: index + 1 });
               const edges = piece.edges || {};
               const matClass = MATERIAL_COLORS[(piece.material as string) || 'mdf'] || MATERIAL_COLORS.mdf;
               const rowColor = getResolvedPieceColor({
@@ -970,10 +1011,12 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                   key={piece.id || index}
                   data-testid="piece-row"
                   data-piece-name={piece.name}
+                  data-piece-id={piece.id}
+                  data-located={isLocated ? 'true' : undefined}
                   onMouseEnter={() => setFocusedRow(piece.id || null)}
                   onMouseLeave={() => setFocusedRow(null)}
                   className={`${piecesGridClass(displayUnit)} items-center py-2.5 transition-colors group ${
-                    isSelected ? 'bg-brand-400/10' : handlePanel && pieceHandleState(piece, panelHasGrain, grainLocked) !== 'handle' ? 'bg-slate-100 dark:bg-slate-800/40' : 'hover:bg-studio-field/60'
+                    isLocated ? 'bg-amber-400/20 dark:bg-amber-400/15 shadow-[inset_3px_0_0_#f59e0b] rtl:shadow-[inset_-3px_0_0_#f59e0b]' : isSelected ? 'bg-brand-400/10' : handlePanel && pieceHandleState(piece, panelHasGrain, grainLocked) !== 'handle' ? 'bg-slate-100 dark:bg-slate-800/40' : 'hover:bg-studio-field/60'
                   }`}
                 >
                   <div className="col-span-1 flex items-center justify-end gap-1 pe-1">
@@ -1100,15 +1143,18 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                     />
                   </div>
 
-                  {/* Five buttons in the 98px actions track of the phone grid:
-                      uniform 18px boxes (18×5 + 4 gaps of 2px = 98px) instead
-                      of the 20/24/22px mix, which needed 114px and squeezed
-                      the grain icon out. `sm:` and `xl:` restore the 20/24/22px
-                      boxes (114px track), `lg:` goes back to 18px (98px track,
-                      see PIECES_GRID_DESKTOP). All five buttons keep their
-                      place for good: nothing in the track changes width on
-                      hover or selection, duplicate and delete only fade in. */}
-                  <div className={`${WIDE_SPAN} min-w-0 overflow-visible flex items-center justify-end gap-0.5`}>
+                  {/* Three buttons in the 64px actions track of the phone grid:
+                      swap and grain (or handle) in 18px boxes, then « ⋮ » in a
+                      20px round one, 4px apart (18 + 18 + 4 + 20 + 2 gaps of
+                      2px = 64px). `sm:` and `xl:` take them to 20/20/24px (72px
+                      track), `lg:` goes back to 18/18/20px (64px track, see
+                      PIECES_GRID_DESKTOP). Duplicate, colour and delete live in
+                      the « ⋮ » menu, so the name gets the room they took.
+                      Nothing in the track changes width on hover or
+                      selection. The colour input stays here, out of sight:
+                      the menu's « Couleur » opens it, and the menu may close
+                      while the system picker is still open. */}
+                  <div className={`${WIDE_SPAN} relative min-w-0 overflow-visible flex items-center justify-end gap-0.5`}>
                     {/* Swap H<->W for this piece, which turns it by 90°: the
                         quarter-turn icon (the piece standing, then lying) is
                         the symbol, the title carries the translated wording.
@@ -1189,54 +1235,19 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         )}
                       </button>
                     )}
-                    {/* Insert a copy of this piece right after it, via the
-                        same id-generation path used to add pieces. Its place is
-                        reserved for good: on sm+ it fades in with the row's
-                        hover or focus (opacity only, never a width, so the
-                        other buttons do not move under the pointer); always
-                        visible on a phone. */}
-                    <button
-                      type="button"
-                      data-testid="piece-duplicate"
-                      onClick={() => handleDuplicate(piece.id || '')}
+                    {/* Duplicate, colour, delete and « Voir sur le plan »:
+                        not a direct action, so no background (PieceRowMenu). */}
+                    <PieceRowMenu
+                      name={displayName}
+                      color={rowColor}
+                      open={menuOpenFor !== null && menuOpenFor === (piece.id || String(index))}
+                      onOpenChange={(open) => setMenuOpenFor(open ? piece.id || String(index) : null)}
                       disabled={disabled}
-                      className="w-[18px] h-[18px] sm:w-5 sm:h-5 lg:w-[18px] lg:h-[18px] xl:w-5 xl:h-5 shrink-0 rounded bg-studio-field text-slate-500 dark:text-slate-400 hover:bg-brand-400 hover:text-slate-950 transition-opacity duration-150 flex items-center justify-center disabled:opacity-40 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-                      title={t('pieces.row.duplicateTitle')}
-                      aria-label={t('pieces.row.duplicateAria', { name: piece.name || String(index + 1) })}
-                    >
-                      <Copy className="w-3 h-3 shrink-0" />
-                    </button>
-                    <div className="relative w-[18px] h-[18px] sm:w-6 sm:h-6 lg:w-[18px] lg:h-[18px] xl:w-6 xl:h-6 shrink-0">
-                      <div className="w-full h-full rounded-md border border-studio-border flex items-center justify-center">
-                        <Palette className="w-3 h-3 sm:w-3.5 sm:h-3.5 lg:w-3 lg:h-3 xl:w-3.5 xl:h-3.5" style={{ color: rowColor }} aria-hidden="true" />
-                        <span
-                          className="absolute bottom-0 end-0 w-1.5 h-1.5 rounded-full border border-studio-panel"
-                          style={{ backgroundColor: rowColor }}
-                          aria-hidden="true"
-                        />
-                      </div>
-                      <label className="sr-only" htmlFor={`piece-color-${piece.id || index}`}>
-                        {t('pieces.row.colorLabel')}
-                      </label>
-                      <input
-                        id={`piece-color-${piece.id || index}`}
-                        type="color"
-                        value={rowColor}
-                        onChange={(event) => handleUpdate(piece.id || '', 'color', event.target.value)}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                        aria-label={t('pieces.row.colorAria', {
-                          name: piece.name || t('pieces.row.fallbackName', { index: index + 1 }),
-                        })}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemove(piece.id || '')}
-                      className="w-[18px] h-[18px] sm:w-[22px] sm:h-[22px] lg:w-[18px] lg:h-[18px] xl:w-[22px] xl:h-[22px] shrink-0 flex items-center justify-center rounded-md text-slate-600 hover:text-rose-400 hover:bg-rose-500/10 opacity-100 sm:opacity-0 group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
-                      aria-label={t('pieces.row.deleteAria')}
-                    >
-                      <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 lg:w-3 lg:h-3 xl:w-3.5 xl:h-3.5" aria-hidden="true" />
-                    </button>
+                      onLocate={canLocate ? () => onLocatePiece?.(piece.id || '') : undefined}
+                      onDuplicate={() => handleDuplicate(piece.id || '')}
+                      onColorChange={(value) => handleUpdate(piece.id || '', 'color', value)}
+                      onRemove={() => handleRemove(piece.id || '')}
+                    />
                   </div>
                 </div>
               );

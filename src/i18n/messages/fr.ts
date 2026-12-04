@@ -426,6 +426,18 @@ export const fr = {
       edgeToggle: 'Afficher et imprimer les chants',
       handlePanel: 'Panneau à poignée J',
     },
+    // « Voir sur le plan »: the bar over the plan while a piece is located.
+    locate: {
+      barAria: 'Pièce cherchée sur le plan',
+      title: 'Pièce {number} · {name} · {copies}',
+      copies: { one: '{count} exemplaire', many: '{count} exemplaires' },
+      onPanel: 'Sur le panneau {panel}',
+      onPanels: 'Sur les panneaux {panels} · panneau {current} affiché',
+      prev: 'Panneau précédent avec cette pièce',
+      next: 'Panneau suivant avec cette pièce',
+      close: 'Fermer',
+      tabMark: 'contient la pièce cherchée',
+    },
     exports: {
       csv: 'CSV',
       json: 'JSON',
@@ -515,7 +527,7 @@ export const fr = {
       dimensions: 'H × L ({unit})',
       quantity: 'Qté',
       edges: 'Chants',
-      color: 'Coul.',
+      actions: 'Actions',
     },
     empty: {
       filtered: 'Aucun résultat pour ce filtre.',
@@ -528,7 +540,6 @@ export const fr = {
       widthAria: 'Largeur {unit}',
       quantityAria: 'Quantité',
       colorLabel: 'Couleur de la pièce',
-      colorAria: 'Couleur {name}',
       fallbackName: 'pièce {index}',
       swapTitle: 'Permuter hauteur ↔ largeur',
       grainTitle: {
@@ -548,6 +559,14 @@ export const fr = {
       materialAria: 'Matériau : {material}',
       duplicateAria: 'Dupliquer {name}',
       duplicateTitle: 'Dupliquer la pièce',
+      // The « ⋮ » menu at the end of a row: the less frequent actions.
+      menuAria: "Plus d'actions pour la pièce {name}",
+      menu: {
+        locate: 'Voir sur le plan',
+        duplicate: 'Dupliquer',
+        color: 'Couleur',
+        delete: 'Supprimer',
+      },
       sheetMark: 'F{index}',
       sheetMarkTitle: 'Lue sur la fiche {index}',
     },

@@ -8,13 +8,23 @@ const path = require('node:path');
 // they are when the row is hovered, and a narrower quantity column.
 
 const source = fs.readFileSync(path.resolve('src/components/PiecesManager.tsx'), 'utf8');
+// 2026-12-04: duplicate, colour and delete moved into the « ⋮ » menu of the row.
+const menuSource = fs.readFileSync(path.resolve('src/components/PieceRowMenu.tsx'), 'utf8');
 
-/** The actions track of a piece row, from its comment to the delete button. */
+/** The actions track of a piece row, from its comment to the end of its « ⋮ » menu tag. */
 function actionsTrack() {
-  const start = source.indexOf('Five buttons in the 98px actions track');
-  const end = source.indexOf('<Trash2', start);
+  const start = source.indexOf('Three buttons in the 64px actions track');
+  const end = source.indexOf('/>', source.indexOf('<PieceRowMenu', start)) + 2;
   assert.ok(start > 0 && end > start, 'the actions track is in the file');
   return source.slice(start, end);
+}
+
+/** The « ⋮ » button of the row, from its tag to its icon. */
+function menuButton() {
+  const start = menuSource.indexOf('data-testid="piece-menu-btn"');
+  const end = menuSource.indexOf('<EllipsisVertical', start);
+  assert.ok(start > 0 && end > start, 'the « ⋮ » button is in PieceRowMenu');
+  return menuSource.slice(start, end);
 }
 
 /** The desktop template of one breakpoint and one unit, as its list of tracks. */
@@ -109,61 +119,59 @@ test('the quarter-turn icon draws a standing piece, an arrow and the same piece 
 });
 
 test('no button of the actions track changes width on hover or selection', () => {
-  const track = actionsTrack();
-
-  // The pattern that pushed the other buttons: a width of 0 growing on hover.
-  assert.doesNotMatch(track, /(?:^|\s)(?:[\w-]+:)*w-0\b/, 'no width of 0 in the track');
-  assert.doesNotMatch(track, /hover:(?:[\w-]+:)*(?:w|min-w|max-w|px|mx|ms|me|gap)-/, 'no width or spacing change on hover');
-  assert.doesNotMatch(track, /\bsm:shrink\b|\bsm:overflow-hidden\b/);
-  assert.doesNotMatch(track, /transition-all/, 'only the opacity and the colours are animated');
-  // The gap between buttons is the same hovered or not.
-  assert.match(track, /min-w-0 overflow-visible flex items-center justify-end gap-0\.5`/);
-  assert.doesNotMatch(track, /group-hover:gap|sm:gap/);
-
-  // Duplicate and delete reveal with opacity only, and stay reachable by keyboard.
-  const duplicate = track.slice(track.indexOf('data-testid="piece-duplicate"'), track.indexOf('<Copy'));
-  const remove = track.slice(track.indexOf('handleRemove('));
-  for (const [name, button] of [['duplicate', duplicate], ['delete', remove]]) {
-    assert.match(button, /sm:opacity-0|sm:group-hover:opacity-100/, `${name} fades in on sm+`);
-    assert.match(button, /group-hover:opacity-100/, `${name} shows on hover`);
-    assert.match(button, /focus-visible:opacity-100/, `${name} is visible when it has the focus`);
-    assert.match(button, /\[@media\(hover:none\)\]:opacity-100/, `${name} is visible where nothing can hover (touch tablets)`);
-    assert.match(button, /group-focus-within:opacity-100/, `${name} shows when the row has the focus`);
-    assert.doesNotMatch(button, /\bhidden\b|invisible|pointer-events-none/, `${name} stays focusable`);
+  // The row's buttons and the « ⋮ » button, whose classes live in PieceRowMenu.
+  for (const track of [actionsTrack(), menuButton()]) {
+    // The pattern that pushed the other buttons: a width of 0 growing on hover.
+    assert.doesNotMatch(track, /(?:^|\s)(?:[\w-]+:)*w-0\b/, 'no width of 0 in the track');
+    assert.doesNotMatch(track, /hover:(?:[\w-]+:)*(?:w|min-w|max-w|px|mx|ms|me|gap)-/, 'no width or spacing change on hover');
+    assert.doesNotMatch(track, /\bsm:shrink\b|\bsm:overflow-hidden\b/);
+    assert.doesNotMatch(track, /transition-all/, 'only the colours are animated');
+    assert.doesNotMatch(track, /group-hover:gap|sm:gap/);
   }
-  assert.match(duplicate, /w-\[18px\] h-\[18px\] sm:w-5 sm:h-5/);
-  // On a phone both are visible already.
-  assert.doesNotMatch(duplicate.replace(/\bsm:[^\s"]+/g, ''), /opacity-0/);
-  assert.match(remove, /\bopacity-100 sm:opacity-0\b/);
+  // The gap between buttons is the same hovered or not.
+  assert.match(actionsTrack(), /min-w-0 overflow-visible flex items-center justify-end gap-0\.5`/);
+
+  // Nothing fades in any more: duplicate and delete are in the menu, the
+  // three buttons of the row are always there, phone or not.
+  const track = actionsTrack();
+  assert.doesNotMatch(track, /opacity-0|group-hover:opacity|group-focus-within:opacity|\[@media\(hover:none\)\]/);
+  const rowButtons = track.slice(0, track.indexOf('<PieceRowMenu'));
+  assert.doesNotMatch(rowButtons, /data-testid="piece-duplicate"|handleRemove\(|handleDuplicate\(|<Copy|<Palette|<Trash2/);
+  assert.doesNotMatch(source, /\bCopy,|\bPalette,/, 'PiecesManager no longer draws the duplicate and colour icons');
 });
 
-test('the actions track holds its five buttons at every width, so nothing wraps or overflows', () => {
-  // Box widths of the five buttons: swap, grain/handle, duplicate, colour, delete.
+test('the actions track holds its three buttons at every width, so nothing wraps or overflows', () => {
+  // Box widths of the three buttons: swap, grain/handle, « ⋮ » (4px apart from them).
   const boxes = {
-    base: [18, 18, 18, 18, 18],
-    sm: [20, 20, 20, 24, 22],
-    lg: [18, 18, 18, 18, 18],
-    xl: [20, 20, 20, 24, 22],
+    base: [18, 18, 20],
+    sm: [20, 20, 24],
+    lg: [18, 18, 20],
+    xl: [20, 20, 24],
   };
   const GAP = 2;
+  const MENU_MARGIN = 4;
   for (const [breakpoint, sizes] of Object.entries(boxes)) {
-    const need = sizes.reduce((sum, size) => sum + size, 0) + 4 * GAP;
+    const need = sizes.reduce((sum, size) => sum + size, 0) + 2 * GAP + MENU_MARGIN;
     const tracks = breakpoint === 'base'
       ? null
       : desktopTracks(breakpoint);
-    const actions = tracks ? parseInt(tracks[5], 10) : 98;
-    assert.ok(actions >= need, `${breakpoint}: ${actions}px track for ${need}px of buttons`);
+    const actions = tracks ? parseInt(tracks[5], 10) : 64;
+    // Sized to the buttons: no room left that the name could use.
+    assert.equal(actions, need, `${breakpoint}: ${actions}px track for ${need}px of buttons`);
   }
 
-  // The phone track is still the 98px one.
-  assert.match(source, /_18px_98px\]/);
+  // The phone track is the 64px one (98px with the five buttons).
+  assert.match(source, /_18px_64px\]/);
+  assert.doesNotMatch(source, /_98px\]|_114px\]/);
   // Every box of the track carries the size it is counted with here.
   const track = actionsTrack();
-  // Swap, handle, grain (the other branch), duplicate, colour and delete.
-  assert.equal((track.match(/lg:w-\[18px\] lg:h-\[18px\]/g) || []).length, 6, 'the boxes go back to 18px at lg');
-  assert.equal((track.match(/xl:w-5 xl:h-5/g) || []).length, 4, 'swap, handle, grain and duplicate come back to 20px at xl');
-  assert.match(track, /xl:w-6 xl:h-6/);
-  assert.match(track, /xl:w-\[22px\] xl:h-\[22px\]/);
+  // Swap, handle and grain (the other branch).
+  assert.equal((track.match(/lg:w-\[18px\] lg:h-\[18px\]/g) || []).length, 3, 'the boxes go back to 18px at lg');
+  assert.equal((track.match(/xl:w-5 xl:h-5/g) || []).length, 3, 'swap, handle and grain come back to 20px at xl');
+  // « ⋮ »: 20px, 24px from sm, 20px at lg, 24px at xl, 4px from the button before it.
+  const menu = menuButton();
+  assert.match(menu, /\bms-1 w-5 h-5 sm:w-6 sm:h-6 lg:w-5 lg:h-5 xl:w-6 xl:h-6\b/);
+  assert.match(track, /<PieceRowMenu\b/);
 });
 
 test('the desktop grid gives the quantity a fixed narrow track, shared by header, rows and direct entry', () => {

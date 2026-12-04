@@ -197,9 +197,13 @@ test.describe('Atelier Dashboard (/atelier)', () => {
   });
 
   test('can choose a custom color for a piece', async ({ page }) => {
-    const color = page.getByLabel(/couleur panneau latéral g/i);
-    await color.fill('#22c55e');
-    await expect(color).toHaveValue('#22c55e');
+    // The colour lives in the row's « ⋮ » menu: its « Couleur » item is the colour input.
+    const more = page.getByRole('button', { name: /^plus d'actions pour la pièce panneau latéral g$/i });
+    await more.click();
+    await page.getByTestId('piece-menu-color').fill('#22c55e');
+    // The menu closes once the colour is chosen; the dot on « ⋮ » shows it.
+    await expect(page.getByTestId('piece-menu')).toHaveCount(0);
+    await expect(more.getByTestId('piece-menu-color-dot')).toHaveCSS('background-color', 'rgb(34, 197, 94)');
   });
 
   test('optimized result shows a numbered cut list for the active sheet', async ({ page }) => {

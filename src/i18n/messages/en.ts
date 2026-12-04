@@ -384,6 +384,17 @@ export const en: Catalog = {
       edgeToggle: 'Show and print edge banding',
       handlePanel: 'Panel with J handle',
     },
+    locate: {
+      barAria: 'Piece found on the plan',
+      title: 'Piece {number} · {name} · {copies}',
+      copies: { one: '{count} copy', many: '{count} copies' },
+      onPanel: 'On sheet {panel}',
+      onPanels: 'On sheets {panels} · sheet {current} shown',
+      prev: 'Previous sheet with this piece',
+      next: 'Next sheet with this piece',
+      close: 'Close',
+      tabMark: 'holds the piece you are looking for',
+    },
     exports: {
       csv: 'CSV',
       json: 'JSON',
@@ -461,7 +472,7 @@ export const en: Catalog = {
       dimensions: 'H × W ({unit})',
       quantity: 'Qty',
       edges: 'Edging',
-      color: 'Color',
+      actions: 'Row actions',
     },
     empty: {
       filtered: 'No result for this filter.',
@@ -474,7 +485,6 @@ export const en: Catalog = {
       widthAria: 'Width {unit}',
       quantityAria: 'Quantity',
       colorLabel: 'Piece color',
-      colorAria: 'Color {name}',
       fallbackName: 'piece {index}',
       swapTitle: 'Swap height ↔ width',
       grainTitle: {
@@ -494,6 +504,13 @@ export const en: Catalog = {
       materialAria: 'Material: {material}',
       duplicateAria: 'Duplicate {name}',
       duplicateTitle: 'Duplicate piece',
+      menuAria: 'More actions for piece {name}',
+      menu: {
+        locate: 'Show on the plan',
+        duplicate: 'Duplicate',
+        color: 'Color',
+        delete: 'Delete',
+      },
       sheetMark: 'P{index}',
       sheetMarkTitle: 'Read from page {index}',
     },

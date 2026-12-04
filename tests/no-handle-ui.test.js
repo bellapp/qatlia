@@ -88,13 +88,14 @@ test('PiecesManager swaps the grain button for the handle button only on a J pan
   assert.match(PIECES_SRC, /panelHasGrain\?: boolean;\s*\/\*\*[\s\S]*?\*\/\s*handlePanel\?: boolean;/);
   assert.match(PIECES_SRC, /import \{[^}]*\bnextHandleState\b[^}]*\bpieceHandleState\b[^}]*\} from '@\/lib\/pieces\/handle-state'/);
 
-  // Same actions track as before: no new grid column, the phone grid unchanged. From `sm` every
-  // cell is one track of the desktop template (tests/pieces-buttons-ui.test.js pins that one).
+  // Same actions track: no new grid column. Since the « ⋮ » menu (2026-12-04) the phone track
+  // is 64px. From `sm` every cell is one track of the desktop template
+  // (tests/pieces-buttons-ui.test.js pins that one).
   assert.match(PIECES_SRC, /const WIDE_SPAN = 'col-span-4 min-\[360px\]:col-span-1';/);
-  assert.match(PIECES_SRC, /cm: 'min-\[360px\]:grid-cols-\[16px_minmax\(0,1fr\)_72px_24px_18px_98px\]'/);
+  assert.match(PIECES_SRC, /cm: 'min-\[360px\]:grid-cols-\[16px_minmax\(0,1fr\)_72px_24px_18px_64px\]'/);
 
-  const track = PIECES_SRC.indexOf('Five buttons in the 98px actions track');
-  const end = PIECES_SRC.indexOf('data-testid="piece-duplicate"');
+  const track = PIECES_SRC.indexOf('Three buttons in the 64px actions track');
+  const end = PIECES_SRC.indexOf('<PieceRowMenu', track);
   assert.ok(track > 0 && end > track);
   const actions = PIECES_SRC.slice(track, end);
   // One button or the other, in the same place of the track.

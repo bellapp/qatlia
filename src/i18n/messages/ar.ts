@@ -385,6 +385,17 @@ export const ar: Catalog = {
       edgeToggle: 'إظهار الحواف وطباعتها',
       handlePanel: 'لوحة بمقبض J',
     },
+    locate: {
+      barAria: 'القطعة اللي كتقلب عليها فالخطة',
+      title: 'القطعة {number} · {name} · {copies}',
+      copies: { one: 'نسخة {count}', many: '{count} نسخ' },
+      onPanel: 'فاللوح {panel}',
+      onPanels: 'فاللوحات {panels} · دابا كتشوف اللوح {current}',
+      prev: 'اللوح اللي قبل فيه هاد القطعة',
+      next: 'اللوح اللي من بعد فيه هاد القطعة',
+      close: 'سدّ',
+      tabMark: 'فيه القطعة اللي كتقلب عليها',
+    },
     exports: {
       csv: 'CSV',
       json: 'JSON',
@@ -462,7 +473,7 @@ export const ar: Catalog = {
       dimensions: 'الارتفاع × العرض ({unit})',
       quantity: 'الكمية',
       edges: 'الحواف',
-      color: 'اللون',
+      actions: 'خيارات',
     },
     empty: {
       filtered: 'لا نتيجة لهذه التصفية.',
@@ -475,7 +486,6 @@ export const ar: Catalog = {
       widthAria: 'العرض {unit}',
       quantityAria: 'الكمية',
       colorLabel: 'لون القطعة',
-      colorAria: 'لون {name}',
       fallbackName: 'القطعة {index}',
       swapTitle: 'تبديل الارتفاع ↔ العرض',
       grainTitle: {
@@ -495,6 +505,13 @@ export const ar: Catalog = {
       materialAria: 'المادة: {material}',
       duplicateAria: 'تكرار {name}',
       duplicateTitle: 'تكرار القطعة',
+      menuAria: 'خيارات أخرى للقطعة {name}',
+      menu: {
+        locate: 'شوف فالخطة',
+        duplicate: 'تكرار',
+        color: 'اللون',
+        delete: 'حذف',
+      },
       sheetMark: 'و{index}',
       sheetMarkTitle: 'مقروءة من الورقة {index}',
     },

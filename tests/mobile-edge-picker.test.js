@@ -90,10 +90,12 @@ test('the dimensions track holds both figures without clipping a digit', () => {
   assert.match(source, /mm: 'text-\[9px\] min-\[390px\]:text-\[10px\]/, 'mm figures stay at 9px below 390px');
 });
 
-test('the actions track holds the five 18px buttons', () => {
+// 2026-12-04: duplicate, colour and delete moved into the « ⋮ » menu; the
+// track holds swap and grain (18px), « ⋮ » (20px, 4px apart) and two 2px gaps.
+test('the actions track holds its three buttons', () => {
   for (const unit of ['cm', 'mm']) {
     for (const { tracks } of phoneTemplates(unit)) {
-      assert.ok(parseInt(tracks[5], 10) >= 5 * 18 + 4 * 2);
+      assert.ok(parseInt(tracks[5], 10) >= 2 * 18 + 20 + 4 + 2 * 2);
     }
   }
 });
