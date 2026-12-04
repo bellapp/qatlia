@@ -35,8 +35,29 @@ test('the atelier asks for the plan after a batch of photos and after a photo re
   assert.match(upload, /readCount\+\+/);
   assert.match(upload, /requestPlanAfterPhoto\(\{ readCount, allRead: readAll \}\)/);
   assert.ok(upload.indexOf('requestPlanAfterPhoto(') > upload.indexOf('for (const file of chosen)'), 'after the loop');
-  // The photo kept through a sign-in is read on return: its plan follows too.
-  assert.match(page, /void runScan\(request\.image, \{ resumed: request\.resumed \}\)\.then\(\(outcome\) => \{\s*if \(outcome === 'read'\) requestPlanAfterPhoto\(\{ readCount: 1, allRead: true \}\);/);
+  // The photo kept through a sign-in is read on return: its plan follows too,
+  // unless it was the first of several picked together (only it was kept).
+  assert.match(page, /void runScan\(request\.image, \{ resumed: request\.resumed \}\)\.then\(\(outcome\) => \{\s*if \(outcome === 'read'\) requestPlanAfterPhoto\(\{ readCount: 1, allRead: request\.partialBatch !== true \}\);/);
+  assert.match(upload, /runScan\(scanImage, \{ batch: true, partialBatch: chosen\.length > 1 \}\)/);
+  const scan = page.slice(page.indexOf('const runScan = async'), page.indexOf('// A preview from a WhatsApp link'));
+  assert.equal((scan.match(/askSignInKeepingWork\('scan', scanImage, \{ partialBatch \}\)/g) || []).length, 2, 'both sign-in paths keep the mark');
+  assert.match(page, /setResumeRequest\(\{ action: work\.action, image: work\.image, resumed, partialBatch: work\.partialBatch === true \}\)/);
+});
+
+test('the mark of a partial batch survives the sign-in in the kept work', () => {
+  const { savePendingWork, loadPendingWork } = loadTsModule(path.join(ROOT, 'src/lib/pending-work.ts'));
+  const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
+  const store = memory();
+  const now = 1_800_000_000_000;
+  savePendingWork(store, memory(), { action: 'scan', image: 'data:image/jpeg;base64,AAAA', partialBatch: true, pieces: [], sheets: [] }, now);
+  assert.equal(loadPendingWork(store, now + 1000).partialBatch, true);
+});
+
+test('the plan after a photo is never charged: the server refuses it unless covered, and the atelier stays quiet', () => {
+  const run = page.slice(page.indexOf('const handleRunOptimization = async'), page.indexOf('storeAnalysisPass(data.analysisPass);', page.indexOf('const handleRunOptimization = async')));
+  assert.match(run, /\.\.\.\(fromPhoto \? \{ onlyIfCovered: true \} : \{\}\)/);
+  assert.match(run, /if \(fromPhoto && \(res\.status === 409 \|\| res\.status === 401\)\) return;/, 'no error, no sign-in prompt for a run nobody asked for');
+  assert.ok(run.indexOf('if (fromPhoto && (res.status === 409') < run.indexOf('askSignInKeepingWork('), 'before the sign-in prompt');
 });
 
 test('the plan is run from the next render, so it sees the pieces the photo added', () => {
@@ -69,7 +90,7 @@ test('the pass counts only while its own expiry is more than 2 minutes away', ()
 test('a plan from the photo says so, names the panel and asks to check the pieces read', () => {
   assert.match(page, /const handleRunOptimization = async \(\{ resumed = false, fromPhoto = false \}/);
   assert.match(page, /setPlanFromPhoto\(fromPhoto\)/, 'set on each successful run: a manual run clears it');
-  const notice = page.slice(page.indexOf('data-testid="photo-plan-notice"') - 400, page.indexOf('data-testid="photo-plan-notice"') + 1400);
+  const notice = page.slice(page.indexOf('data-testid="photo-plan-notice"') - 400, page.indexOf('data-testid="photo-plan-notice"') + 2400);
   assert.match(notice, /planFromPhoto && !planIsStale && !planIsOutdatedHandle/);
   assert.match(notice, /atelier\.photoPlan\.notice/);
   assert.match(notice, /onClick=\{\(\) => stockCardRef\.current\?\.scrollIntoView\(\{ behavior: 'smooth', block: 'start' \}\)\}/, 'the panel can be changed right away');
@@ -83,6 +104,13 @@ test('the notice is written in the three languages, with the panel size', () => 
     const text = translate(locale, 'atelier.photoPlan.notice', { size: '280 × 207 cm' });
     assert.ok(text.includes('280 × 207 cm'), `${locale}: the panel size is in the notice`);
     assert.notEqual(text, 'atelier.photoPlan.notice');
+    assert.notEqual(translate(locale, 'atelier.photoPlan.noticeNoSize'), 'atelier.photoPlan.noticeNoSize');
     assert.notEqual(translate(locale, 'atelier.photoPlan.changePanel'), 'atelier.photoPlan.changePanel');
   }
+});
+
+test('the size is named only when the plan has one panel: not for bars, not for several panels', () => {
+  const notice = page.slice(page.indexOf('data-testid="photo-plan-notice"'), page.indexOf('data-testid="photo-plan-notice"') + 1400);
+  assert.match(notice, /cutMode === '2d' && sheets\.length === 1\s*\? t\('atelier\.photoPlan\.notice'/);
+  assert.match(notice, /: t\('atelier\.photoPlan\.noticeNoSize'\)/);
 });

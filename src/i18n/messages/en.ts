@@ -206,6 +206,7 @@ export const en: Catalog = {
     },
     photoPlan: {
       notice: 'Plan computed from the photo, on a {size} panel. Check the pieces read: a misread measure changes the plan.',
+      noticeNoSize: 'Plan computed from the photo. Check the pieces read: a misread measure changes the plan.',
       changePanel: 'Change the panel',
     },
     scan: {

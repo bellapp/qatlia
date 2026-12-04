@@ -13,7 +13,8 @@ const slice = (from, to) => page.slice(page.indexOf(from), page.indexOf(to));
 
 test('picked photos are read one after another, never in parallel', () => {
   const upload = slice('const handleImageUpload = async', 'const runScan = async');
-  assert.match(upload, /for \(const file of chosen\) \{[\s\S]*?await runScan\(scanImage, \{ batch: true \}\);/);
+  // partialBatch only marks the photo kept alone through a sign-in (tests/photo-auto-plan.test.js).
+  assert.match(upload, /for \(const file of chosen\) \{[\s\S]*?await runScan\(scanImage, \{ batch: true, partialBatch: chosen\.length > 1 \}\);/);
   assert.doesNotMatch(upload, /Promise\.all|\.map\(\s*async/);
   assert.match(upload, /const chosen = files\.slice\(0, room\);/, 'photos past the 4th are not read');
   assert.match(page, /<input type="file" accept="image\/\*" multiple /, 'the gallery accepts several photos');

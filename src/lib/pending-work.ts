@@ -26,6 +26,11 @@ export interface PendingWork {
   savedAt: number;
   /** The downscaled photo to analyse (scan only). */
   image?: string;
+  /**
+   * The photo was the first of several picked together: only it is kept, so
+   * the list read on return is incomplete and no plan is computed on its own.
+   */
+  partialBatch?: boolean;
   pieces: unknown[];
   sheets: unknown[];
   options?: Record<string, unknown>;

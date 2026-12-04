@@ -346,7 +346,7 @@ export default function Dashboard() {
   // button when it comes back in another tab, and the action to run once the
   // kept state is back on screen.
   const [resumeOffer, setResumeOffer] = useState<PendingWork | null>(null);
-  const [resumeRequest, setResumeRequest] = useState<{ action: PendingAction; image?: string; resumed: boolean } | null>(null);
+  const [resumeRequest, setResumeRequest] = useState<{ action: PendingAction; image?: string; resumed: boolean; partialBatch?: boolean } | null>(null);
   // The plan computed on its own once a photo is read (src/lib/photo-auto-plan.ts).
   // The request is a counter so the run happens in the next render, with
   // the pieces the photo added; the ref carries what the reading gave.
@@ -1201,11 +1201,12 @@ const commitPanelName = () => {
    * pieces, panel, settings) and ask them to sign in. The action resumes on
    * its own right after, even through the Google round trip.
    */
-  const askSignInKeepingWork = (action: PendingAction, image?: string) => {
+  const askSignInKeepingWork = (action: PendingAction, image?: string, { partialBatch = false }: { partialBatch?: boolean } = {}) => {
     try {
       savePendingWork(window.localStorage, window.sessionStorage, {
         action,
         image,
+        ...(partialBatch ? { partialBatch: true } : {}),
         pieces,
         sheets,
         options: options as unknown as Record<string, unknown>,
@@ -1246,7 +1247,7 @@ const commitPanelName = () => {
     clearPendingWork(window.localStorage, window.sessionStorage);
     setResumeOffer(null);
     applyPendingWork(work);
-    setResumeRequest({ action: work.action, image: work.image, resumed });
+    setResumeRequest({ action: work.action, image: work.image, resumed, partialBatch: work.partialBatch === true });
   };
 
   // A plan put back without its key: it was made from its own pieces, with
@@ -1323,9 +1324,17 @@ const commitPanelName = () => {
           options: { ...optionsWithoutStockOverride(options), currency, ...(edgePrice !== null ? { edgeBandPricePerM: edgePrice } : {}) },
           cutMode,
           analysisPass: readAnalysisPass() ?? undefined,
+          // The plan after a photo is free or does not happen: the server
+          // refuses it (409) rather than charge a pass it does not accept.
+          ...(fromPhoto ? { onlyIfCovered: true } : {}),
         }),
       });
       const data = await res.json().catch(() => null);
+
+      // The artisan did not ask for this run: when it cannot happen (not
+      // covered, signed out meanwhile), nothing is said and « Calculer »
+      // stays there for them.
+      if (fromPhoto && (res.status === 409 || res.status === 401)) return;
 
       if (!res.ok || !data?.success) {
         // Any answer but 401 means the server saw a signed-in user: the
@@ -1475,7 +1484,7 @@ const commitPanelName = () => {
         // eslint-disable-next-line no-await-in-loop
         const scanImage = (await downscaleDataUrl(base64, 1600, 0.8)) ?? base64;
         // eslint-disable-next-line no-await-in-loop
-        const outcome = await runScan(scanImage, { batch: true });
+        const outcome = await runScan(scanImage, { batch: true, partialBatch: chosen.length > 1 });
         if (outcome !== 'read') {
           readAll = false;
           // Signed out: only the first photo is kept for after the sign-in.
@@ -1504,7 +1513,9 @@ const commitPanelName = () => {
    */
   const runScan = async (
     scanImage: string,
-    { resumed = false, batch = false }: { resumed?: boolean; batch?: boolean } = {}
+    // partialBatch: one of several photos picked together; kept alone through
+    // a sign-in, its list is incomplete (no plan on its own on return).
+    { resumed = false, batch = false, partialBatch = false }: { resumed?: boolean; batch?: boolean; partialBatch?: boolean } = {}
   ): Promise<'read' | 'failed' | 'signin'> => {
     const sheetIndex = scanSheetsRef.current.length;
     if (sheetIndex >= MAX_SCAN_SHEETS) return 'failed';
@@ -1516,7 +1527,7 @@ const commitPanelName = () => {
       if (!resumed) {
         const { data: { user } } = await createClient().auth.getUser();
         if (!user) {
-          askSignInKeepingWork('scan', scanImage);
+          askSignInKeepingWork('scan', scanImage, { partialBatch });
           return 'signin';
         }
       }
@@ -1597,7 +1608,7 @@ const commitPanelName = () => {
       } else {
         if (res.status === 401 && !resumed) {
           // Signed out since the check above: keep the photo, ask again.
-          askSignInKeepingWork('scan', scanImage);
+          askSignInKeepingWork('scan', scanImage, { partialBatch });
           return 'signin';
         }
         if (typeof data.creditsRemaining === 'number') setUserCredits(data.creditsRemaining);
@@ -1650,9 +1661,10 @@ const commitPanelName = () => {
     const request = resumeRequest;
     setResumeRequest(null);
     if (request.action === 'scan' && request.image) {
-      // The photo kept through a sign-in: once read, its plan follows.
+      // The photo kept through a sign-in: once read, its plan follows, unless
+      // it was the first of several (the others were not kept).
       void runScan(request.image, { resumed: request.resumed }).then((outcome) => {
-        if (outcome === 'read') requestPlanAfterPhoto({ readCount: 1, allRead: true });
+        if (outcome === 'read') requestPlanAfterPhoto({ readCount: 1, allRead: request.partialBatch !== true });
       });
     } else if (request.action === 'optimize') void handleRunOptimization({ resumed: request.resumed });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2746,9 +2758,13 @@ const commitPanelName = () => {
                     <p className="flex items-start gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300 min-w-0">
                       <Camera className="w-4 h-4 shrink-0 mt-px" aria-hidden="true" />
                       <span>
-                        {t('atelier.photoPlan.notice', {
-                          size: `${formatDisplayValue(activeSheet.height, displayUnit)} × ${formatDisplayValue(activeSheet.width, displayUnit)} ${displayUnit}`,
-                        })}
+                        {/* The size only when it is the one panel of the plan:
+                            not for bars (1D) nor a stock of several panels. */}
+                        {cutMode === '2d' && sheets.length === 1
+                          ? t('atelier.photoPlan.notice', {
+                              size: `${formatDisplayValue(activeSheet.height, displayUnit)} × ${formatDisplayValue(activeSheet.width, displayUnit)} ${displayUnit}`,
+                            })
+                          : t('atelier.photoPlan.noticeNoSize')}
                       </span>
                     </p>
                     <button

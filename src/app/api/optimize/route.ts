@@ -131,6 +131,17 @@ export async function POST(req: Request) {
     const passSecret = analysisPassSecret();
     const covered = verifyAnalysisPass(passSecret, body?.analysisPass, user.id);
 
+    // A run the atelier starts on the artisan's behalf (the plan after a
+    // photo) is free or does not happen: only the server can tell a pass is
+    // genuine and this user's (another account's pass may linger on a shared
+    // computer). Refused before any debit; the atelier then stays quiet.
+    if (!covered && body?.onlyIfCovered === true) {
+      return NextResponse.json(
+        { error: 'NOT_COVERED', message: 'Ce calcul n’est pas couvert par une analyse en cours.' },
+        { status: 409 }
+      );
+    }
+
     // Otherwise debit BEFORE computing: the row lock in consume_credit
     // serializes concurrent runs, so two tabs can never spend the same last
     // credit. The computation below is deterministic and cannot fail on valid
