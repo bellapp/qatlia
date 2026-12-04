@@ -231,6 +231,7 @@ const textOutbound = () => state.outbound.filter((row) => row.kind !== 'example'
 const GREETING_AR = greeting({ lang: 'ar', bilingual: false, voice: true }).text;
 const GREETING_AD = greeting({ lang: 'ar', bilingual: true, voice: true }).text;
 const { GET, POST, dynamic, maxDuration } = loadTsModule('src/app/api/whatsapp/webhook/route.ts');
+const { supportWhatsAppUrl } = loadTsModule('src/lib/support.ts');
 
 const ENV_KEYS = [
   'WHATSAPP_APP_SECRET',
@@ -1706,6 +1707,29 @@ test('redirect mode: once the advisor link went out, the assistant is told and t
     await POST(signedPost(messagesPayload([textMessage('wamid.l2', WA_ID, 'Je veux un devis')])));
     assert.equal(state.assistantCalls[0].advisorLinkSent, false);
     assert.deepEqual(state.sent.map((m) => m.body), ['Je passe la main.', COPY.redirect.fr]);
+  });
+});
+
+// Pelé Grosso, 04/12/2026: « Ma3raftlaxi », the assistant wrote the advisor's
+// link in its own reply (handoff true), and the route sent it again 2 s later.
+test('redirect mode: an assistant reply that carries the advisor link is the only message, logged as the link', async () => {
+  resetState();
+  greetedFr();
+  const withLink = `Écrivez à notre conseiller ici : ${supportWhatsAppUrl()}`;
+  state.assistantResult = () => ({ reply: withLink, handoff: true });
+  await withEnv({ ...CONFIGURED, WHATSAPP_HANDOFF_MODE: 'redirect' }, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.l6', WA_ID, "Je n'ai rien compris")])));
+    assert.deepEqual(state.sent.map((m) => m.body), [withLink]);
+    assert.deepEqual(state.outbound.map((o) => o.kind), ['redirect']);
+  });
+
+  resetState();
+  greetedFr();
+  state.assistantResult = () => ({ reply: withLink, handoff: false });
+  await withEnv({ ...CONFIGURED, WHATSAPP_HANDOFF_MODE: 'redirect' }, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.l7', WA_ID, 'Un autre numéro ?')])));
+    assert.deepEqual(state.sent.map((m) => m.body), [withLink]);
+    assert.deepEqual(state.outbound.map((o) => o.kind), ['redirect'], 'counted, so the next handoff does not send it again');
   });
 });
 

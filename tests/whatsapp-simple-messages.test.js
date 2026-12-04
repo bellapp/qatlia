@@ -131,6 +131,46 @@ test('the assistant writes « الكتابة » for writing by hand, never « ا
   assert.ok(prompt.includes('jamais « الكتانة »'));
 });
 
+// Atman Bouzaoiut, 04/12/2026: « 👍 » got « الله يحفظك أ سي محمد! ».
+test('the assistant never calls the person by a first name', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes("N'appelle jamais la personne par un prénom"));
+  assert.ok(prompt.includes('« خويا »'));
+});
+
+// ♥️WAliDA♥️, 04/12/2026: « 122 » alone got « tapez vos mesures dans notre atelier » and the site link.
+test('incomplete measures typed here are asked again here, not sent to the workshop', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes('ne la renvoie pas vers l\'atelier du site'));
+  assert.ok(prompt.includes('longueur x largeur x nombre (ex : 60x40x2)'));
+  assert.ok(!prompt.includes("dis-lui qu'elle peut les taper directement dans l'atelier"));
+});
+
+// Faicel Mouzoune, 04/12/2026: « Un application » got no answer. Owner, 04/12/2026:
+// the Android app comes within two weeks; until then the site, which works on a phone.
+test('asked about an app, the assistant says the Android app is coming and the site works on the phone', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes("L'application Android sera disponible d'ici deux semaines"));
+  assert.ok(prompt.includes('marche très bien sur téléphone'));
+  assert.ok(prompt.includes(SITE_LINKS.fr) && prompt.includes(SITE_LINKS.ar));
+});
+
+// Pelé Grosso, 04/12/2026: the advisor's link twice in 2 s.
+test('the assistant does not write the advisor link itself when it hands over', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes('ne recopie pas le lien du conseiller dans ta réponse'));
+});
+
+// رشيد, 03/12/2026: his sheet sent again 12 days later got « الأوراق الأخرى… »:
+// « the other sheets », while it was the same one.
+test('a sheet read earlier whose link expired is not called « the other sheets »', () => {
+  assert.doesNotMatch(PHOTO_COPY.already('ar', null), /الأوراق الأخرى/);
+  assert.match(PHOTO_COPY.already('ar', null), /تقرات من قبل/);
+  assert.doesNotMatch(PHOTO_COPY.already('fr', null), /suivantes/);
+  assert.match(PHOTO_COPY.already('fr', null), /déjà été lue/);
+  assert.match(PHOTO_COPY.already('ar', 'https://qatlia.ma/w/x'), /الأوراق الأخرى/);
+});
+
 test('the missing album reply asks for the sheets one by one, in everyday words', () => {
   assert.doesNotMatch(COPY.albumMissing.fr, JARGON_FR);
   assert.doesNotMatch(COPY.albumMissing.ar, JARGON_AR);
