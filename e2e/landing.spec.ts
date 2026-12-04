@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test.describe('Landing Page (/)', () => {
   test('loads and displays hero title', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('h1').first()).toContainText('Optimisez');
+    await expect(page.locator('h1').first()).toContainText('Une photo de la fiche');
   });
 
   test('has "Essayer gratuitement" CTA buttons linking to /atelier', async ({ page }) => {
@@ -19,17 +19,32 @@ test.describe('Landing Page (/)', () => {
     await expect(page.getByRole('link', { name: /connexion/i }).first()).toBeVisible();
   });
 
-  test('stats section shows 4 values', async ({ page }) => {
+  test('the hero shows the real sheet and its cutting plan', async ({ page }) => {
     await page.goto('/');
-    const stats = page.locator('.grid.grid-cols-2.sm\\:grid-cols-4');
-    await expect(stats).toBeVisible();
-    await expect(stats.locator('> div')).toHaveCount(4);
+    const demo = page.getByTestId('hero-demo');
+    await expect(demo).toBeVisible();
+    await expect(demo.locator('img[src="/landing/fiche-887.png"]')).toHaveCount(1);
+    await expect(demo.locator('img[src="/landing/plan-887.webp"]')).toHaveCount(1);
   });
 
-  test('features section has 4 feature cards', async ({ page }) => {
+  test('how it works lists 4 steps', async ({ page }) => {
     await page.goto('/');
-    const cards = page.locator('.grid.sm\\:grid-cols-2.lg\\:grid-cols-4 > div');
-    await expect(cards).toHaveCount(4);
+    await expect(page.getByTestId('steps-list').locator('> li')).toHaveCount(4);
+  });
+
+  test('pricing shows the 4 credit packs', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('pricing-packs').locator('> article')).toHaveCount(4);
+  });
+
+  test('the tutorial is the French one, loaded from the start only once clicked', async ({ page }) => {
+    await page.goto('/');
+    const video = page.getByTestId('tutorial-video');
+    await expect(video.locator('iframe')).toHaveCount(0);
+    await video.getByRole('button').click();
+    const src = await video.locator('iframe').getAttribute('src');
+    expect(src).toContain('/embed/rpPj1KqF14I');
+    expect(src).toContain('start=0');
   });
 
   test('dark mode toggle is present', async ({ page }) => {

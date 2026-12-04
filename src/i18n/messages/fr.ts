@@ -12,10 +12,12 @@ export const fr = {
     login: 'Connexion',
     tryFree: 'Essayer gratuitement',
     tryFreeShort: 'Essayer',
-    // Header anchor links (desktop only). They point at the two sections that
-    // really exist on the landing page — no FAQ anchor, no FAQ section.
-    features: 'Fonctionnalités',
+    // Header anchor links (desktop only), one per section of the landing page.
+    // « Chiffres clés » only shows when the figures could be read.
+    keyFigures: 'Chiffres clés',
+    howItWorks: 'Comment ça marche',
     pricing: 'Tarifs',
+    faq: 'FAQ',
     languageAria: 'Choisir la langue',
     languageOptionAria: 'Afficher le site en {language}',
     lightMode: 'Mode clair',
@@ -37,85 +39,119 @@ export const fr = {
     en: 'anglais',
     ar: 'arabe',
   },
+  /**
+   * The landing page's hero. The demo card shows one real job: the sheet in
+   * public/landing/fiche-887.png and the plan QatliA computed for it; its
+   * figures (lines, pieces, panel size, cost) are passed in from the page.
+   */
   hero: {
-    badge: 'Optimisation de découpe pour menuisiers',
-    titleLead: 'Optimisez vos panneaux',
-    titleHighlight: 'en quelques secondes',
-    // Slogan 1 (client copy): gain framed in two beats, second beat highlighted.
-    taglineGain: 'Plus de panneaux rentabilisés,',
-    taglineSave: 'moins de bois gaspillé',
-    // Slogan 2 (client copy): three action beats, rendered as a standalone band.
-    actionSlogan: 'Mesurez. Prenez la photo. Économisez',
-    // No promised waste percentage: QatlIA reports the chute rate it actually
-    // measured on the artisan's own plan, and never a fleet-wide average it
-    // has no measurement for.
+    badge: 'Vous écrivez encore vos fiches de débit à la main ?',
+    titleLead: 'Une photo de la fiche.',
+    titleHighlight: 'Le débitage en secondes.',
     subtitle:
-      'Scannez vos fiches de débit, optimisez le placement, exportez votre plan en PDF avec plan de coupe, cotes et nomenclature. Le taux de chute affiché est celui calculé sur votre plan.',
-    ctaPrimary: 'Essayer gratuitement',
-    ctaSecondary: 'J’ai déjà un compte',
-    note: '{count} crédits gratuits à l’inscription · 1 crédit par analyse complète · Sans carte bancaire',
+      'Prenez votre fiche en photo : l’IA lit les cotes, les quantités et les chants soulignés. Vous vérifiez la liste, QatliA calcule le plan de coupe et l’exporte en PDF pour l’atelier.',
+    ctaPrimary: 'Scanner une fiche gratuitement',
+    ctaVideo: 'Voir la vidéo',
+    note: '{count} crédits gratuits à l’inscription · Sans carte bancaire',
+    // Alt text of the social-sharing image (site-shell OG_IMAGE).
     screenshotAlt: 'Plan de découpe optimisé dans l\'atelier QatliA : visualiseur 2D, métriques de récupération et chutes',
-    // Labels of the four figures in the navy band. The figures themselves are
-    // never written here: they come from the sign-up grant, the billing catalog
-    // and the list of shipped locales, so a translation cannot promise a number
-    // the product does not honour.
-    stats: {
-      credits: 'crédits offerts à l’inscription',
-      free: 'exports PDF, DXF et PNG gratuits',
-      max: 'crédits (pack max)',
-      langs: 'langues — FR · EN · AR',
+    proof: {
+      photo: { value: '0 saisie', label: 'Juste une photo' },
+      edges: { value: 'Chants', label: 'Lus sur la fiche' },
+      pdf: { value: 'PDF', label: 'Plan prêt pour l’atelier' },
+    },
+    demo: {
+      strip: 'Photo de la fiche → plan de coupe',
+      noTyping: 'Sans saisie au clavier',
+      realResult: 'Résultat réel · panneau {size} cm',
+      flow: 'Fiche → plan de coupe',
+      sheetChip: 'Fiche de mesure',
+      planChip: 'Plan de coupe',
+      snapped: 'Photo prise · lecture de la fiche',
+      sheetAlt: 'La fiche de mesure écrite à la main : {lines} lignes de cotes, avec les chants soulignés',
+      planAlt: 'Le plan de coupe calculé par QatliA pour cette fiche : {pieces} pièces sur un panneau',
+      summary: '{lines} lignes · {pieces} pièces · 1 panneau',
+      cost: 'Coût estimé : {amount} MAD',
     },
   },
-  // Each tile states something the product can actually demonstrate. Only the
-  // credit count is a figure, and it is the one the sign-up flow really grants.
+  /**
+   * The key figures, read once a day from the database (public_stats()). The
+   * numbers are never written here; a figure the database cannot give is
+   * left out, and the whole section with it when none can be read.
+   */
   stats: {
-    waste: { title: 'Chutes mesurées', label: 'Le taux de chute vient de votre plan, pas d’une moyenne annoncée.' },
-    surface: { title: 'Surface utile calculée', label: 'Calculée à partir des pièces réellement placées sur vos panneaux.' },
-    time: { title: 'Plan en quelques secondes', label: 'De la liste de pièces au plan de coupe en quelques secondes.' },
-    credits: { title: '{count} crédits offerts', label: '1 crédit par analyse complète, recalculs gratuits 24 h.' },
+    title: 'Chiffres clés de la plateforme',
+    subtitle: 'Calculés depuis la base QatliA, mis à jour chaque jour',
+    users: { label: 'Menuisiers inscrits', hint: 'Ateliers et artisans' },
+    plans: { label: 'Débitages calculés', hint: 'Plans de coupe 2D et 1D' },
+    sheets: { label: 'Fiches lues par l’IA', hint: 'Photos de fiches' },
+    offcuts: { label: 'Chutes réutilisables', hint: 'Assez grandes pour resservir' },
+    value: { label: 'Valeur de ces chutes', hint: 'Bois qui ne part pas au rebut', unit: 'MAD' },
+    valueNote: 'Valeur des chutes : surface réutilisable × {price} MAD pour un panneau de {size} cm.',
+  },
+  steps: {
+    title: 'De la fiche papier au plan de coupe en 4 étapes',
+    subtitle: 'Plus de ressaisie au comptoir : photographiez, vérifiez, calculez, imprimez.',
+    one: {
+      tag: '01 / Photo',
+      title: 'Prenez la fiche en photo',
+      desc: 'Au téléphone, ou importez une image (JPG, PNG, WebP). Vous pouvez aussi saisir les pièces à la main.',
+    },
+    two: {
+      tag: '02 / Contrôle',
+      title: 'Vérifiez la liste',
+      desc: 'Longueur, largeur, quantité et chants : chaque ligne se corrige avant le calcul.',
+    },
+    three: {
+      tag: '03 / Calepinage',
+      title: 'Lancez l’optimisation',
+      desc: 'Placement en coupe guillotine en quelques secondes, avec trait de scie et sens du fil.',
+    },
+    four: {
+      tag: '04 / Atelier',
+      title: 'Exportez pour l’atelier',
+      desc: 'Plan de coupe et nomenclature en PDF. Exports CSV, DXF et JSON inclus.',
+    },
+  },
+  /** The tutorial video card: the video itself is the one of the page's language. */
+  video: {
+    title: 'Voyez QatliA en action, de la fiche au plan de coupe',
+    body: 'Le tuto complet, pas à pas : la photo de la fiche écrite à la main, la liste des pièces à vérifier, le choix du panneau, puis le plan de coupe prêt pour l’atelier.',
+    posterTitle: 'QatliA de A à Z',
+    posterSub: 'De la fiche de débit au plan de coupe · tuto complet',
+    play: 'Lire le tuto QatliA de A à Z',
+    youtube: 'Regarder sur YouTube',
+    checks: {
+      handwritten: 'Fiches manuscrites',
+      edges: 'Chants soulignés lus',
+      failed: 'Scan raté non débité',
+    },
   },
   features: {
-    eyebrow: 'Fonctionnalités',
-    title: 'Tout ce dont votre atelier a besoin',
-    scan: {
-      title: 'Scan manuscrit IA',
-      desc: 'Photographiez votre carnet de mesures. L’IA extrait automatiquement les cotes.',
+    title: 'Tout ce qu’il faut pour couper plus vite',
+    kerf: {
+      title: 'Trait de scie (kerf)',
+      desc: 'Épaisseur de lame réglable au dixième de millimètre, déduite du plan.',
     },
-    guillotine: {
-      title: 'Coupe guillotine',
-      desc: 'Algorithme de coupe linéaire traversante, le standard des ateliers de menuiserie.',
-    },
-    report: {
-      title: 'Rapport PDF pro',
-      desc: 'Plan de coupe avec cotes, nomenclature, chutes. Prêt pour l’atelier ou le client.',
-    },
-    waste: {
-      title: 'Réduction des chutes',
-      desc: 'Visualisez le taux de chute et la surface utile. Moins de perte = plus de rentabilité.',
+    grain: {
+      title: 'Sens du fil (ramage)',
+      desc: 'Déclarez un panneau avec ramage : les pièces marquées ne sont jamais placées à contre-fil.',
     },
     edges: {
       title: 'Gestion des chants',
-      desc: 'Bandes de chant gauche, droite, haut et bas par pièce, chiffrées au mètre linéaire.',
+      desc: 'Chants haut, bas, gauche et droite par pièce, chiffrés au mètre linéaire.',
+    },
+    waste: {
+      title: 'Moins de chutes',
+      desc: 'Taux de chute et surface utile affichés pour chaque plan de coupe.',
+    },
+    report: {
+      title: 'Rapport PDF pour l’atelier',
+      desc: 'Plan de coupe avec cotes, nomenclature et chutes, prêt pour la scie ou pour le client.',
     },
     langs: {
-      title: 'Interface multilingue',
-      desc: 'Français, anglais et arabe, avec une mise en page qui passe en lecture de droite à gauche.',
-    },
-  },
-  steps: {
-    eyebrow: 'Comment ça marche',
-    title: 'Trois étapes pour votre plan de coupe',
-    one: {
-      title: 'Ajoutez vos pièces',
-      desc: 'Scannez une fiche ou saisissez les dimensions manuellement en centimètres.',
-    },
-    two: {
-      title: 'Lancez l’optimisation',
-      desc: 'L’algorithme génère un placement optimisé en quelques secondes.',
-    },
-    three: {
-      title: 'Exportez le rapport',
-      desc: 'Téléchargez le PDF avec le plan de coupe et la nomenclature.',
+      title: 'Français, anglais, arabe',
+      desc: 'Toute l’interface dans les trois langues, avec lecture de droite à gauche en arabe.',
     },
   },
   /**
@@ -124,52 +160,41 @@ export const fr = {
    * checkout really charges and what the ledger really grants.
    */
   pricing: {
-    eyebrow: 'Tarifs',
-    title: 'Essai gratuit : {count} crédits offerts',
+    title: 'Payez à l’analyse, sans abonnement',
+    subtitle: '1 crédit par analyse complète (photo lue + plan calculé). Un scan raté n’est pas débité.',
     popular: 'Populaire',
+    perAnalysis: '{count} crédits · {price} l’analyse',
+    packCta: 'Choisir',
     freeName: 'Gratuit',
-    freeDesc: 'Créez un compte, testez avec vos {count} crédits.',
-    freeOptimize: '1 crédit par analyse complète',
-    freeExports: 'Exports PDF, CSV, DXF et JSON inclus',
-    freeNoScan: 'Scan IA inclus avec les crédits offerts, puis par crédits',
-    freeCredits: '{count} crédits offerts à l’inscription — 1 crédit par analyse complète (scan IA + optimisation). Échec = non débité.',
+    freeLine: '{count} crédits offerts à l’inscription · Exports PDF, CSV, DXF et JSON inclus · Sans carte bancaire',
     freeCta: 'Créer un compte gratuit',
-    packSuffix: '/ {count} crédits',
-    packAllFree: 'Fonctions complètes incluses',
-    packScan: 'Scan IA + optimisation — 1 crédit par analyse',
-    packCta: 'Voir les crédits',
   },
   faq2: {
-    eyebrow: 'Questions fréquentes',
-    title: 'Ce que QatliA fait (et ne promet pas)',
-    q1: 'Puis-je régler la largeur du trait de scie (kerf) ?',
-    a1: 'Oui — l’épaisseur de lame est paramétrable (0,1 mm de précision) et elle est déduite du plan.',
+    title: 'Questions fréquentes',
+    subtitle: 'Une autre question ? Écrivez-nous.',
+    q1: 'Puis-je régler le trait de scie (kerf) ?',
+    a1: 'Oui. L’épaisseur de lame se règle au dixième de millimètre et elle est déduite du plan.',
     q2: 'Le sens du bois (ramage) est-il respecté ?',
-    a2: 'Oui — déclarez un panneau avec ramage, choisissez son sens, et marquez les pièces à contraindre : elles ne seront jamais placées à contre-fil.',
+    a2: 'Oui. Déclarez un panneau avec ramage, choisissez son sens et marquez les pièces à contraindre : elles ne seront jamais placées à contre-fil.',
     q3: 'Plusieurs tailles de panneaux et matériaux ?',
-    a3: 'Oui — chaque projet garde son format, son matériau et son kerf ; les formats favoris sont sauvegardables.',
+    a3: 'Oui. Chaque projet garde son format, son matériau et son kerf, et les formats favoris se sauvegardent.',
     q4: 'Que se passe-t-il si une pièce ne tient pas ?',
-    a4: 'Elle apparaît dans une alerte claire avec sa raison (trop grande pour le panneau, stock épuisé) — rien n’est silencieux.',
-    q5: 'Puis-je vérifier les dimensions extraites par l’IA ?',
-    a5: 'Oui — la liste extraite est modifiable pièce par pièce avant l’optimisation ; un scan raté ne coûte aucun crédit.',
+    a4: 'Elle apparaît dans une alerte avec sa raison (trop grande pour le panneau, stock épuisé). Rien n’est ignoré sans vous le dire.',
+    q5: 'Puis-je vérifier les dimensions lues par l’IA ?',
+    a5: 'Oui. La liste extraite se modifie pièce par pièce avant l’optimisation, et un scan raté ne coûte aucun crédit.',
     q6: 'Les projets sont-ils sauvegardés ?',
-    a6: 'Oui — chaque optimisation est conservée dans votre historique et rouvrable en un clic.',
+    a6: 'Oui. Chaque optimisation reste dans votre historique et se rouvre en un clic.',
   },
   finalCta: {
-    title: 'Prêt à optimiser votre atelier ?',
-    body: 'Commencez gratuitement avec {count} crédits d’analyse photo. Les exports restent gratuits. Pas de carte bancaire, pas d’engagement.',
-    button: 'Essayer QatliA maintenant',
+    title: 'Votre prochaine fiche, sans la recopier.',
+    body: 'Créez votre compte et lancez votre premier plan de coupe avec {count} crédits gratuits. Sans carte bancaire, sans engagement.',
+    button: 'Essayer gratuitement',
+    // WhatsApp shows an example of a plan before sign-up; it never makes one.
+    whatsapp: 'Aperçu sur WhatsApp',
   },
   footer: {
     brand: 'QatliA',
-    tagline: 'Maroc · MAD · Optimisation de découpe pour menuisiers',
-    /**
-     * Only routes that exist. `features`/`pricing`/`login` reuse the header
-     * wording (`nav.*`), and the legal links reuse `legal.nav.*`.
-     */
-    links: {
-      credits: 'Crédits',
-    },
+    tagline: 'Optimisation de découpe pour menuisiers · Maroc',
   },
   common: {
     cancel: 'Annuler',
