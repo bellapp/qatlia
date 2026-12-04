@@ -319,19 +319,26 @@ export default function LandingPage({ homeHref = '/', stats = null }: { homeHref
       </header>
 
       {/* Hero — the promise on one side, the proof on the other: the real
-          sheet photographed and turned into its cutting plan. */}
-      <section className="lp-grid border-b border-slate-200 dark:border-studio-border">
-        <div className="mx-auto grid max-w-[1240px] items-center gap-12 px-6 pb-16 pt-12 sm:pb-20 sm:pt-[72px] lg:grid-cols-2 lg:gap-14">
-          <div>
+          sheet photographed and turned into its cutting plan. On a phone the
+          demo comes right under the title, so it shows on the first screen
+          without scrolling; from lg the text is one column beside it. */}
+      <section className="border-b border-slate-200 bg-slate-50 dark:border-studio-border dark:bg-studio-canvas">
+        <div className="mx-auto grid max-w-[1240px] gap-6 px-6 pb-16 pt-8 sm:gap-10 sm:pb-20 sm:pt-[72px] lg:grid-cols-2 lg:grid-rows-[auto_auto] lg:gap-x-14 lg:gap-y-0">
+          <div className="lg:col-start-1 lg:row-start-1 lg:self-end">
             <span className="inline-flex items-center rounded border border-amber-700/30 bg-[#FDF3E7] px-3 py-1 font-mono text-xs font-semibold text-amber-700 dark:bg-brand-400/10 dark:text-brand-400">
               {t('hero.badge')}
             </span>
-            <h1 className="mt-6 text-[36px] font-extrabold leading-[1.04] tracking-[-0.035em] text-slate-900 sm:text-5xl lg:text-[44px] xl:text-5xl dark:text-white">
+            <h1 className="mt-4 text-[36px] sm:mt-6 font-extrabold leading-[1.04] tracking-[-0.035em] text-slate-900 sm:text-5xl lg:text-[44px] xl:text-5xl dark:text-white">
               {t('hero.titleLead')}
               <br />
               <span className="text-amber-700 xl:whitespace-nowrap dark:text-brand-400">{t('hero.titleHighlight')}</span>
             </h1>
-            <p className="mt-6 max-w-[520px] text-lg leading-relaxed text-slate-600 dark:text-slate-400">{t('hero.subtitle')}</p>
+          </div>
+          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center">
+            <HeroDemo />
+          </div>
+          <div className="lg:col-start-1 lg:row-start-2 lg:self-start">
+            <p className="max-w-[520px] text-lg lg:mt-6 leading-relaxed text-slate-600 dark:text-slate-400">{t('hero.subtitle')}</p>
             <div className="mt-8 flex flex-wrap gap-2.5">
               <Link href="/atelier" className={`${btnAmber} px-4 py-3 text-[13px]`}>
                 <Camera className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -352,7 +359,6 @@ export default function LandingPage({ homeHref = '/', stats = null }: { homeHref
               ))}
             </dl>
           </div>
-          <HeroDemo />
         </div>
       </section>
 

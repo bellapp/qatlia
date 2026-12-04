@@ -17,18 +17,6 @@ html[lang='ar'] .lp-root .font-mono {
   font-family: inherit;
 }
 
-/* The hero's background: a 32 px drafting grid. */
-.lp-grid {
-  background-color: #f8fafc;
-  background-image: linear-gradient(#e2e8f0 1px, transparent 1px), linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
-  background-size: 32px 32px;
-}
-html.dark .lp-grid {
-  background-color: rgb(var(--color-canvas));
-  background-image: linear-gradient(rgb(var(--color-border) / 0.5) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(var(--color-border) / 0.5) 1px, transparent 1px);
-}
-
 .lp-demo {
   position: relative;
   height: 460px;
