@@ -149,7 +149,8 @@ test('« Couleur » is a real colour input over its whole item, applied live, cl
   // (a native dialog takes the window's focus: the menu must stay for it).
   assert.match(MENU_SRC, /onChange=\{\(event\) => onColorChange\(event\.target\.value\)\}/);
   assert.match(MENU_SRC, /input\.onchange = \(\) => onDone\(\{ returnFocus: true \}\)/);
-  assert.match(MENU_SRC, /event\.currentTarget\.closest\('\[role="menu"\]'\)\?\.contains\(event\.relatedTarget as Node \| null\)/);
+  assert.match(MENU_SRC, /if \(event\.relatedTarget === null\) return;/);
+  assert.match(MENU_SRC, /event\.currentTarget\.closest\('\[role="menu"\]'\)\?\.contains\(event\.relatedTarget as Node\)/);
   assert.match(MENU_SRC, /if \(!document\.hasFocus\(\)\) return;/);
 });
 
@@ -230,9 +231,13 @@ test('every item runs its action, then closes the menu; the focus goes back to �
     hasFocus(true);
     blur('item');
     assert.deepEqual(calls, []);
-    // A native dialog took the window's focus (Firefox, desktop): the menu stays.
+    // The focus went nowhere on the page (a phone's picker, a native dialog):
+    // the menu and its input stay for the picker.
+    blur(null);
+    assert.deepEqual(calls, []);
     hasFocus(false);
     blur(null);
+    blur('outside');
     assert.deepEqual(calls, []);
     // Anywhere else: it closes, the focus left where it went.
     hasFocus(true);

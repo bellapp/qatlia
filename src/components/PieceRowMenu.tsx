@@ -57,10 +57,12 @@ export function PieceMenuList({ color, onLocate, onDuplicate, onColorChange, onR
     onDone({ returnFocus });
   };
   const handleColorBlur = (event: React.FocusEvent<HTMLInputElement>) => {
+    // The focus went nowhere on the page: a picker or a native dialog took
+    // it (phones, desktop Firefox). The menu, and the input the picker
+    // answers to, must stay; a press outside, Escape or Tab still close it.
+    if (event.relatedTarget === null) return;
     // Arrows and Tab move to another item: the menu stays.
-    if (event.currentTarget.closest('[role="menu"]')?.contains(event.relatedTarget as Node | null)) return;
-    // A native colour dialog took the window's focus (desktop Firefox): the
-    // menu, and the input the dialog answers to, must stay.
+    if (event.currentTarget.closest('[role="menu"]')?.contains(event.relatedTarget as Node)) return;
     if (!document.hasFocus()) return;
     onDone({ returnFocus: false });
   };
