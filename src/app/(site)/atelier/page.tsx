@@ -1955,6 +1955,9 @@ const commitPanelName = () => {
   }, [locatedPieceId, locatable]);
   const locatedSheets = located !== null ? sheetsHolding(result, located) : [];
   const locatedCopies = located !== null ? placedOf(result, located) : [];
+  // The copies on the panel shown: none when the tabs moved to a panel without
+  // the piece, and then the plan is drawn as usual, the find bar still open.
+  const locatedHere = locatedCopies.filter((p) => p.sheetIndex === activeSheetIndex);
   const locatedIndex = located !== null ? pieces.findIndex((piece) => piece.id === located) : -1;
   // A new plan that still places the located piece opens on a panel holding it.
   useEffect(() => {
@@ -3149,19 +3152,19 @@ const commitPanelName = () => {
                             located copies, which get a thick amber frame and a short
                             pulse (none under reduced motion). The PNG export removes
                             the layer from its clone (stripLocateLayer). */}
-                        {located !== null && (
+                        {locatedHere.length > 0 && (
                           <g data-locate-layer="" pointerEvents="none">
                             <defs>
                               <mask id="locate-holes" maskUnits="userSpaceOnUse" x="0" y="0" width={activeSheet.width} height={activeSheet.height}>
                                 <rect x="0" y="0" width={activeSheet.width} height={activeSheet.height} fill="white" />
-                                {locatedCopies.filter((p) => p.sheetIndex === activeSheetIndex).map((p) => (
+                                {locatedHere.map((p) => (
                                   <rect key={p.pieceId} x={p.x} y={p.y} width={p.width} height={p.height} fill="black" />
                                 ))}
                               </mask>
                             </defs>
                             <rect x="0" y="0" width={activeSheet.width} height={activeSheet.height}
                               fill={isDark ? '#07101F' : '#F8FAFC'} fillOpacity="0.75" mask="url(#locate-holes)" />
-                            {locatedCopies.filter((p) => p.sheetIndex === activeSheetIndex).map((p) => {
+                            {locatedHere.map((p) => {
                               const frame = Math.min(2, Math.min(p.width, p.height) / 4);
                               return (
                                 <rect key={p.pieceId} data-testid="locate-frame"

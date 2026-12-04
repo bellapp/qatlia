@@ -162,8 +162,10 @@ test('a tap on a piece of the plan finds its line; a second tap clears', () => {
 
 test('the highlight lives in one layer over the plan: copies framed amber, the rest faded, a pulse off under reduced motion', () => {
   assert.equal(LOCATE_LAYER_ATTR, 'data-locate-layer');
-  const start = SVG.indexOf('{located !== null && (');
-  assert.ok(start > 0, 'the layer is drawn only while a piece is located');
+  const start = SVG.indexOf('{locatedHere.length > 0 && (');
+  assert.ok(start > 0, 'the layer is drawn only while a located piece has copies on the panel shown');
+  // Tabs moved to a panel without the piece: the plan is drawn as usual, nothing greyed out.
+  assert.match(PAGE, /const locatedHere = locatedCopies\.filter\(\(p\) => p\.sheetIndex === activeSheetIndex\);/);
   const layer = SVG.slice(start);
   // The last thing drawn, so it covers pieces, offcuts and measures.
   assert.ok(start > SVG.lastIndexOf('data-testid="piece-svg-rect"'));
@@ -171,7 +173,7 @@ test('the highlight lives in one layer over the plan: copies framed amber, the r
   // A veil at 3/4 of the sheet colour, with holes over the located copies of this panel.
   assert.match(layer, /<mask id="locate-holes"/);
   assert.match(layer, /fillOpacity="0\.75" mask="url\(#locate-holes\)"/);
-  assert.equal((layer.match(/locatedCopies\.filter\(\(p\) => p\.sheetIndex === activeSheetIndex\)/g) || []).length, 2);
+  assert.equal((layer.match(/locatedHere\.map\(/g) || []).length, 2, 'holes and frames over the same copies');
   // Thick amber frames, square, with a short pulse only when motion is welcome.
   assert.match(layer, /data-testid="locate-frame"/);
   assert.match(layer, /stroke="#F59E0B" strokeWidth=\{frame\}/);
@@ -181,7 +183,7 @@ test('the highlight lives in one layer over the plan: copies framed amber, the r
   // Outside the layer, the plan never reads the located piece: geometry, numbers,
   // measures, chants and the J strip are drawn exactly as before.
   const outside = SVG.slice(0, start).replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\/.*$/gm, '');
-  assert.doesNotMatch(outside, /\blocated\b|locatedCopies|locatedSheets|locatedPieceId/);
+  assert.doesNotMatch(outside, /\blocated\b|locatedCopies|locatedHere|locatedSheets|locatedPieceId/);
 });
 
 test('the PNG export removes the highlight from its clone before serializing it', () => {
