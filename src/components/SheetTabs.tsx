@@ -14,6 +14,8 @@ interface SheetTabsProps {
   onSelect: (index: number) => void;
   /** 1D results cut bars, not panels: the chips are named after them. */
   mode: '1d' | '2d';
+  /** « Voir sur le plan »: the panels holding the located piece get a small amber dot. */
+  marked?: readonly number[];
 }
 
 /**
@@ -32,7 +34,7 @@ export function sheetYield(wasteRate: number | undefined): number {
  * a phone. The chip carries only the number below `sm` and "Panneau N" above;
  * its accessible name is always the full label.
  */
-export function SheetTabs({ wasteRates, activeIndex, onSelect, mode }: SheetTabsProps) {
+export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = [] }: SheetTabsProps) {
   const { t } = useLocale();
   const rowRef = useRef<HTMLDivElement>(null);
   const count = wasteRates.length;
@@ -83,13 +85,15 @@ export function SheetTabs({ wasteRates, activeIndex, onSelect, mode }: SheetTabs
           const usage = sheetYield(wasteRate);
           const active = i === activeIndex;
           const label = t(labelKey, { index: i + 1 });
+          const isMarked = marked.includes(i);
           return (
             <button
               key={i}
               type="button"
               data-sheet-tab={i}
+              data-marked={isMarked ? 'true' : undefined}
               onClick={() => onSelect(i)}
-              aria-label={label}
+              aria-label={isMarked ? `${label} · ${t('atelier.locate.tabMark')}` : label}
               aria-current={active ? 'true' : undefined}
               title={`${label} · ${t('atelier.metrics.efficiency')}`}
               className={`shrink-0 whitespace-nowrap min-w-[44px] flex flex-col items-stretch gap-1 rounded-lg border px-2 py-1 text-start transition-colors ${
@@ -101,6 +105,13 @@ export function SheetTabs({ wasteRates, activeIndex, onSelect, mode }: SheetTabs
               <span className="text-[11px] font-bold leading-none" aria-hidden="true">
                 <span className="sm:hidden" dir="ltr">{i + 1}</span>
                 <span className="hidden sm:inline">{label}</span>
+                {/* Amber, ringed so it still reads on the amber active chip. */}
+                {isMarked && (
+                  <span
+                    data-testid="sheet-tab-mark"
+                    className="inline-block ms-1 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-950 align-middle"
+                  />
+                )}
               </span>
               <span className="flex items-center gap-1" aria-hidden="true">
                 {/* Drawn in SVG units, not as a CSS width: the bar is the yield

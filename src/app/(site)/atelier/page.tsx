@@ -64,6 +64,8 @@ import { usePanelPresets } from '@/lib/use-panel-presets';
 import { OptionsPanel } from '@/components/OptionsPanel';
 import { PiecesManager } from '@/components/PiecesManager';
 import { SheetTabs } from '@/components/SheetTabs';
+import { PlanFindBar } from '@/components/PlanFindBar';
+import { listPieceIdOfPlaced, locatablePieceIds, placedOf, sheetToShow, sheetsHolding, stepSheet, stripLocateLayer } from '@/lib/plan-locate';
 import { AuthModal } from '@/components/AuthModal';
 import {
   savePendingWork,
@@ -326,6 +328,10 @@ export default function Dashboard() {
   const mainRunRef = useRef<HTMLButtonElement>(null);
   const runErrorRef = useRef<HTMLParagraphElement>(null);
   const planColumnRef = useRef<HTMLDivElement>(null);
+  // « Voir sur le plan »: the list line located on the plan, and the plan card
+  // brought into view when the list sits above it (below lg).
+  const [locatedPieceId, setLocatedPieceId] = useState<string | null>(null);
+  const planCardRef = useRef<HTMLDivElement>(null);
   const shortcutRunRef = useRef(false);
   const [mainRunVisible, setMainRunVisible] = useState(true);
   const typing = useTyping();
@@ -1800,6 +1806,8 @@ const commitPanelName = () => {
     const svg = document.querySelector<SVGSVGElement>('[data-testid="cut-plan-svg"]');
     if (!svg) return;
     const clone = svg.cloneNode(true) as SVGSVGElement;
+    // A located piece (« Voir sur le plan ») is a screen aid: the file never carries it.
+    stripLocateLayer(clone);
     // Its size on the page comes from CSS, which the file does not carry.
     clone.setAttribute('width', String(Math.round(svg.viewBox.baseVal.width * PNG_PX_PER_CM)));
     clone.setAttribute('height', String(Math.round(svg.viewBox.baseVal.height * PNG_PX_PER_CM)));
@@ -1935,6 +1943,45 @@ const commitPanelName = () => {
   const uncountedEdges = result && edgePrice !== 0 ? uncountedEdgeMetres(result) : 0;
   // Width at which the plan draws the profile bands of a handle sheet, from the plan itself.
   const planBandWidth = result ? planProfileWidth(result) : 0;
+
+  // « Voir sur le plan » (src/lib/plan-locate.ts): the list lines with a copy
+  // on the 2D plan on screen. The located one is dropped as soon as it is not
+  // one of them any more: no plan (new job), the line deleted, or a new plan
+  // that no longer places it.
+  const locatable = useMemo(() => locatablePieceIds(result, pieces), [result, pieces]);
+  const located = locatedPieceId !== null && locatable.has(locatedPieceId) ? locatedPieceId : null;
+  useEffect(() => {
+    if (locatedPieceId !== null && !locatable.has(locatedPieceId)) setLocatedPieceId(null);
+  }, [locatedPieceId, locatable]);
+  const locatedSheets = located !== null ? sheetsHolding(result, located) : [];
+  const locatedCopies = located !== null ? placedOf(result, located) : [];
+  const locatedIndex = located !== null ? pieces.findIndex((piece) => piece.id === located) : -1;
+  // A new plan that still places the located piece opens on a panel holding it.
+  useEffect(() => {
+    if (located === null || !result) return;
+    const holding = sheetsHolding(result, located);
+    setActiveSheetIndex((current) => sheetToShow(holding, current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result]);
+  /** From a row's menu: the first panel holding the piece (or the one on screen), the plan in view. */
+  const locatePiece = (id: string) => {
+    const holding = sheetsHolding(result, id);
+    if (holding.length === 0) return;
+    setLocatedPieceId(id);
+    setActiveSheetIndex((current) => sheetToShow(holding, current));
+    // Below lg the list sits above the plan: bring the plan up.
+    if (!window.matchMedia('(min-width: 1024px)').matches) {
+      const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      planCardRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+    }
+  };
+  /** A tap on a piece of the plan locates its list line; a second tap on it clears. */
+  const locateFromPlan = (placedPieceId: string | undefined) => {
+    const id = listPieceIdOfPlaced({ pieceId: placedPieceId }, pieces);
+    if (id === null || !locatable.has(id)) return;
+    setLocatedPieceId((current) => (current === id ? null : id));
+  };
+
   const showEdgePriceField = () => {
     setShowAdvancedOptions(true);
     // Once the settings are unfolded.
@@ -2283,6 +2330,9 @@ const commitPanelName = () => {
                 panelHasGrain={cutMode !== '1d' && !!activeSheet.hasGrain}
                 grainLocked={!!options.grainDirection}
                 handlePanel={cutMode !== '1d' && !!activeSheet.hasHandleProfile}
+                locatablePieceIds={locatable}
+                locatedPieceId={located}
+                onLocatePiece={locatePiece}
               />
             </div>
 
@@ -2878,7 +2928,7 @@ const commitPanelName = () => {
                 {/* 2D Visualizer — the hero of the workshop: framed blueprint
                     panel with a stronger shadow so it reads as the primary
                     instrument, not just another card. */}
-                <div className="overflow-hidden rounded-xl border border-studio-border shadow-xl shadow-black/[0.06] dark:shadow-black/30">
+                <div ref={planCardRef} className="overflow-hidden rounded-xl border border-studio-border shadow-xl shadow-black/[0.06] dark:shadow-black/30 scroll-mt-32">
                   {/* Tabs for sheets — opaque toolbar: the plan scrolls under it
                       when zoomed, translucency made that read as an overlap bug */}
                   <div data-testid="cut-plan-toolbar" className="relative z-20 flex items-center gap-2 px-2 sm:px-4 py-2 bg-studio-panel border-b border-studio-border/60">
@@ -2887,8 +2937,22 @@ const commitPanelName = () => {
                       activeIndex={activeSheetIndex}
                       onSelect={(index) => setActiveSheetIndex(Math.max(0, Math.min(result.sheetsUsed - 1, index)))}
                       mode={result.cutMode === '1d' ? '1d' : '2d'}
+                      marked={locatedSheets}
                     />
                   </div>
+
+                  {/* « Voir sur le plan »: which piece, how many, on which panels. */}
+                  {located !== null && (
+                    <PlanFindBar
+                      number={locatedIndex + 1}
+                      name={pieces[locatedIndex]?.name || t('pieces.row.fallbackName', { index: locatedIndex + 1 })}
+                      copies={locatedCopies.length}
+                      sheets={locatedSheets}
+                      activeIndex={activeSheetIndex}
+                      onStep={(step) => setActiveSheetIndex(stepSheet(locatedSheets, activeSheetIndex, step))}
+                      onClose={() => setLocatedPieceId(null)}
+                    />
+                  )}
 
                   {/* SVG Canvas — the plan is geometry, not prose: its origin is
                       the sheet's top-left corner and its labels are cm/mm
@@ -3044,7 +3108,8 @@ const commitPanelName = () => {
                           }, { ...SCREEN_MEASURES, number: { text: `#${p.pieceNumber}`, font: Math.min(5.5, Math.max(2.5, minSide / 12)) } });
                           const edgePath = (showEdges ? edgeLines(p) : []).map((l) => `M${l.x1} ${l.y1}L${l.x2} ${l.y2}`).join('');
                           return (
-                            <g key={`${p.sheetIndex}_${p.pieceNumber}`}>
+                            // A tap finds the piece's line in the list (« Voir sur le plan » the other way).
+                            <g key={`${p.sheetIndex}_${p.pieceNumber}`} onClick={() => locateFromPlan(p.pieceId)} className={locatable.size > 0 ? 'cursor-pointer' : undefined}>
                               <defs>
                                 <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
                                   <stop offset="0%" stopColor={col} stopOpacity="0.85"/><stop offset="100%" stopColor={col} stopOpacity="0.6"/>
@@ -3077,6 +3142,36 @@ const commitPanelName = () => {
                             </g>
                           );
                         })}
+
+                        {/* « Voir sur le plan »: the whole highlight lives in this one
+                            layer, over everything — a veil in the sheet colour fades
+                            the rest of the panel to a quarter, with holes over the
+                            located copies, which get a thick amber frame and a short
+                            pulse (none under reduced motion). The PNG export removes
+                            the layer from its clone (stripLocateLayer). */}
+                        {located !== null && (
+                          <g data-locate-layer="" pointerEvents="none">
+                            <defs>
+                              <mask id="locate-holes" maskUnits="userSpaceOnUse" x="0" y="0" width={activeSheet.width} height={activeSheet.height}>
+                                <rect x="0" y="0" width={activeSheet.width} height={activeSheet.height} fill="white" />
+                                {locatedCopies.filter((p) => p.sheetIndex === activeSheetIndex).map((p) => (
+                                  <rect key={p.pieceId} x={p.x} y={p.y} width={p.width} height={p.height} fill="black" />
+                                ))}
+                              </mask>
+                            </defs>
+                            <rect x="0" y="0" width={activeSheet.width} height={activeSheet.height}
+                              fill={isDark ? '#07101F' : '#F8FAFC'} fillOpacity="0.75" mask="url(#locate-holes)" />
+                            {locatedCopies.filter((p) => p.sheetIndex === activeSheetIndex).map((p) => {
+                              const frame = Math.min(2, Math.min(p.width, p.height) / 4);
+                              return (
+                                <rect key={p.pieceId} data-testid="locate-frame"
+                                  x={p.x + frame / 2} y={p.y + frame / 2} width={p.width - frame} height={p.height - frame}
+                                  fill="#F59E0B" fillOpacity="0.12" stroke="#F59E0B" strokeWidth={frame}
+                                  className="motion-safe:animate-[pulse_1s_ease-in-out_3]" />
+                              );
+                            })}
+                          </g>
+                        )}
                       </svg>
                     </div>
                     </div>
