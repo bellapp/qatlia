@@ -83,6 +83,7 @@ stubModule('@/lib/whatsapp/store', {
 const { handlePhoto } = loadTsModule('src/lib/whatsapp/photo.ts');
 const { PHOTO_COPY } = loadTsModule('src/lib/whatsapp/copy.ts');
 const { photoLink } = loadTsModule('src/lib/whatsapp/photo-summary.ts');
+const { looksLikeMeasurements } = loadTsModule('src/lib/whatsapp/router.ts');
 
 const WA = '212600000001';
 const NOW = new Date('2026-11-19T12:00:00Z');
@@ -438,12 +439,23 @@ test('a read with no pieces after more than 30 s : no classification, the unread
 test('the not-a-list texts ask for the pieces typed in one message, never a new photo', () => {
   for (const kind of ['drawing', 'furniture']) {
     assert.match(PHOTO_COPY.notAList[kind].ar, /ميساج واحد/);
-    assert.match(PHOTO_COPY.notAList[kind].ar, /60x40x2/);
-    assert.doesNotMatch(PHOTO_COPY.notAList[kind].ar, /عاود|سكان/);
+    assert.match(PHOTO_COPY.notAList[kind].ar, /72x56x2/);
+    assert.doesNotMatch(PHOTO_COPY.notAList[kind].ar, /عاود|سكان|ورقة/);
     assert.match(PHOTO_COPY.notAList[kind].fr, /un seul message/);
-    assert.match(PHOTO_COPY.notAList[kind].fr, /60x40x2/);
-    assert.doesNotMatch(PHOTO_COPY.notAList[kind].fr, /reprenez|renvoyez/i);
+    assert.match(PHOTO_COPY.notAList[kind].fr, /72x56x2/);
+    assert.doesNotMatch(PHOTO_COPY.notAList[kind].fr, /reprenez|renvoyez|feuille/i);
+    // The owner, 05/12/2026: the pieces of a design are the carpenter's to
+    // count; the bot only reminds him the pieces of a carcass, never computes them.
+    assert.match(PHOTO_COPY.notAList[kind].ar, /عندك نتا/);
+    assert.match(PHOTO_COPY.notAList[kind].ar, /الجناب/);
+    assert.match(PHOTO_COPY.notAList[kind].ar, /الفوق والتحت/);
+    assert.match(PHOTO_COPY.notAList[kind].ar, /الرفوف/);
+    assert.match(PHOTO_COPY.notAList[kind].fr, /c'est vous/);
+    assert.match(PHOTO_COPY.notAList[kind].fr, /côtés/);
+    assert.match(PHOTO_COPY.notAList[kind].fr, /dessus et le dessous/);
+    assert.match(PHOTO_COPY.notAList[kind].fr, /étagères/);
   }
+  assert.ok(looksLikeMeasurements('72x56x2'), 'the example typed back is read as measurements');
   assert.match(PHOTO_COPY.notAList.drawing.ar, /رسم/);
   assert.match(PHOTO_COPY.notAList.furniture.ar, /تصويرة ديال/);
 });

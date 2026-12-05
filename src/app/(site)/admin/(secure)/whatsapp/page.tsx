@@ -1,7 +1,13 @@
 import { requireAdminPage } from '@/lib/admin/auth';
 import { getAdminDb } from '@/lib/admin/db';
 import { formatDateTime } from '@/lib/admin/format';
-import { FAILED_READS_LIMIT, listFailedPhotoReads, type FailedPhotoRead } from '@/lib/admin/whatsapp-reads';
+import {
+  DESIGN_WINDOW_DAYS,
+  FAILED_READS_LIMIT,
+  getDesignPhotoStats,
+  listFailedPhotoReads,
+  type FailedPhotoRead,
+} from '@/lib/admin/whatsapp-reads';
 import { Badge, Notice } from '../ui';
 
 export const dynamic = 'force-dynamic';
@@ -38,11 +44,30 @@ function tokens(row: FailedPhotoRead): string {
 export default async function WhatsAppReadsPage() {
   await requireAdminPage('/admin/whatsapp');
   const db = getAdminDb();
-  const result = db ? await listFailedPhotoReads(db) : null;
+  const [result, design] = db ? await Promise.all([listFailedPhotoReads(db), getDesignPhotoStats(db)]) : [null, null];
 
   return (
     <>
       <h1 className="text-xl font-black text-white">Lectures WhatsApp ratées</h1>
+
+      <section className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 space-y-1.5">
+        <h2 className="text-sm font-black text-white">Dessins et photos de meuble ({DESIGN_WINDOW_DAYS} derniers jours)</h2>
+        {!design || design.status === 'error' ? (
+          <Notice tone="error">Impossible de compter les dessins.</Notice>
+        ) : (
+          <p className="text-sm text-slate-300">
+            Dessins : <strong className="text-white">{design.stats.drawings}</strong> · Photos de meuble :{' '}
+            <strong className="text-white">{design.stats.furniture}</strong> · Ont ensuite eu un plan :{' '}
+            <strong className="text-white">{design.stats.laterPlan}</strong> sur{' '}
+            <strong className="text-white">{design.stats.numbers}</strong> numéros
+          </p>
+        )}
+        <p className="text-[11px] text-slate-400">
+          Seules les photos lues par le bot sont comptées : après la lecture gratuite d’un numéro, ses photos ne sont plus
+          lues.
+        </p>
+      </section>
+
       <p className="text-xs text-slate-400">
         Les {FAILED_READS_LIMIT} dernières photos de fiche que le bot n’a pas lues, avec la raison. L’identifiant du média
         permet de retrouver la photo dans YCloud.

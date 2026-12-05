@@ -69,7 +69,7 @@ export async function handleTypedList(input: {
 
   let reservation;
   try {
-    reservation = await reservePhotoRead(db, waId, now, config.photoDailyCap);
+    reservation = await reservePhotoRead(db, waId, now, config.photoDailyCap, { typed: true });
   } catch (error) {
     console.error('[whatsapp] typed list reservation failed', describe(error));
     return 'fallback';
