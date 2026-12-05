@@ -87,6 +87,29 @@ export function looksLikeMeasurements(text: string): boolean {
   return sizes.length >= 2 && SIZE_WORDS.test(text);
 }
 
+const PANEL_WORD = /^(?:panneau|plaque|panel|بلاكة|بلاكا|لوحة|البانو|بانو)\s*/i;
+const PANEL_PAIR = /^(\d{3,4}(?:[.,]\d+)?)\s*(?:x|×|\*|\/)\s*(\d{3,4}(?:[.,]\d+)?)$/i;
+
+/**
+ * A whole panel's size typed alone (ismailamhih96, 05/12/2026: « 120x244 »,
+ * his panel, then his pieces in the next message): one pair, in cm or mm, the
+ * long side 240 to 310 cm and the short one 120 to 215 cm. Anything else (a
+ * count, a second pair, a smaller pair) is not a panel.
+ */
+export function panelSizeAlone(text: string): { height: number; width: number } | null {
+  const match = PANEL_PAIR.exec(text.trim().replace(PANEL_WORD, ''));
+  if (!match) return null;
+  const cm = (raw: string) => {
+    const value = Number(raw.replace(',', '.'));
+    return value >= 1000 ? value / 10 : value;
+  };
+  const [a, b] = [cm(match[1]), cm(match[2])];
+  const height = Math.max(a, b);
+  const width = Math.min(a, b);
+  if (height < 240 || height > 310 || width < 120 || width > 215) return null;
+  return { height, width };
+}
+
 /** Arabic if any Arabic letter or darija in Latin letters, French if at least 3 Latin letters, otherwise null. */
 function spokenLang(text: string | null): Lang | null {
   if (!text) return null;

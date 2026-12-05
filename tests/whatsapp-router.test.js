@@ -520,6 +520,20 @@ test('looksLikeMeasurements: two sizes side by side, or numbers with length and 
   }
 });
 
+// ismailamhih96, 05/12/2026: « 120x244 » alone was his panel.
+test('panelSizeAlone: one pair of whole-panel sizes, alone, in cm or mm, the longer side first', () => {
+  const { panelSizeAlone } = load('src/lib/whatsapp/router.ts');
+  assert.deepEqual(panelSizeAlone('120x244'), { height: 244, width: 120 });
+  assert.deepEqual(panelSizeAlone(' 244 * 122 '), { height: 244, width: 122 });
+  assert.deepEqual(panelSizeAlone('280×207'), { height: 280, width: 207 });
+  assert.deepEqual(panelSizeAlone('2440x1220'), { height: 244, width: 122 });
+  assert.deepEqual(panelSizeAlone('بلاكة 244/122'), { height: 244, width: 122 });
+  assert.deepEqual(panelSizeAlone('panneau 280 x 207'), { height: 280, width: 207 });
+  for (const text of ['75x58', '120x244x2', '120x244 manom 2', '244x122\n60x40', '200x100', 'Bonjour', '']) {
+    assert.equal(panelSizeAlone(text), null, text);
+  }
+});
+
 test('an album is handled on its own (the route waits for its photos), unless a human has the chat', () => {
   assert.deepEqual(run({ event: { kind: 'album', text: null } }), { action: 'album' });
   assert.deepEqual(run({ event: { kind: 'album', text: null }, contact: { greetedAt: null } }), { action: 'album' });

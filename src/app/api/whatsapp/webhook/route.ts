@@ -24,6 +24,7 @@ import {
   languageKnown,
   looksLikeMeasurements,
   menuChoice,
+  panelSizeAlone,
   resolveLang,
   typedBeyondPrefill,
   type Decision,
@@ -114,7 +115,30 @@ function typedMeasurements(history: HistoryItem[], message: string): string {
     if (item.direction !== 'user') break;
     if (item.body !== '📷 photo') before.unshift(item.body);
   }
-  return [...before, message].join('\n');
+  return withPanel(history, [...before, message].join('\n'));
+}
+
+const panelLine = (panel: { height: number; width: number }) => `panneau ${panel.height}x${panel.width}`;
+
+/**
+ * A panel size typed alone is named as the panel, so the read never takes it
+ * for a piece; one typed alone in an earlier message, answered since, goes
+ * first (ismailamhih96, 05/12/2026: « 120x244 », then « 75x58 manom 6 » got
+ * a plan on the default 278×208 panel).
+ */
+function withPanel(history: HistoryItem[], typed: string): string {
+  const lines = typed.split('\n').map((line) => {
+    const panel = panelSizeAlone(line);
+    return panel ? panelLine(panel) : line;
+  });
+  // A question is never turned into measurements by an earlier panel size.
+  if (lines.some((line) => line.startsWith('panneau ')) || !looksLikeMeasurements(typed)) return lines.join('\n');
+  for (let i = history.length - 1; i >= 0; i--) {
+    const item = history[i];
+    const panel = item.direction === 'user' ? panelSizeAlone(item.body) : null;
+    if (panel) return [panelLine(panel), ...lines].join('\n');
+  }
+  return lines.join('\n');
 }
 
 /** Redirect mode: whether the advisor's number already went to this contact lately. Unknown counts as no. */
