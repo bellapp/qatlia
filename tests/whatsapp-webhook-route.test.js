@@ -1630,6 +1630,31 @@ test('a question arriving while the assistant writes drops the first answer', as
   });
 });
 
+// Said, 05/12/2026: « Wch gratuit » then « Wla hta nbda nkhdm biha… » 11 s
+// later got two answers, the first one 3 s after his second message: that
+// message reached us after the last check. The answer waits a moment and
+// checks once more before it goes out.
+test('a question reaching us just after the answer was written still takes it over', async () => {
+  resetState();
+  greetedFr();
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  state.newer = (call) => (call <= 2 ? [] : [{ kind: 'text', body: 'et le prix ?' }]);
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.b9', WA_ID, 'Vous livrez ?')])));
+    assert.equal(state.assistantCalls.length, 1);
+    assert.equal(state.afterCalls.length, 3);
+    assert.equal(state.sent.length, 0);
+  });
+});
+
+test('the last check waits half the settle time, at most 2 s', () => {
+  const { lateCheckMs } = loadTsModule('src/lib/whatsapp/config.ts');
+  assert.equal(lateCheckMs(4000), 2000);
+  assert.equal(lateCheckMs(10_000), 2000);
+  assert.equal(lateCheckMs(1000), 500);
+  assert.equal(lateCheckMs(0), 0);
+});
+
 test('two texts in one delivery: only the last is answered', async () => {
   resetState();
   greetedFr();

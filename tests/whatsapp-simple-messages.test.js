@@ -148,11 +148,25 @@ test('incomplete measures typed here are asked again here, not sent to the works
 
 // Faicel Mouzoune, 04/12/2026: « Un application » got no answer. Owner, 04/12/2026:
 // the Android app comes within two weeks; until then the site, which works on a phone.
-test('asked about an app, the assistant says the Android app is coming and the site works on the phone', () => {
+// Owner, 05/12/2026: Said Maaro and Oumnia Dekor were told « d'ici deux
+// semaines »; the Play Store review gives no date: « bientôt », never a date.
+test('asked about an app, the assistant says the Android app is coming soon, with no date, and the site works on the phone', () => {
   const prompt = buildSystemPrompt('redirect');
-  assert.ok(prompt.includes("L'application Android sera disponible d'ici deux semaines"));
+  assert.ok(prompt.includes("L'application Android arrive bientôt"));
+  assert.ok(prompt.includes("ne donne jamais de date ni de délai pour l'application"));
+  assert.doesNotMatch(prompt, /semaine/);
   assert.ok(prompt.includes('marche très bien sur téléphone'));
   assert.ok(prompt.includes(SITE_LINKS.fr) && prompt.includes(SITE_LINKS.ar));
+});
+
+// Owner, 05/12/2026: the pieces of a design are the carpenter's to count. The
+// assistant reminds the pieces of a carcass, like the drawing's own reply.
+test('shown a drawing or a piece of furniture, the assistant reminds the pieces of a carcass and never computes them', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes('le calcul des pièces, c\'est son travail'));
+  assert.ok(prompt.includes('les 2 côtés, le dessus et le dessous, les étagères et les portes'));
+  assert.ok(prompt.includes('Ne calcule jamais ses pièces à sa place'));
+  assert.ok(!prompt.includes('le bot a besoin des pièces une par une'));
 });
 
 // Pelé Grosso, 04/12/2026: the advisor's link twice in 2 s.
@@ -168,7 +182,24 @@ test('a sheet read earlier whose link expired is not called « the other sheets 
   assert.match(PHOTO_COPY.already('ar', null), /تقرات من قبل/);
   assert.doesNotMatch(PHOTO_COPY.already('fr', null), /suivantes/);
   assert.match(PHOTO_COPY.already('fr', null), /déjà été lue/);
-  assert.match(PHOTO_COPY.already('ar', 'https://qatlia.ma/w/x'), /الأوراق الأخرى/);
+});
+
+// مراد لحموشي, 05/12/2026: his drawings, sent after his free read, got
+// « الأوراق الأخرى صوّرهم فالورشة », as if the workshop read drawings. The
+// workshop takes lists of pieces, photographed or typed.
+test('the « already read » reply sends lists of pieces to the workshop, photographed or typed', () => {
+  const link = 'https://qatlia.ma/w/x';
+  for (const text of [PHOTO_COPY.already('ar', link), PHOTO_COPY.already('ar', null)]) {
+    assert.match(text, /لائحة البياسات/);
+    assert.match(text, /صوّرها ولا كتبها فالورشة/);
+    assert.doesNotMatch(text, /أوراق/);
+  }
+  for (const text of [PHOTO_COPY.already('fr', link), PHOTO_COPY.already('fr', null)]) {
+    assert.match(text, /listes de pièces/);
+    assert.match(text, /en photo ou tapées/);
+  }
+  assert.ok(PHOTO_COPY.already('ar', link).includes(link));
+  assert.ok(PHOTO_COPY.already('fr', link).includes(link));
 });
 
 test('the missing album reply asks for the sheets one by one, in everyday words', () => {

@@ -12,7 +12,7 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdminConfig } from '@/lib/billing/config';
-import { getWhatsAppConfig, type WhatsAppConfig } from '@/lib/whatsapp/config';
+import { getWhatsAppConfig, lateCheckMs, type WhatsAppConfig } from '@/lib/whatsapp/config';
 import { verifySignature } from '@/lib/whatsapp/signature';
 import { parseWebhook, type EchoEvent, type InboundEvent } from '@/lib/whatsapp/payload';
 import { COPY, EXAMPLE_FICHE_URL, PRICING_TRY, carriesAdvisorLink, type Lang } from '@/lib/whatsapp/copy';
@@ -581,6 +581,11 @@ async function answerWithAssistant(
 
   // A message that came in while the assistant was writing answers both.
   if (answer && (await overtaken(db, waId, input.wamid))) return;
+  // One that reaches us a moment late too (Said, 05/12/2026: two answers, the
+  // first 3 s after his second message). Not for a voice note or after a
+  // read wait: their time is counted (budgeted).
+  if (answer && !budgeted && input.settleMs > 0) await sleep(lateCheckMs(input.settleMs));
+  if (answer && !budgeted && (await overtaken(db, waId, input.wamid))) return;
 
   if (!answer) {
     // A price question still gets the prices (BADR LEKHAL, 28/11/2026: « Salam prix », the advisor's fallback only).

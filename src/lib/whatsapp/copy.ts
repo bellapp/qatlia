@@ -427,17 +427,20 @@ Exemple : 60x40x2`,
   },
   // رشيد, 03/12/2026: the same sheet sent again 12 days later, its link
   // expired, got « the other sheets »: without the link, it may be the same one.
+  // مراد لحموشي, 05/12/2026: his drawings, sent after his free read, got
+  // « الأوراق الأخرى صوّرهم فالورشة », as if the workshop read drawings: it
+  // takes lists of pieces, photographed or typed.
   already: (lang, link) => {
     if (lang === 'ar') {
       if (!link) {
-        return `الورقة ديالك تقرات من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا تقرا أوراق أخرى، صوّرها فالورشة من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
+        return `الورقة ديالك تقرات من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا لائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
       }
-      return `الورقة الأولى ديالك تقرات 👉 ${link}\nالأوراق الأخرى صوّرهم فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
+      return `الورقة الأولى ديالك تقرات 👉 ${link}\nلائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
     }
     if (!link) {
-      return `Votre fiche a déjà été lue 👍 Pour revoir son plan, ou lire d'autres fiches, prenez-la en photo dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
+      return `Votre fiche a déjà été lue 👍 Pour revoir son plan, ou pour vos autres listes de pièces, en photo ou tapées, passez par l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
     }
-    return `Votre première fiche est déjà lue 👉 ${link}\nLes fiches suivantes se lisent dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
+    return `Votre première fiche est déjà lue 👉 ${link}\nVos autres listes de pièces, en photo ou tapées, se font dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
   },
   tooBig: (lang, pieceCount) =>
     lang === 'ar'
