@@ -1879,6 +1879,62 @@ test('measurements given over several messages are read together, the newest las
   });
 });
 
+// ismailamhih96, 05/12/2026: « 120x244 » alone (his panel), answered, then
+// « 75x58 manom 6 »: the plan was made on the default 278×208 panel.
+test('a panel size typed alone earlier goes with the measurements typed after an answer', async () => {
+  resetState();
+  greetedFr();
+  state.history = [
+    { direction: 'user', body: '120x244' },
+    { direction: 'bot', body: 'Tapez les pièces : longueur x largeur x nombre' },
+  ];
+  state.typedOutcome = 'handled';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.t9', WA_ID, '75x58 manom 6')])));
+    assert.equal(state.typedCalls[0].text, 'panneau 244x120\n75x58 manom 6');
+  });
+});
+
+test('a question after a panel size is never read as measurements', async () => {
+  resetState();
+  greetedFr();
+  state.history = [
+    { direction: 'user', body: '120x244' },
+    { direction: 'bot', body: 'Tapez les pièces' },
+  ];
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.t11', WA_ID, 'Vous livrez à Fès ?')])));
+    assert.equal(state.typedCalls.length, 0);
+    assert.deepEqual(state.sent.map((m) => m.body), ['ok']);
+  });
+});
+
+test('a panel size typed just before the pieces is named as the panel', async () => {
+  resetState();
+  greetedFr();
+  state.history = [{ direction: 'user', body: '244x122' }];
+  state.typedOutcome = 'handled';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.t12', WA_ID, '60x40x2')])));
+    assert.equal(state.typedCalls[0].text, 'panneau 244x122\n60x40x2');
+  });
+});
+
+test('no panel size before: the measurements are read alone', async () => {
+  resetState();
+  greetedFr();
+  state.history = [
+    { direction: 'user', body: '75x40' },
+    { direction: 'bot', body: 'ok' },
+  ];
+  state.typedOutcome = 'handled';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.t10', WA_ID, '75x58 manom 6')])));
+    assert.equal(state.typedCalls[0].text, '75x58 manom 6');
+  });
+});
+
 test('a question without measurements never reaches the typed reading', async () => {
   resetState();
   greetedFr();
