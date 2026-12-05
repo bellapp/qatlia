@@ -10,10 +10,11 @@
  */
 
 import { BILLING_CURRENCY, CREDIT_PACKS, PACK_IDS } from '@/lib/billing/catalog';
+import { FAQ_ORDER, faqVars } from '@/lib/landing-faq';
 import { ANALYSIS_WINDOW_HOURS, SIGNUP_FREE_CREDITS, VISION_CREDIT_COST } from '@/lib/billing/policy';
 import { fr } from '@/i18n/messages/fr';
 import { ar } from '@/i18n/messages/ar';
-import { SELECTABLE_LOCALES } from '@/i18n';
+import { SELECTABLE_LOCALES, translate } from '@/i18n';
 import { SUPPORT_EMAIL, SUPPORT_PHONE_E164 } from '@/lib/support';
 
 export const SITE_URL = 'https://qatlia.ma';
@@ -21,14 +22,14 @@ export const SITE_NAME = 'QatliA';
 
 /** Used for <meta name="description"> and Open Graph. 50–160 characters. */
 export const SITE_DESCRIPTION =
-  `Photographiez votre fiche de débit : QatliA calcule le plan de découpe de vos panneaux et l’exporte en PDF. ` +
-  `Pour menuisiers au Maroc, ${SIGNUP_FREE_CREDITS} crédits offerts.`;
+  `Logiciel d’optimisation de découpe : la photo de la fiche de débit devient un plan de coupe ` +
+  `(mélaminé, MDF). Pour menuisiers au Maroc, ${SIGNUP_FREE_CREDITS} crédits offerts.`;
 
 /** The Arabic landing page, served at /ar so search engines can index it. */
 export const AR_TITLE = 'QatliA | تحسين تقطيع الألواح للنجّارين';
 export const AR_DESCRIPTION =
-  `QatliA يحسب مخطط قطع الألواح من صورة ورقة التقطيع. تقرير PDF، تصدير DXF، ` +
-  `و${SIGNUP_FREE_CREDITS} رصيدًا مجانيًا عند التسجيل.`;
+  `كاطليا (QatliA) برنامج لتحسين تقطيع الألواح: صورة ورقة القياسات تصبح مخطط قطع لألواح الميلامين وMDF. ` +
+  `للنجّارين في المغرب، و${SIGNUP_FREE_CREDITS} رصيدًا مجانيًا عند التسجيل.`;
 
 /** Landing page URL per language. Each version lists both as hreflang alternates. */
 export const LANDING_PATHS = { fr: '/', ar: '/ar' } as const;
@@ -54,21 +55,22 @@ export const PRIVATE_ROUTES = ['/api/', '/admin', '/account', '/auth/', '/signup
 export const SAME_AS = [
   'https://www.facebook.com/qatlia.ma',
   'https://www.linkedin.com/company/qatlia/',
+  'https://www.instagram.com/qatlia.ma/',
+  'https://www.youtube.com/@qatlia',
+  'https://alternativeto.net/software/qatlia/about/',
 ] as const;
-
-const FAQ_KEYS = [1, 2, 3, 4, 5, 6] as const;
 
 /** The FAQ is read from the same catalog the page renders, so the two cannot drift apart. */
 function faqJsonLd(locale: LandingLocale): Record<string, unknown> {
-  const catalog = locale === 'ar' ? ar : fr;
+  const vars = faqVars();
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
     ...(locale === 'ar' ? { inLanguage: 'ar' } : {}),
-    mainEntity: FAQ_KEYS.map((i) => ({
+    mainEntity: FAQ_ORDER.map((i) => ({
       '@type': 'Question',
-      name: catalog.faq2[`q${i}`],
-      acceptedAnswer: { '@type': 'Answer', text: catalog.faq2[`a${i}`] },
+      name: translate(locale, `faq2.q${i}`, vars),
+      acceptedAnswer: { '@type': 'Answer', text: translate(locale, `faq2.a${i}`, vars) },
     })),
   };
 }

@@ -109,6 +109,18 @@ export const CREDIT_PACKS: Record<PackId, CreditPack> = {
 
 export const PACK_IDS: readonly PackId[] = ['starter', 'standard', 'pro', 'atelier_max'];
 
+/**
+ * The pack ladder as the FAQ quotes it, cheapest first: « 50 / 100 / 200 / 300 »
+ * (MAD) and « 30 / 80 / 200 / 400 » (credits). Read from CREDIT_PACKS, so the
+ * answer cannot quote a price the checkout does not charge.
+ */
+export function packLadder(): { prices: string; credits: string } {
+  return {
+    prices: PACK_IDS.map((id) => CREDIT_PACKS[id].priceMAD).join(' / '),
+    credits: PACK_IDS.map((id) => CREDIT_PACKS[id].credits).join(' / '),
+  };
+}
+
 export function isPackId(value: unknown): value is PackId {
   return typeof value === 'string' && (PACK_IDS as readonly string[]).includes(value);
 }

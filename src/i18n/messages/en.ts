@@ -109,6 +109,8 @@ export const en: Catalog = {
   },
   features: {
     title: 'Everything you need to cut faster',
+    subtitle:
+      'QatliA is online cutting optimization software: the app computes the cutting plan for your melamine, MDF, plywood or laminate panels, on a phone or a computer.',
     kerf: {
       title: 'Saw kerf',
       desc: 'Blade thickness set to a tenth of a millimetre, deducted from the plan.',
@@ -159,6 +161,14 @@ export const en: Catalog = {
     a5: 'Yes. The extracted list can be edited piece by piece before the optimization, and a failed scan costs no credit.',
     q6: 'Are projects saved?',
     a6: 'Yes. Every optimization stays in your history and reopens in one click.',
+    q7: 'Which software optimizes panel cutting in Morocco?',
+    a7: 'QatliA is online cutting optimization software for woodworkers and panel shops that cut for their customers in Morocco: 278 × 208 cm panel by default, prices in dirhams, interface in French and Arabic. It computes the cutting plan for melamine, MDF or plywood panels, with saw kerf, grain direction and edge banding.',
+    q8: 'Can an app read a handwritten cut list?',
+    a8: 'Yes. QatliA turns the photo of a handwritten cut list into a cutting plan: measurements and edge banding are read automatically, in French and Arabic. You check the list before the calculation, and a failed scan costs no credit.',
+    q9: 'How much does QatliA cost?',
+    a9: 'No subscription: you buy a pack once, {prices} MAD for {credits} credits. 1 credit = 1 complete analysis (photo read + plan computed). {free} credits are free at sign-up, no credit card needed.',
+    q10: 'Does QatliA work in Arabic?',
+    a10: 'Yes. The interface is in French, Arabic and English, and QatliA reads sheets written in French or in Arabic.',
   },
   finalCta: {
     title: 'Your next sheet, without copying it out.',

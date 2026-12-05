@@ -12,6 +12,7 @@ import { DEFAULT_CURRENCY } from '@/lib/currency';
 import { useCurrency } from '@/components/CurrencySwitcher';
 import { creditPackLabelKeys } from '@/i18n/domain';
 import { SIGNUP_FREE_CREDITS } from '@/lib/billing/policy';
+import { FAQ_ORDER, faqVars } from '@/lib/landing-faq';
 import { SUPPORT_EMAIL, supportMailto, supportWhatsAppUrl } from '@/lib/support';
 import { whatsappLink } from '@/lib/whatsapp/site-contact';
 import { formatStatForDisplay, type PublicStats } from '@/lib/stats/display';
@@ -60,9 +61,8 @@ const PROOF = [
 
 const VIDEO_CHECKS = ['handwritten', 'edges', 'failed'] as const;
 
-const FAQ = [
-  ['q5', 'a5'], ['q1', 'a1'], ['q2', 'a2'], ['q3', 'a3'], ['q4', 'a4'], ['q6', 'a6'],
-] as const;
+// Same order and same values as the page's FAQPage JSON-LD (src/lib/seo.ts).
+const FAQ_VARS = faqVars();
 
 /** Line icons drawn for this page (amber, 18 px), one per feature. */
 const FEATURE_ICONS = {
@@ -399,6 +399,7 @@ export default function LandingPage({ homeHref = '/', stats = null }: { homeHref
       <section id="fonctionnalites" className="scroll-mt-20 border-b border-slate-200 bg-white dark:border-studio-border dark:bg-studio-panel/40">
         <div className="mx-auto max-w-[1240px] px-6 py-20 sm:py-[88px]">
           <h2 className={h2Class}>{t('features.title')}</h2>
+          <p className={subClass}>{t('features.subtitle')}</p>
           <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map((key) => (
               <article key={key} className="rounded-lg border border-slate-200 bg-slate-50 p-6 dark:border-studio-border dark:bg-studio-panel">
@@ -491,10 +492,10 @@ export default function LandingPage({ homeHref = '/', stats = null }: { homeHref
             </p>
           </div>
           <div className="border-b border-slate-200 dark:border-studio-border">
-            {FAQ.map(([q, a]) => (
-              <div key={q} className="border-t border-slate-200 py-5 dark:border-studio-border">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">{t(`faq2.${q}`)}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{t(`faq2.${a}`)}</p>
+            {FAQ_ORDER.map((i) => (
+              <div key={i} className="border-t border-slate-200 py-5 dark:border-studio-border">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">{t(`faq2.q${i}`, FAQ_VARS)}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{t(`faq2.a${i}`, FAQ_VARS)}</p>
               </div>
             ))}
           </div>
