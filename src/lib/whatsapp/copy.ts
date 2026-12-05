@@ -388,22 +388,40 @@ export const PHOTO_COPY: {
     fr: `Je n'ai pas réussi à lire cette fiche 😕 Reprenez la photo de près, bien à plat, avec toute la feuille, et renvoyez-la-moi ici.`,
     ar: `ما قدرتش نقرا هاد الورقة 😕 عاود صوّرها من قريب، مسطحة وكاملة، وعاود صيفطها ليا هنا.`,
   },
+  // The owner, 05/12/2026: counting the pieces of a design is the carpenter's
+  // job. The bot reminds him the pieces of a carcass, and never computes them.
   notAList: {
     drawing: {
-      fr: `C'est un dessin du meuble 👍 Pour faire le plan de coupe, il me faut les pièces une par une.
-Tapez-les ici, toutes dans un seul message : longueur x largeur x nombre.
-Exemple : 60x40x2`,
-      ar: `هادا رسم ديال الماوبل 👍 باش نعطيك مخطط التقطيع، خاصني البياسات وحدة بوحدة.
-كتبهم ليا هنا كاملين فـ ميساج واحد: الطول x العرض x العدد.
-مثلا: 60x40x2`,
+      fr: `C'est un dessin du meuble 👍 Le calcul des pièces, c'est vous ; moi, je vous fais le plan de coupe.
+Pour chaque caisson, n'oubliez pas :
+• les 2 côtés
+• le dessus et le dessous
+• les étagères et les portes s'il y en a
+Tapez-les ici, toutes dans un seul message : longueur x largeur x nombre
+Exemple : 72x56x2`,
+      ar: `هادا رسم ديال الماوبل 👍 الحساب ديال البياسات عندك نتا، وأنا نعطيك مخطط التقطيع.
+لكل صندوق، ما تنساش:
+• الجناب (جوج)
+• الفوق والتحت
+• الرفوف والأبواب إلا كانو
+كتبهم ليا هنا كاملين فـ ميساج واحد: الطول x العرض x العدد
+مثلا: 72x56x2`,
     },
     furniture: {
-      fr: `C'est une photo du meuble 👍 Pour faire le plan de coupe, il me faut les pièces une par une.
-Tapez-les ici, toutes dans un seul message : longueur x largeur x nombre.
-Exemple : 60x40x2`,
-      ar: `هادي تصويرة ديال الماوبل 👍 باش نعطيك مخطط التقطيع، خاصني البياسات وحدة بوحدة.
-كتبهم ليا هنا كاملين فـ ميساج واحد: الطول x العرض x العدد.
-مثلا: 60x40x2`,
+      fr: `C'est une photo du meuble 👍 Le calcul des pièces, c'est vous ; moi, je vous fais le plan de coupe.
+Pour chaque caisson, n'oubliez pas :
+• les 2 côtés
+• le dessus et le dessous
+• les étagères et les portes s'il y en a
+Tapez-les ici, toutes dans un seul message : longueur x largeur x nombre
+Exemple : 72x56x2`,
+      ar: `هادي تصويرة ديال الماوبل 👍 الحساب ديال البياسات عندك نتا، وأنا نعطيك مخطط التقطيع.
+لكل صندوق، ما تنساش:
+• الجناب (جوج)
+• الفوق والتحت
+• الرفوف والأبواب إلا كانو
+كتبهم ليا هنا كاملين فـ ميساج واحد: الطول x العرض x العدد
+مثلا: 72x56x2`,
     },
   },
   // N, 28/11/2026: « صيفط ليا نفس التصويرة مرة أخرى » after a read out of
