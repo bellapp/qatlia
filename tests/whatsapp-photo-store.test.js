@@ -81,6 +81,25 @@ test('3 failures in 24 hours : too_many_failures, nothing inserted', async () =>
   assert.equal((await reservePhotoRead(fake.client, WA, NOW, 300)).status, 'reserved');
 });
 
+// The owner, 05/12/2026: a drawing is answered « type your pieces here ». A
+// carpenter with 3 drawings of his caissons must not then find his typed list
+// refused as « too many failures ».
+test('a typed list is not blocked by the drawings and furniture photos of the day', async () => {
+  const fake = createFakeSupabase();
+  seed(fake);
+  await reservePhotoRead(fake.client, WA, NOW, 300, { typed: true });
+  const failuresCall = fake.state.fromCalls.find((c) => has(c, 'eq', 'status', 'failed'));
+  assert.ok(has(failuresCall, 'is', 'summary->details->>notAList', null));
+});
+
+test('a photo still counts every failure of the day', async () => {
+  const fake = createFakeSupabase();
+  seed(fake);
+  await reservePhotoRead(fake.client, WA, NOW, 300);
+  const failuresCall = fake.state.fromCalls.find((c) => has(c, 'eq', 'status', 'failed'));
+  assert.ok(!failuresCall.ops.some(([op]) => op === 'is'));
+});
+
 test('the day has reached the cap : daily_cap', async () => {
   const fake = createFakeSupabase();
   seed(fake, { today: ids(5) });

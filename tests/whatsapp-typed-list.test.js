@@ -32,8 +32,8 @@ stubModule('@/lib/whatsapp/photo-store', {
     if (state.latestError) throw state.latestError;
     return state.latest;
   },
-  reservePhotoRead: async (db, waId, now, cap) => {
-    state.reserveCalls.push({ waId, cap });
+  reservePhotoRead: async (db, waId, now, cap, options) => {
+    state.reserveCalls.push({ waId, cap, ...(options ? { options } : {}) });
     return state.reservation;
   },
   completePhotoRead: async (db, id, result) => {
@@ -86,7 +86,7 @@ test('typed measurements are read, planned, stored and answered with the plan ca
   reset();
   assert.equal(await run({ text: '180x60x2' }), 'handled');
   assert.deepEqual(state.readCalls, [{ text: '180x60x2', options: { timeoutMs: TYPED_READ_TIMEOUT_MS } }]);
-  assert.deepEqual(state.reserveCalls, [{ waId: WA, cap: 300 }]);
+  assert.deepEqual(state.reserveCalls, [{ waId: WA, cap: 300, options: { typed: true } }], 'a typed list: the drawings of the day do not block it');
   assert.equal(state.completed.length, 1);
   assert.equal(state.completed[0].id, 'r1');
   assert.equal(state.completed[0].code, 'k7m2qx9dab');

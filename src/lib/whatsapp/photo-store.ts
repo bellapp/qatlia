@@ -104,7 +104,16 @@ async function purgeExpired(db: SupabaseClient, now: Date): Promise<void> {
   await removePlanPictures(db, codes);
 }
 
-async function reserve(db: SupabaseClient, waId: string, now: Date, dailyCap: number): Promise<Reservation> {
+export interface ReserveOptions {
+  /**
+   * Pieces typed in a message: the drawings and furniture photos of the day
+   * do not count as failures (05/12/2026: a drawing is answered « type your
+   * pieces here », the typed list must then go through).
+   */
+  typed?: boolean;
+}
+
+async function reserve(db: SupabaseClient, waId: string, now: Date, dailyCap: number, options: ReserveOptions): Promise<Reservation> {
   await purgeExpired(db, now);
   const current = await db
     .from(TABLE)
@@ -124,13 +133,9 @@ async function reserve(db: SupabaseClient, waId: string, now: Date, dailyCap: nu
   }
 
   const since = new Date(now.getTime() - DAY_MS).toISOString();
-  const failures = await db
-    .from(TABLE)
-    .select('id')
-    .eq('wa_id', waId)
-    .eq('status', 'failed')
-    .gte('created_at', since)
-    .limit(MAX_FAILED_READS_PER_DAY);
+  let failuresQuery = db.from(TABLE).select('id').eq('wa_id', waId).eq('status', 'failed').gte('created_at', since);
+  if (options.typed) failuresQuery = failuresQuery.is('summary->details->>notAList', null);
+  const failures = await failuresQuery.limit(MAX_FAILED_READS_PER_DAY);
   check(failures.error, 'failures');
   if ((failures.data ?? []).length >= MAX_FAILED_READS_PER_DAY) return { status: 'too_many_failures' };
 
@@ -147,10 +152,16 @@ async function reserve(db: SupabaseClient, waId: string, now: Date, dailyCap: nu
 }
 
 /** Reserves this number's photo read, or says why not. Throws only on an unexpected database error. */
-export async function reservePhotoRead(db: SupabaseClient, waId: string, now: Date, dailyCap: number): Promise<Reservation> {
+export async function reservePhotoRead(
+  db: SupabaseClient,
+  waId: string,
+  now: Date,
+  dailyCap: number,
+  options: ReserveOptions = {},
+): Promise<Reservation> {
   if (dailyCap <= 0) return { status: 'daily_cap' };
   try {
-    return await reserve(db, waId, now, dailyCap);
+    return await reserve(db, waId, now, dailyCap, options);
   } catch (error) {
     if (error instanceof PhotoTableMissing) return { status: 'unavailable' };
     throw error;

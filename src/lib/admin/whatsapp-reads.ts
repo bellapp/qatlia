@@ -83,6 +83,9 @@ function toRow(raw: Rec): FailedPhotoRead {
  * is not read again, so its drawings are not counted.
  */
 export const DESIGN_WINDOW_DAYS = 30;
+const DESIGN_PAGE_ROWS = 1000;
+/** 30 days at the bot's daily cap (300 reads) stay well under this. */
+const DESIGN_MAX_PAGES = 20;
 
 export interface DesignPhotoStats {
   drawings: number;
@@ -128,16 +131,26 @@ export function summarizeDesignPhotos(rows: DesignPhotoRow[]): DesignPhotoStats 
 export async function getDesignPhotoStats(db: SupabaseClient, now: Date = new Date()): Promise<DesignPhotoStatsResult> {
   const since = new Date(now.getTime() - DESIGN_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
   try {
-    const { data, error } = await db
-      .from('whatsapp_photo_reads')
-      .select('wa_id, status, created_at, notAList:summary->details->>notAList')
-      .in('status', ['failed', 'ok'])
-      .gte('created_at', since);
-    if (error) {
-      console.error('admin design photos:', error.message);
-      return { status: 'error' };
+    // Supabase returns at most 1000 rows at once: read page after page, in a stable order.
+    const raws: Rec[] = [];
+    for (let page = 0; page < DESIGN_MAX_PAGES; page += 1) {
+      const from = page * DESIGN_PAGE_ROWS;
+      const { data, error } = await db
+        .from('whatsapp_photo_reads')
+        .select('wa_id, status, created_at, notAList:summary->details->>notAList')
+        .in('status', ['failed', 'ok'])
+        .gte('created_at', since)
+        .order('id', { ascending: true })
+        .range(from, from + DESIGN_PAGE_ROWS - 1);
+      if (error) {
+        console.error('admin design photos:', error.message);
+        return { status: 'error' };
+      }
+      const rows = (data ?? []) as Rec[];
+      raws.push(...rows);
+      if (rows.length < DESIGN_PAGE_ROWS) break;
     }
-    const rows = ((data ?? []) as Rec[]).map((raw) => ({
+    const rows = raws.map((raw) => ({
       wa_id: str(raw.wa_id),
       status: String(raw.status),
       created_at: String(raw.created_at),

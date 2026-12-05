@@ -116,6 +116,23 @@ test('the counts read 30 days of failed and ok reads, never the pieces', async (
   assert.doesNotMatch(selected, /pieces|sheet/, 'never the content of a sheet');
 });
 
+test('the counts read every page: never cut at the 1000 rows Supabase returns at once', async () => {
+  const fake = createFakeSupabase();
+  const first = Array.from({ length: 1000 }, (_, i) => read(`2126${String(i).padStart(8, '0')}`, 'ok', 9));
+  fake.state.tables[TABLE] = (call) => {
+    const range = call.ops.find(([op]) => op === 'range')[1];
+    return range[0] === 0 ? [...first.slice(0, 999), read('212600000001', 'failed', 10, 'drawing')] : [read('212600000001', 'ok', 12)];
+  };
+  const result = await getDesignPhotoStats(fake.client, new Date('2026-12-05T12:00:00Z'));
+  assert.deepEqual(result.stats, { drawings: 1, furniture: 0, numbers: 1, laterPlan: 1 });
+  const ranges = fake.state.fromCalls.map((c) => c.ops.find(([op]) => op === 'range')[1]);
+  assert.deepEqual(ranges, [
+    [0, 999],
+    [1000, 1999],
+  ]);
+  assert.ok(fake.state.fromCalls.every((c) => has(c, 'order', 'id', { ascending: true })), 'a stable order across pages');
+});
+
 test('the counts: a failing query is an error, never a throw', async () => {
   const fake = createFakeSupabase();
   fake.state.tableErrors[TABLE] = { message: 'boom', code: '500' };
