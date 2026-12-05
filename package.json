@@ -11,6 +11,7 @@
     "test:optimizer": "node --test tests/optimizer-regression.test.js",
     "benchmark:optimizer": "node scripts/benchmark-optimizer.mjs",
     "fonts:build": "node scripts/generate-pdf-font-modules.mjs",
+    "indexnow": "node scripts/indexnow.mjs",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui"
   },

@@ -129,6 +129,8 @@ export const fr = {
   },
   features: {
     title: 'Tout ce qu’il faut pour couper plus vite',
+    subtitle:
+      'QatliA est un logiciel d’optimisation de découpe en ligne : l’application calcule le plan de coupe de vos panneaux mélaminés, MDF, contreplaqués ou stratifiés, sur téléphone comme sur ordinateur.',
     kerf: {
       title: 'Trait de scie (kerf)',
       desc: 'Épaisseur de lame réglable au dixième de millimètre, déduite du plan.',
@@ -184,6 +186,16 @@ export const fr = {
     a5: 'Oui. La liste extraite se modifie pièce par pièce avant l’optimisation, et un scan raté ne coûte aucun crédit.',
     q6: 'Les projets sont-ils sauvegardés ?',
     a6: 'Oui. Chaque optimisation reste dans votre historique et se rouvre en un clic.',
+    // q7–q10: what buyers ask search engines and AI assistants. The prices,
+    // credits and free allowance are filled in from src/lib/billing.
+    q7: 'Quel logiciel pour optimiser la découpe de panneaux au Maroc ?',
+    a7: 'QatliA est un logiciel en ligne d’optimisation de découpe pour les menuisiers et les dépôts qui débitent pour leurs clients au Maroc : panneau 278 × 208 cm par défaut, prix en dirhams, interface en français et en arabe. Il calcule le plan de coupe de vos panneaux mélaminés, MDF ou contreplaqués, avec le trait de scie, le sens du fil et les chants.',
+    q8: 'Une application peut-elle lire une fiche de débit manuscrite ?',
+    a8: 'Oui. QatliA transforme la photo d’une fiche de débit manuscrite en plan de coupe : mesures et chants lus automatiquement, en français et en arabe. Vous vérifiez la liste avant le calcul, et un scan raté ne coûte aucun crédit.',
+    q9: 'Combien coûte QatliA ?',
+    a9: 'Sans abonnement : vous achetez un pack une seule fois, {prices} MAD pour {credits} crédits. 1 crédit = 1 analyse complète (photo lue + plan calculé). {free} crédits sont offerts à l’inscription, sans carte bancaire.',
+    q10: 'QatliA fonctionne-t-il en arabe ?',
+    a10: 'Oui. L’interface est en français, en arabe et en anglais, et QatliA lit les fiches écrites en français comme en arabe.',
   },
   finalCta: {
     title: 'Votre prochaine fiche, sans la recopier.',
