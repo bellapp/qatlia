@@ -375,6 +375,8 @@ test('asked for the prices, the assistant ends on the free try, only when the nu
   assert.ok(note.includes(PRICING_TRY.ar));
   assert.match(note, /prix/);
   assert.match(note, /dernière ligne/);
+  // Oumnia Dekor, 05/12/2026: the photo asked for in the answer, then again by this line.
+  assert.match(note, /ne demande pas la photo ailleurs dans ta réponse/);
 
   const none = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
   await ask(none, { handoffMode: 'redirect', freeTry: false });

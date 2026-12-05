@@ -64,6 +64,15 @@ function readReplySettleMs(env: Env): number {
   return ms <= MAX_REPLY_SETTLE_MS ? ms : DEFAULT_REPLY_SETTLE_MS;
 }
 
+/**
+ * How long a written answer waits before its last check for a newer message:
+ * half the settle time, at most 2 s (Said, 05/12/2026: his second message
+ * reached us after the last check, and both got an answer).
+ */
+export function lateCheckMs(replySettleMs: number): number {
+  return Math.min(2000, Math.max(0, replySettleMs) / 2);
+}
+
 const DEFAULT_ALBUM_WAIT_MS = 20_000;
 const MAX_ALBUM_WAIT_MS = 30_000;
 

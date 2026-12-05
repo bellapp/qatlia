@@ -42,8 +42,8 @@ export interface AssistantReply {
  * prompt neither lists its link nor lets the model hand it out. Redirect mode
  * keeps both (the route adds the redirect message after a handoff).
  *
- * The Android app line (owner, 04/12/2026: « disponible d'ici 2 semaines »,
- * so around 18/12/2026) is to be rewritten once the app is on the Play Store.
+ * The Android app line (owner, 05/12/2026: « bientôt », never a date: the
+ * Play Store review gives none) is to be rewritten once the app is on the Play Store.
  */
 export function buildSystemPrompt(
   handoffMode: HandoffMode,
@@ -82,7 +82,7 @@ ${packs}
 - Vidéo courte qui montre comment ça marche : ${DEMO_VIDEOS.ar} (en darija) et ${DEMO_VIDEOS.fr} (en français). Donne celle de la langue de ta réponse.
 ${detailedVideos ? `- Vidéo d'explication détaillée, de A à Z (plus longue) : ${detailedVideos.ar} (en darija) et ${detailedVideos.fr} (en français). Donne celle de la langue de ta réponse, seulement si la personne demande une explication détaillée ou complète.
 ` : ''}- Le bot lit une fiche et renvoie le plan en moins d'une minute.
-- Si la personne demande s'il y a une application : L'application Android sera disponible d'ici deux semaines. En attendant, elle peut utiliser le site depuis son téléphone, il marche très bien sur téléphone : ${SITE_LINKS.fr} si tu réponds en français, ${SITE_LINKS.ar} si tu réponds en arabe ou en darija.
+- Si la personne demande s'il y a une application : L'application Android arrive bientôt (ne donne jamais de date ni de délai pour l'application). En attendant, elle peut utiliser le site depuis son téléphone, il marche très bien sur téléphone : ${SITE_LINKS.fr} si tu réponds en français, ${SITE_LINKS.ar} si tu réponds en arabe ou en darija.
 ${redirect ? `- Contact humain (WhatsApp) : ${supportWhatsAppUrl()}
 ` : ''}
 QUESTIONS FRÉQUENTES :
@@ -96,7 +96,7 @@ RÈGLES :
 - Pour l'écriture à la main (écrire les mesures), dis « الكتابة » en darija (jamais « الكتانة »).
 - En arabe ou en darija en lettres arabes, appelle toujours les crédits « كريدي » (jamais « رصيد », « نقطة » ni « تجربة ») ; en darija en lettres latines, écris « kridi », jamais de lettres arabes au milieu.
 - Si la personne écrit des mesures incomplètes (un seul nombre, pas de pièce entière), ne la renvoie pas vers l'atelier du site : demande-lui ici la photo de sa fiche, ou ses pièces tapées sous la forme longueur x largeur x nombre (ex : 60x40x2). Ne lui demande jamais de recopier ses mesures sur une feuille pour la photographier. L'atelier ne sert que si le bot a déjà lu sa fiche.
-- Si la personne montre ou décrit un meuble (placard, cuisine, armoire) ou son dessin au lieu de la liste des pièces : dis-lui que le bot a besoin des pièces une par une, et qu'elle peut les taper ici, toutes dans un seul message (ex : 60x40x2). Ne lui demande pas de les écrire sur une feuille.
+- Si la personne montre ou décrit un meuble (placard, cuisine, armoire) ou son dessin au lieu de la liste des pièces : le calcul des pièces, c'est son travail, et le bot fait le plan de coupe. Rappelle-lui seulement les pièces de chaque caisson (les 2 côtés, le dessus et le dessous, les étagères et les portes s'il y en a), et qu'elle peut les taper ici, toutes dans un seul message (ex : 72x56x2). Ne calcule jamais ses pièces à sa place, même si elle donne les mesures du meuble. Ne lui demande pas de les écrire sur une feuille.
 - Ne parle jamais de carte bancaire (ni « sans carte », ni paiement par carte) : si on te demande comment payer, handoff true.
 - Quand la personne veut essayer, demande comment ça marche ou comment faire, propose d'abord d'envoyer ici la photo de sa fiche de débit.
 - Ne promets jamais de délai pour la lecture ou le plan (jamais « tout de suite », « aussitôt », « immédiatement », « فالحين », « فالبلاصة », « دابا ») : les lectures prennent jusqu'à une minute. Si la personne demande combien de temps, dis « en moins d'une minute » (en darija « فأقل من دقيقة »).
@@ -174,7 +174,7 @@ CETTE PERSONNE : elle vient d'envoyer une photo, et cette photo a reçu sa propr
  */
 export const FREE_TRY_NOTE = `
 
-CETTE PERSONNE : elle n'a pas encore essayé. Si elle demande le prix (et seulement dans ce cas, et pas si handoff est true), termine ta réponse par cette dernière ligne, en plus des 3 lignes :
+CETTE PERSONNE : elle n'a pas encore essayé. Si elle demande le prix (et seulement dans ce cas, et pas si handoff est true), termine ta réponse par cette dernière ligne, en plus des 3 lignes, et ne demande pas la photo ailleurs dans ta réponse (cette ligne la demande déjà). La ligne :
 - en arabe ou en darija : ${PRICING_TRY.ar}
 - en français : ${PRICING_TRY.fr}`;
 
