@@ -58,7 +58,7 @@ export const en: Catalog = {
       sheetAlt: 'The handwritten cut list: {lines} lines of dimensions, with the edges underlined',
       planAlt: 'The cutting plan QatliA computed for this sheet: {pieces} pieces on one panel',
       summary: '{lines} lines · {pieces} pieces · 1 panel',
-      cost: 'Estimated cost: {amount} MAD',
+      cost: 'Estimated cost: {amount} {unit}',
     },
   },
   stats: {
@@ -68,8 +68,8 @@ export const en: Catalog = {
     plans: { label: 'Cutting plans computed', hint: '2D and 1D cutting plans' },
     sheets: { label: 'Sheets read by the AI', hint: 'Photos of cut lists' },
     offcuts: { label: 'Reusable offcuts', hint: 'Big enough to be used again' },
-    value: { label: 'Value of these offcuts', hint: 'Wood that is not thrown away', unit: 'MAD' },
-    valueNote: 'Offcut value: reusable area × {price} MAD for a {size} cm panel.',
+    value: { label: 'Value of these offcuts', hint: 'Wood that is not thrown away' },
+    valueNote: 'Offcut value: reusable area × {price} {unit} for a {size} cm panel.',
   },
   steps: {
     title: 'From the paper sheet to the cutting plan in 4 steps',
@@ -167,7 +167,7 @@ export const en: Catalog = {
     q8: 'Can an app read a handwritten cut list?',
     a8: 'Yes. QatliA turns the photo of a handwritten cut list into a cutting plan: measurements and edge banding are read automatically, in French and Arabic. You check the list before the calculation, and a failed scan costs no credit.',
     q9: 'How much does QatliA cost?',
-    a9: 'No subscription: you buy a pack once, {prices} MAD for {credits} credits. 1 credit = 1 complete analysis (photo read + plan computed). {free} credits are free at sign-up, no credit card needed.',
+    a9: 'No subscription: you buy a pack once, {prices} {unit} for {credits} credits. 1 credit = 1 complete analysis (photo read + plan computed). {free} credits are free at sign-up, no credit card needed.',
     q10: 'Does QatliA work in Arabic?',
     a10: 'Yes. The interface is in French, Arabic and English, and QatliA reads sheets written in French or in Arabic.',
   },
@@ -715,6 +715,7 @@ export const en: Catalog = {
   currency: {
     label: 'Currency',
     names: { MAD: 'DH (dirham)', EUR: '€ (euro)', USD: '$ (dollar)' },
+    unit: { MAD: 'MAD', EUR: 'EUR', USD: 'USD' },
   },
   support: {
     footerHeading: 'Contact',

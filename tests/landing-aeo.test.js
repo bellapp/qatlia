@@ -41,15 +41,35 @@ for (const locale of ['fr', 'ar', 'en']) {
   });
 }
 
-test('the price answer quotes the catalog packs and the free allowance', () => {
-  const prices = PACK_IDS.map((id) => CREDIT_PACKS[id].priceMAD).join(' / ');
+test('the price answer quotes the catalog packs in the page currency, and the free allowance', () => {
   const credits = PACK_IDS.map((id) => CREDIT_PACKS[id].credits).join(' / ');
-  for (const locale of ['fr', 'ar', 'en']) {
+  // The French and Arabic pages quote dirhams; the English one dollars, as charged.
+  const expected = {
+    fr: { prices: PACK_IDS.map((id) => CREDIT_PACKS[id].priceMAD).join(' / '), unit: 'MAD' },
+    ar: { prices: PACK_IDS.map((id) => CREDIT_PACKS[id].priceMAD).join(' / '), unit: 'درهم' },
+    en: { prices: PACK_IDS.map((id) => CREDIT_PACKS[id].priceUSD.toFixed(2)).join(' / '), unit: 'USD' },
+  };
+  for (const [locale, { prices, unit }] of Object.entries(expected)) {
     const answer = faqEntries(locale).map((e) => e.acceptedAnswer.text).find((text) => text.includes(prices));
     assert.ok(answer, `${locale}: no answer quotes ${prices}`);
+    assert.ok(answer.includes(unit), `${locale}: the prices are not in ${unit}`);
+    assert.doesNotMatch(answer, locale === 'en' ? /MAD|dirham/ : /USD|\$/, `${locale}: wrong currency in ${answer}`);
     assert.ok(answer.includes(credits), `${locale}: the credits are not ${credits}`);
     assert.ok(answer.includes(String(SIGNUP_FREE_CREDITS)), `${locale}: the free allowance is not ${SIGNUP_FREE_CREDITS}`);
   }
+});
+
+test('in any currency, the FAQ prices are the ones charged, with their unit', () => {
+  assert.deepEqual(faq.faqVars('fr', 'EUR'), {
+    prices: PACK_IDS.map((id) => CREDIT_PACKS[id].priceEUR.toFixed(2).replace('.', ',')).join(' / '),
+    unit: 'EUR',
+    credits: PACK_IDS.map((id) => CREDIT_PACKS[id].credits).join(' / '),
+    free: SIGNUP_FREE_CREDITS,
+  });
+  assert.equal(faq.faqVars('ar', 'USD').unit, 'دولار');
+  assert.equal(seo.LANDING_CURRENCY.en, 'USD');
+  assert.equal(seo.LANDING_CURRENCY.fr, 'MAD');
+  assert.match(read('src/app/(en)/en/page.tsx'), /serverCurrency=\{LANDING_CURRENCY\.en\}/);
 });
 
 test('the handwritten-sheet answer opens with the positioning sentence', () => {

@@ -8,7 +8,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { LocaleSwitcher, useLocale } from '@/components/LocaleProvider';
 import { formatNumber, type Locale } from '@/i18n';
 import { CREDIT_PACKS, PACK_IDS, formatPrice, packPrice } from '@/lib/billing/catalog';
-import { DEFAULT_CURRENCY } from '@/lib/currency';
+import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
 import { useCurrency } from '@/components/CurrencySwitcher';
 import { creditPackLabelKeys } from '@/i18n/domain';
 import { SIGNUP_FREE_CREDITS } from '@/lib/billing/policy';
@@ -61,9 +61,6 @@ const PROOF = [
 ] as const;
 
 const VIDEO_CHECKS = ['handwritten', 'edges', 'failed'] as const;
-
-// Same order and same values as the page's FAQPage JSON-LD (src/lib/seo.ts).
-const FAQ_VARS = faqVars();
 
 /** Line icons drawn for this page (amber, 18 px), one per feature. */
 const FEATURE_ICONS = {
@@ -153,11 +150,16 @@ function TutorialVideo({ locale }: { locale: Locale }) {
   );
 }
 
-/** The hero card: the real sheet is photographed, then its cutting plan sweeps in over it. */
-function HeroDemo() {
+/**
+ * The hero card: the real sheet is photographed, then its cutting plan sweeps in over it.
+ * The plan's cost was computed in dirhams; another currency shows it at the
+ * catalog rate the atelier uses for panel prices.
+ */
+function HeroDemo({ currency }: { currency: AppCurrency }) {
   const { t, locale } = useLocale();
   const panel = { size: `${DEMO_JOB.panelHeightCm} × ${DEMO_JOB.panelWidthCm}` };
-  const cost = formatNumber(locale, DEMO_JOB.costMad, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const cost = formatNumber(locale, catalogPriceIn(DEMO_JOB.costMad, currency), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const unit = t(`currency.unit.${currency}`);
 
   return (
     <div className={`${cardClass} overflow-hidden border-slate-300 shadow-[0_20px_40px_-24px_rgba(15,23,42,0.35)]`} data-testid="hero-demo">
@@ -218,20 +220,22 @@ function HeroDemo() {
 
       <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-slate-200 px-4 pb-3.5 pt-2.5 font-mono text-[11px] dark:border-studio-border">
         <span className="text-slate-600 dark:text-slate-400">{t('hero.demo.summary', { lines: DEMO_JOB.lines, pieces: DEMO_JOB.pieces })}</span>
-        <span className="font-bold text-amber-700 dark:text-brand-400">{t('hero.demo.cost', { amount: cost })}</span>
+        <span className="font-bold text-amber-700 dark:text-brand-400">{t('hero.demo.cost', { amount: cost, unit })}</span>
       </div>
     </div>
   );
 }
 
 /** The daily key figures; a figure the database could not give is left out, and the section with none. */
-function KeyFigures({ stats }: { stats: PublicStats }) {
+function KeyFigures({ stats, currency }: { stats: PublicStats; currency: AppCurrency }) {
   const { t, locale } = useLocale();
   const figures = KEY_FIGURES.map((f) => ({ key: f.key, text: formatStatForDisplay(f.of(stats), locale) })).filter(
     (f): f is { key: (typeof KEY_FIGURES)[number]['key']; text: string } => f.text !== null,
   );
-  const value = formatStatForDisplay(stats.reusableOffcutValueMad, locale);
+  // Counted in dirhams; another currency at the catalog rate, like the panel prices.
+  const value = formatStatForDisplay(catalogPriceIn(stats.reusableOffcutValueMad, currency), locale);
   const basis = stats.offcutValueBasis;
+  const unit = t(`currency.unit.${currency}`);
 
   return (
     <section id="chiffres" className="scroll-mt-20 border-b border-slate-200 bg-white dark:border-studio-border dark:bg-studio-panel/40">
@@ -251,7 +255,7 @@ function KeyFigures({ stats }: { stats: PublicStats }) {
               <p className="text-[13px] text-emerald-900 dark:text-emerald-200">{t('stats.value.label')}</p>
               <p className="mt-2.5 whitespace-nowrap font-mono text-[28px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                 {value}
-                <span className="ms-1.5 text-[15px]">{t('stats.value.unit')}</span>
+                <span className="ms-1.5 text-[15px]">{unit}</span>
               </p>
               <p className="mt-2 font-mono text-[11px] text-emerald-900 dark:text-emerald-200">{t('stats.value.hint')}</p>
             </div>
@@ -260,7 +264,8 @@ function KeyFigures({ stats }: { stats: PublicStats }) {
         {value && (
           <p className="mt-4 font-mono text-[11px] text-slate-600 dark:text-slate-400">
             {t('stats.valueNote', {
-              price: formatNumber(locale, basis.panelPriceMad),
+              price: formatNumber(locale, catalogPriceIn(basis.panelPriceMad, currency)),
+              unit,
               size: `${basis.panelHeightCm} × ${basis.panelWidthCm}`,
             })}
           </p>
@@ -271,11 +276,23 @@ function KeyFigures({ stats }: { stats: PublicStats }) {
 }
 
 /** `homeHref`: where the logo leads — the Arabic page links back to itself, not to /. */
-export default function LandingPage({ homeHref = '/', stats = null }: { homeHref?: string; stats?: PublicStats | null }) {
+export default function LandingPage({
+  homeHref = '/',
+  stats = null,
+  serverCurrency = 'MAD',
+}: {
+  homeHref?: string;
+  stats?: PublicStats | null;
+  /** The page's own currency (`LANDING_CURRENCY`), shown until the visitor's is known. */
+  serverCurrency?: AppCurrency;
+}) {
   const { t, locale } = useLocale();
-  // Prices in the visitor's currency (from their country, or their choice);
-  // dirhams in the server render, the home market's.
-  const currency = useCurrency().currency ?? DEFAULT_CURRENCY;
+  // Every amount in the visitor's currency (from their country, or their
+  // choice): pack prices, demo cost, offcut value, FAQ. The server render uses
+  // the page's own: dirhams on / and /ar, dollars on /en.
+  const currency = useCurrency().currency ?? serverCurrency;
+  // Same order and same values as the page's FAQPage JSON-LD (src/lib/seo.ts).
+  const faqValues = faqVars(locale, currency);
   const showFigures =
     stats !== null &&
     (KEY_FIGURES.some((f) => formatStatForDisplay(f.of(stats), locale) !== null) ||
@@ -342,7 +359,7 @@ export default function LandingPage({ homeHref = '/', stats = null }: { homeHref
             </h1>
           </div>
           <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center">
-            <HeroDemo />
+            <HeroDemo currency={currency} />
           </div>
           <div className="lg:col-start-1 lg:row-start-2 lg:self-start">
             <p className="max-w-[520px] text-lg lg:mt-6 leading-relaxed text-slate-600 dark:text-slate-400">{t('hero.subtitle')}</p>
@@ -369,7 +386,7 @@ export default function LandingPage({ homeHref = '/', stats = null }: { homeHref
         </div>
       </section>
 
-      {showFigures && stats && <KeyFigures stats={stats} />}
+      {showFigures && stats && <KeyFigures stats={stats} currency={currency} />}
 
       {/* How it works — the tutorial first, then the four steps it walks through. */}
       <section id="comment-ca-marche" className="scroll-mt-20 border-b border-slate-200 dark:border-studio-border">
@@ -501,8 +518,8 @@ export default function LandingPage({ homeHref = '/', stats = null }: { homeHref
           <div className="border-b border-slate-200 dark:border-studio-border">
             {FAQ_ORDER.map((i) => (
               <div key={i} className="border-t border-slate-200 py-5 dark:border-studio-border">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">{t(`faq2.q${i}`, FAQ_VARS)}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{t(`faq2.a${i}`, FAQ_VARS)}</p>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">{t(`faq2.q${i}`, faqValues)}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{t(`faq2.a${i}`, faqValues)}</p>
               </div>
             ))}
           </div>

@@ -17,6 +17,7 @@ import { ar } from '@/i18n/messages/ar';
 import { en } from '@/i18n/messages/en';
 import { SELECTABLE_LOCALES, translate } from '@/i18n';
 import { SUPPORT_EMAIL, SUPPORT_PHONE_E164 } from '@/lib/support';
+import type { AppCurrency } from '@/lib/currency';
 
 export const SITE_URL = 'https://qatlia.ma';
 export const SITE_NAME = 'QatliA';
@@ -41,6 +42,14 @@ export const EN_DESCRIPTION =
 /** Landing page URL per language. Each version lists all of them as hreflang alternates. */
 export const LANDING_PATHS = { fr: '/', ar: '/ar', en: '/en' } as const;
 export type LandingLocale = keyof typeof LANDING_PATHS;
+
+/**
+ * The currency a landing page is rendered in on the server, and quoted in by
+ * its JSON-LD: dirhams for the French and Arabic pages (the home market),
+ * dollars for the English one (owner, 2026-12-06: the dollar outside Morocco).
+ * In the browser the page then follows the visitor's own currency.
+ */
+export const LANDING_CURRENCY: Record<LandingLocale, AppCurrency> = { fr: 'MAD', ar: 'MAD', en: 'USD' };
 
 export const LANDING_ALTERNATES = {
   fr: LANDING_PATHS.fr,
@@ -70,7 +79,7 @@ export const SAME_AS = [
 
 /** The FAQ is read from the same catalog the page renders, so the two cannot drift apart. */
 function faqJsonLd(locale: LandingLocale): Record<string, unknown> {
-  const vars = faqVars();
+  const vars = faqVars(locale, LANDING_CURRENCY[locale]);
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
