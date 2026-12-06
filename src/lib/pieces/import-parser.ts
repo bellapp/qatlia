@@ -1,6 +1,16 @@
 import { toCanonicalCm, type DisplayUnit } from '@/lib/units';
+import type { MaterialType } from '@/lib/cutting/binpacking';
+import {
+  forbidsRotation,
+  isMarked,
+  readColor,
+  readHeader,
+  readMaterial,
+  type ColumnMap,
+  type EdgeSide,
+} from './import-columns';
 
-export type MaterialType = 'mdf' | 'aluminium' | 'verre' | 'contreplaques' | 'melamine' | 'chene' | 'stratifié' | 'medium';
+export type { MaterialType };
 
 export interface ImportedPiece {
   id: string;
@@ -9,7 +19,11 @@ export interface ImportedPiece {
   width: number;
   quantity: number;
   material: MaterialType;
-  rotatable: true;
+  rotatable: boolean;
+  /** Banded sides, when the list has edge columns. */
+  edges?: Record<EdgeSide, boolean>;
+  /** The piece colour, when the list has a colour column (« #RRGGBB »). */
+  color?: string;
 }
 
 interface ParseOptions {
@@ -39,17 +53,6 @@ export interface ParsePiecesImportResult {
   ignoredLines: number;
   summary: string;
 }
-
-const HEADER_TOKENS = new Set([
-  'nom',
-  'reference',
-  'référence',
-  'hauteur',
-  'largeur',
-  'quantite',
-  'quantité',
-  'qty',
-]);
 
 /**
  * A quote only opens a quoted cell at the start of that cell, as in CSV. Inside
@@ -142,20 +145,6 @@ export function splitImportText(input: string): string[][] {
     .map(splitRow);
 }
 
-function normalizeLabel(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '');
-}
-
-function isHeaderRow(cells: string[]): boolean {
-  const labels = cells.filter((cell) => cell !== '');
-  if (labels.length < 4) return false;
-  return labels.slice(0, 4).every((cell) => HEADER_TOKENS.has(normalizeLabel(cell)));
-}
-
 function parseNumber(value: string | undefined): number | null {
   if (value === undefined) return null;
   const normalized = value.trim().replace(/\s+/g, '').replace(',', '.');
@@ -201,7 +190,18 @@ function dropLeadingEmptyColumns(rows: string[][]): string[][] {
  * name cell stays an empty name, it never shifts the figures one column left
  * (« 12;60;40 » is a reference without a quantity, not a 12 × 60 piece).
  */
-function readLine(cells: string[]): { name: string; height: number; width: number; quantity: number } | null {
+interface ReadLine {
+  name: string;
+  height: number;
+  width: number;
+  quantity: number;
+  material?: MaterialType;
+  rotatable?: boolean;
+  edges?: Record<EdgeSide, boolean>;
+  color?: string;
+}
+
+function readLine(cells: string[]): ReadLine | null {
   const [rawName = '', rawHeight, rawWidth, rawQuantity] = cells;
   const height = parseNumber(rawHeight);
   const width = parseNumber(rawWidth);
@@ -211,10 +211,53 @@ function readLine(cells: string[]): { name: string; height: number; width: numbe
 }
 
 /**
+ * A line read through its title line. A missing or empty quantity is 1; a
+ * quantity that is not a number makes the line unreadable, like a bad height.
+ */
+function readMappedLine(cells: string[], columns: ColumnMap): ReadLine | null {
+  const cell = (index: number | undefined) => (index === undefined ? undefined : cells[index]);
+  const height = parseNumber(cell(columns.height));
+  const width = parseNumber(cell(columns.width));
+  const rawQuantity = cell(columns.quantity)?.trim() ?? '';
+  const quantity = rawQuantity === '' ? 1 : parseNumber(rawQuantity);
+  if (height === null || width === null || quantity === null) return null;
+
+  const sides = Object.keys(columns.edges) as EdgeSide[];
+  const line: ReadLine = { name: cell(columns.name) ?? '', height, width, quantity };
+  const material = readMaterial(cell(columns.material));
+  if (material) line.material = material;
+  if (columns.rotatable !== undefined) line.rotatable = !forbidsRotation(cell(columns.rotatable));
+  if (sides.length > 0) {
+    line.edges = { top: false, bottom: false, left: false, right: false };
+    for (const side of sides) line.edges[side] = isMarked(cell(columns.edges[side]));
+  }
+  const color = readColor(cell(columns.color));
+  if (color) line.color = color;
+  return line;
+}
+
+/** How many lines a title line may sit under (a sheet title, a client name…). */
+const HEADER_SEARCH_LINES = 5;
+
+/** The title line among the first lines, if there is one. */
+function findHeader(lines: string[][]): { index: number; columns: ColumnMap } | null {
+  for (let index = 0; index < Math.min(lines.length, HEADER_SEARCH_LINES); index += 1) {
+    const columns = readHeader(lines[index]);
+    if (columns) return { index, columns };
+  }
+  return null;
+}
+
+/**
  * Turns lines of cells — a pasted list, a CSV file or the first sheet of an
- * Excel file — into pieces. Columns: name, height, width, quantity. A first
- * line made of those titles is skipped; any other line that cannot be read is
- * counted as ignored.
+ * Excel file — into pieces.
+ *
+ * With a title line (« Nom ; Hauteur ; Largeur ; Quantité », in French,
+ * English or Arabic), columns are read by their titles, in any order, and may
+ * add the material, the edge banding per side, rotation and colour; a unit in
+ * the height or width title (« Hauteur (mm) ») wins over the one chosen.
+ * Without one, the columns are name, height, width, quantity, by position.
+ * Any line that cannot be read is counted as ignored.
  */
 export function parsePieceRows({
   rows,
@@ -225,26 +268,26 @@ export function parsePieceRows({
   const importedPieces: ImportedPiece[] = [];
   let ignoredLines = 0;
   const lines = dropLeadingEmptyColumns(rows);
+  const header = findHeader(lines);
+  const lineUnit = header?.columns.unit ?? unit;
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const cells = lines[lineIndex];
 
-    if (isBlank(cells)) {
+    if (header && lineIndex === header.index) continue;
+
+    if (isBlank(cells) || (header && lineIndex < header.index)) {
       ignoredLines += 1;
       continue;
     }
 
-    if (lineIndex === 0 && isHeaderRow(cells)) {
-      continue;
-    }
-
-    const line = readLine(cells);
+    const line = header ? readMappedLine(cells, header.columns) : readLine(cells);
     if (line === null) {
       ignoredLines += 1;
       continue;
     }
 
-    const [normalizedHeight, normalizedWidth] = normalizeDimensions(line.height, line.width, unit);
+    const [normalizedHeight, normalizedWidth] = normalizeDimensions(line.height, line.width, lineUnit);
 
     importedPieces.push({
       id: `import_${importedPieces.length + 1}`,
@@ -252,8 +295,10 @@ export function parsePieceRows({
       height: normalizedHeight,
       width: normalizedWidth,
       quantity: Math.max(1, Math.round(line.quantity)),
-      material: defaultMaterial,
-      rotatable: true,
+      material: line.material ?? defaultMaterial,
+      rotatable: line.rotatable ?? true,
+      ...(line.edges ? { edges: line.edges } : {}),
+      ...(line.color ? { color: line.color } : {}),
     });
   }
 

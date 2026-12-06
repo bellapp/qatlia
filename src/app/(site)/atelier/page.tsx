@@ -52,6 +52,7 @@ import {
   saveAccountEdgePrice,
 } from '@/lib/edge-prices';
 import { PIECE_COLOR_PALETTE, getResolvedPieceColor } from '@/lib/pieces/catalog';
+import { atelierPiecesCsv } from '@/lib/pieces/export-csv';
 import {
   isPanelPrice,
   type NewPanelPreset,
@@ -1768,29 +1769,8 @@ const commitPanelName = () => {
     // Measurements CSV: one row per piece from the cut list, dimensions in
     // canonical cm (same convention as the JSON export). Client-side like
     // the JSON/PNG exports — no API route, no auth, exports stay free.
-    const header = ['#', 'name', 'quantity', 'height_cm', 'width_cm', 'material', 'rotatable'];
-    const rows = pieces.map((piece, index) => [
-      String(index + 1),
-      piece.name ?? '',
-      String(piece.quantity),
-      String(piece.height),
-      String(piece.width),
-      piece.material ?? '',
-      piece.rotatable === false ? '0' : '1',
-    ]);
-    const csv = [header, ...rows]
-      .map((row) =>
-        row
-          .map((cell) => {
-            // RFC 4180: quote fields containing separator, quote, or newline
-            const needsQuotes = /[",\n\r]/.test(cell);
-            const escaped = cell.replace(/"/g, '""');
-            return needsQuotes ? `"${escaped}"` : cell;
-          })
-          .join(','),
-      )
-      .join('\r\n');
-    // UTF-8 BOM so Excel opens accents and Arabic names correctly.
+    // Edge banding per side too: the file opens again with « Importer un fichier ».
+    const csv = atelierPiecesCsv(pieces);
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

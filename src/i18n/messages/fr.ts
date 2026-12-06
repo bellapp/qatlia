@@ -524,7 +524,8 @@ export const fr = {
     // Column names of the exported file. Only the header row is localized: the
     // data rows below it stay canonical (figures, piece name, hex color), so an
     // export opened in any language still describes the same cut list.
-    exportCsvHeader: 'Numéro,Hauteur ({unit}),Largeur ({unit}),Quantité,Référence,Couleur',
+    // Each title must stay one the import reads (src/lib/pieces/import-columns.ts).
+    exportCsvHeader: 'Numéro,Hauteur ({unit}),Largeur ({unit}),Quantité,Référence,Couleur,Matériau,Chant haut,Chant bas,Chant gauche,Chant droit',
     addPiece: 'Ajouter une pièce',
     import: {
       label: 'Coller une liste de pièces',
@@ -548,7 +549,7 @@ export const fr = {
     file: {
       open: 'Importer un fichier',
       label: 'Importer un fichier Excel (.xlsx) ou CSV',
-      hint: 'Colonnes dans cet ordre : {format}. La première ligne peut porter ces titres.',
+      hint: 'Colonnes dans cet ordre : {format}. Avec ces titres en première ligne, l\'ordre est libre et vous pouvez ajouter Matériau et les chants (Chant haut, Chant bas, Chant gauche, Chant droit : mettez x).',
       unitLabel: 'Unité des dimensions du fichier',
       choose: 'Choisir le fichier',
       reading: 'Lecture du fichier…',
