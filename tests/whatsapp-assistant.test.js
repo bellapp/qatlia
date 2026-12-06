@@ -117,7 +117,16 @@ test('the assistant knows the edge-banding marks of the example sheet', () => {
   const prompt = buildSystemPrompt('redirect');
   assert.ok(prompt.includes('السينتة'));
   assert.ok(prompt.includes('□ = 4 côtés'));
-  assert.ok(prompt.includes('le plan envoyé ici ne les montre pas'));
+});
+
+// Abdlhadi Sbai, 06/12/2026: asked about السينتة, got « الحساب ديال السينتة كيتقرا فالورشة »
+// with no yes. The plan picture has drawn the chants since 25/11/2026 (plan-image.ts).
+test('the assistant says yes to the chants, and knows the plan picture shows them', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(!prompt.includes('le plan envoyé ici ne les montre pas'));
+  assert.ok(prompt.includes('pointillés bleus'));
+  assert.ok(prompt.includes('« إيه، QatliA كيحسب السينتة ديال كل بياسة »'));
+  assert.ok(!prompt.includes('الكانتو'));
 });
 
 // 21/11/2026: « اكتبهم فورقة وصوّرها » six times to a carpenter typing his measurements.
