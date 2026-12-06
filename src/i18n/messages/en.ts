@@ -486,6 +486,20 @@ export const en: Catalog = {
       ignoredCount: { one: '{count} line ignored', many: '{count} lines ignored' },
       summary: '{imported} · {ignored}',
     },
+    file: {
+      open: 'Import a file',
+      label: 'Import an Excel (.xlsx) or CSV file',
+      hint: 'Columns in this order: {format}. The first line can hold these titles.',
+      unitLabel: 'Unit of the dimensions in the file',
+      choose: 'Choose the file',
+      reading: 'Reading the file…',
+      errors: {
+        unsupported: 'This type of file cannot be read. Choose an Excel (.xlsx) or CSV file.',
+        xls: 'Old Excel format (.xls). In Excel: File › Save As › Excel Workbook (.xlsx), then import that file.',
+        tooLarge: 'File too large for a list of pieces (5 MB at most).',
+        unreadable: 'This file cannot be read. Save it again as .xlsx or CSV, then try again.',
+      },
+    },
     template: {
       label: 'Add a furniture template',
       hint: 'Each choice appends pieces ready to optimize, without replacing the existing list.',

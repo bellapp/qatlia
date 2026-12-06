@@ -490,6 +490,20 @@ export const ar: Catalog = {
       ignoredCount: { one: 'تم تجاهل سطر {count}', many: 'تم تجاهل {count} أسطر' },
       summary: '{imported} · {ignored}',
     },
+    file: {
+      open: 'استيراد ملف',
+      label: 'استيراد ملف Excel (.xlsx) أو CSV',
+      hint: 'الأعمدة بهذا الترتيب: {format}. السطر الأول يمكن أن يحمل هذه العناوين.',
+      unitLabel: 'وحدة الأبعاد في الملف',
+      choose: 'اختر الملف',
+      reading: 'قراءة الملف…',
+      errors: {
+        unsupported: 'هذا النوع من الملفات لا يُقرأ. اختر ملف Excel (.xlsx) أو CSV.',
+        xls: 'صيغة Excel قديمة (.xls). في Excel: ملف › حفظ باسم › مصنف Excel (.xlsx)، ثم استورد هذا الملف.',
+        tooLarge: 'الملف كبير جداً على قائمة قطع (5 ميغا على الأكثر).',
+        unreadable: 'لم نتمكن من قراءة هذا الملف. احفظه من جديد بصيغة .xlsx أو CSV، ثم حاول مرة أخرى.',
+      },
+    },
     template: {
       label: 'أضف نموذج أثاث',
       hint: 'كل اختيار يضيف قطعاً جاهزة للتحسين دون استبدال القائمة الحالية.',

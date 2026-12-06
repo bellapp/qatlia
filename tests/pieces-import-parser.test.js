@@ -92,6 +92,59 @@ test('parsePiecesImport preserves legitimate large centimetre dimensions unchang
   assert.equal(longBar.importedPieces[0].height, 600);
 });
 
+test('a line without a name keeps its figures in their columns and gets the default name', () => {
+  const { parsePiecesImport } = loadTsModule('src/lib/pieces/import-parser.ts');
+
+  const result = parsePiecesImport({
+    // An Excel copy whose name cell is empty starts with a tab; a CSV with a comma.
+    input: ['Porte\t198\t44\t2', '\t60\t30\t4', ';72;56;1', ',40,20,3'].join('\n'),
+    unit: 'cm',
+    defaultMaterial: 'mdf',
+    defaultName: (index) => `Pièce ${index}`,
+  });
+
+  assert.deepEqual(
+    result.importedPieces.map(({ name, height, width, quantity }) => ({ name, height, width, quantity })),
+    [
+      { name: 'Porte', height: 198, width: 44, quantity: 2 },
+      { name: 'Pièce 2', height: 60, width: 30, quantity: 4 },
+      { name: 'Pièce 3', height: 72, width: 56, quantity: 1 },
+      { name: 'Pièce 4', height: 40, width: 20, quantity: 3 },
+    ]
+  );
+  assert.equal(result.ignoredLines, 0);
+});
+
+test('a list where no piece has a name keeps its empty name column', () => {
+  const { parsePiecesImport } = loadTsModule('src/lib/pieces/import-parser.ts');
+
+  const result = parsePiecesImport({ input: '\t60\t30\t4\n\t72\t56\t1', unit: 'cm', defaultMaterial: 'mdf' });
+
+  assert.deepEqual(result.importedPieces.map((p) => [p.height, p.width, p.quantity]), [[60, 30, 4], [72, 56, 1]]);
+});
+
+test('a reference without a quantity is ignored, never read as a smaller piece', () => {
+  const { parsePiecesImport } = loadTsModule('src/lib/pieces/import-parser.ts');
+
+  const result = parsePiecesImport({ input: '12;60;40', unit: 'cm', defaultMaterial: 'mdf' });
+
+  assert.equal(result.importedPieces.length, 0);
+  assert.equal(result.ignoredLines, 1);
+});
+
+test('an apostrophe inside a name is a letter, not the start of a quoted cell', () => {
+  const { parsePiecesImport } = loadTsModule('src/lib/pieces/import-parser.ts');
+
+  const result = parsePiecesImport({
+    input: ["Porte d'entrée\t200\t90\t1", "Étagère d'angle;40;30;2", '"Tiroir; bas";15;40;3'].join('\n'),
+    unit: 'cm',
+    defaultMaterial: 'mdf',
+  });
+
+  assert.deepEqual(result.importedPieces.map((p) => p.name), ["Porte d'entrée", "Étagère d'angle", 'Tiroir; bas']);
+  assert.equal(result.importedPieces[2].quantity, 3);
+});
+
 test('parsePiecesImport ignores blank input and preserves stable ids for the same valid row order', () => {
   const { parsePiecesImport } = loadTsModule('src/lib/pieces/import-parser.ts');
 

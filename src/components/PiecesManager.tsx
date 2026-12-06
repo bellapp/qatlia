@@ -16,9 +16,11 @@ import {
   MoveHorizontal,
   Waves,
   ClipboardPaste,
+  FileUp,
 } from 'lucide-react';
 import { Piece, MaterialType, EdgeBandingConfig, MATERIAL_LIBRARY, EDGEBANDING_PRESETS } from '@/lib/cutting/binpacking';
-import { parsePiecesImport } from '@/lib/pieces/import-parser';
+import { parsePieceRows, parsePiecesImport, type ParsePiecesImportResult } from '@/lib/pieces/import-parser';
+import { PIECES_FILE_ACCEPT, readPiecesFile } from '@/lib/pieces/import-file';
 import { createFurnitureTemplatePieces, FURNITURE_TEMPLATES, type TemplateName } from '@/lib/pieces/templates';
 import { ensureUniquePieceId, getResolvedPieceColor } from '@/lib/pieces/catalog';
 import { nextHandleState, pieceHandleState } from '@/lib/pieces/handle-state';
@@ -317,7 +319,7 @@ interface PiecesManagerProps {
   onLocatePiece?: (id: string) => void;
 }
 
-type ActivePanel = 'quick-add' | 'import' | 'template' | null;
+type ActivePanel = 'quick-add' | 'import' | 'file' | 'template' | null;
 type FeedbackTone = 'success' | 'warning';
 
 interface PieceDraft {
@@ -389,6 +391,8 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
   const [feedback, setFeedback] = useState<{ tone: FeedbackTone; text: string } | null>(null);
   const [importText, setImportText] = useState('');
   const [importUnit, setImportUnit] = useState<DisplayUnit>(displayUnit);
+  const [readingFile, setReadingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateName>('Meuble TV');
   const listRef = useRef<HTMLDivElement>(null);
   /** The row whose « ⋮ » menu is open: one at a time, opening another closes it. */
@@ -425,6 +429,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
   // The format spec stays monospace inside a translated sentence, so the copy
   // is rendered around its {format} token instead of being interpolated flat.
   const [formatHintBefore, formatHintAfter = ''] = t('pieces.import.formatHint').split('{format}');
+  const [fileHintBefore, fileHintAfter = ''] = t('pieces.file.hint').split('{format}');
 
   // Header row + one worked example. The separators and figures are the format
   // the parser reads; only the sample piece name follows the artisan's locale.
@@ -526,24 +531,60 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
     setActivePanel(null);
   };
 
-  const handleImportSubmit = () => {
-    const result = parsePiecesImport({
-      input: importText,
-      defaultMaterial,
-      unit: importUnit,
-      defaultName: (index) => t('pieces.defaultName', { index }),
-    });
-    // The parser reports counts; the sentence around them is built here so it
-    // follows the artisan's locale (and its plural rules) instead of the
-    // parser's French wording.
+  /**
+   * Adds what a paste or a file gave and reports it. The parser reports
+   * counts; the sentence around them is built here so it follows the artisan's
+   * locale (and its plural rules) instead of the parser's French wording.
+   */
+  const applyImport = (result: ParsePiecesImportResult): boolean => {
     const summary = t('pieces.import.summary', {
       imported: tn('pieces.import.importedCount', result.importedPieces.length),
       ignored: tn('pieces.import.ignoredCount', result.ignoredLines),
     });
     appendPieces(result.importedPieces, summary, summary);
-    if (result.importedPieces.length > 0) {
+    return result.importedPieces.length > 0;
+  };
+
+  const handleImportSubmit = () => {
+    const imported = applyImport(
+      parsePiecesImport({
+        input: importText,
+        defaultMaterial,
+        unit: importUnit,
+        defaultName: (index) => t('pieces.defaultName', { index }),
+      })
+    );
+    if (imported) {
       setImportText('');
       setActivePanel(null);
+    }
+  };
+
+  const handleFileChosen = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.target;
+    const file = input.files?.[0];
+    // Cleared at once, so choosing the same file again (after fixing it) fires again.
+    input.value = '';
+    if (!file) return;
+    setReadingFile(true);
+    setFeedback(null);
+    try {
+      const read = await readPiecesFile(file);
+      if (!read.ok) {
+        setFeedback({ tone: 'warning', text: t(`pieces.file.errors.${read.error}`) });
+        return;
+      }
+      const imported = applyImport(
+        parsePieceRows({
+          rows: read.rows,
+          defaultMaterial,
+          unit: importUnit,
+          defaultName: (index) => t('pieces.defaultName', { index }),
+        })
+      );
+      if (imported) setActivePanel(null);
+    } finally {
+      setReadingFile(false);
     }
   };
 
@@ -784,6 +825,22 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => {
+              if (activePanel !== 'file') setImportUnit(displayUnit);
+              setActivePanel(activePanel === 'file' ? null : 'file');
+            }}
+            disabled={disabled}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+              activePanel === 'file'
+                ? 'bg-brand-400/10 text-brand-500 border border-brand-500/40'
+                : 'bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
+            {t('pieces.file.open')}
+          </button>
+          <button
+            type="button"
             onClick={() => setActivePanel(activePanel === 'template' ? null : 'template')}
             disabled={disabled}
             className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
@@ -896,6 +953,63 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                     className="px-3 py-2 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-xs font-bold transition-all disabled:opacity-30"
                   >
                     {t('pieces.import.submit')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActivePanel(null)}
+                    className="px-3 py-2 rounded-lg border border-studio-border text-xs font-semibold text-slate-600 dark:text-slate-400"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {activePanel === 'file' && (
+              <>
+                <div className="space-y-1">
+                  <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">{t('pieces.file.label')}</p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    {/* Same column spec as the paste panel, in monospace inside the translated sentence. */}
+                    {fileHintBefore}
+                    <span dir="ltr" className="font-mono">{IMPORT_FORMAT_SPEC}</span>
+                    {fileHintAfter}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="pieces-file-unit" className="text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+                    {t('pieces.file.unitLabel')}
+                  </label>
+                  <select
+                    id="pieces-file-unit"
+                    value={importUnit}
+                    onChange={(event) => setImportUnit(event.target.value as DisplayUnit)}
+                    className="px-2 py-1 rounded-lg bg-studio-field border border-studio-border text-[11px] font-semibold text-slate-800 dark:text-slate-200 outline-none focus:border-brand-500/40 [&>option]:bg-white [&>option]:text-slate-900 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+                  >
+                    {/* cm/mm are the canonical unit values, never translated. */}
+                    <option value="cm">cm</option>
+                    <option value="mm">mm</option>
+                  </select>
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={PIECES_FILE_ACCEPT}
+                  onChange={handleFileChosen}
+                  className="hidden"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={disabled || readingFile}
+                    aria-busy={readingFile}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-xs font-bold transition-all disabled:opacity-30"
+                  >
+                    <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
+                    {readingFile ? t('pieces.file.reading') : t('pieces.file.choose')}
                   </button>
                   <button
                     type="button"

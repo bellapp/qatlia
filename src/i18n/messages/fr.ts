@@ -542,6 +542,23 @@ export const fr = {
       ignoredCount: { one: '{count} ligne ignorée', many: '{count} lignes ignorées' },
       summary: '{imported} · {ignored}',
     },
+    // A file chosen on the device: CSV or the first sheet of an Excel .xlsx,
+    // read with the same columns as a paste. The {format} token is the same
+    // data format as in import.formatHint, rendered verbatim.
+    file: {
+      open: 'Importer un fichier',
+      label: 'Importer un fichier Excel (.xlsx) ou CSV',
+      hint: 'Colonnes dans cet ordre : {format}. La première ligne peut porter ces titres.',
+      unitLabel: 'Unité des dimensions du fichier',
+      choose: 'Choisir le fichier',
+      reading: 'Lecture du fichier…',
+      errors: {
+        unsupported: 'Ce type de fichier n\'est pas lu. Choisissez un fichier Excel (.xlsx) ou CSV.',
+        xls: 'Ancien format Excel (.xls). Dans Excel : Fichier › Enregistrer sous › Classeur Excel (.xlsx), puis importez ce fichier.',
+        tooLarge: 'Fichier trop lourd pour une liste de pièces (5 Mo au plus).',
+        unreadable: 'Impossible de lire ce fichier. Enregistrez-le de nouveau en .xlsx ou en CSV, puis réessayez.',
+      },
+    },
     template: {
       label: 'Ajouter un modèle de meuble',
       hint: 'Chaque choix ajoute des pièces prêtes à optimiser, sans remplacer la liste existante.',
