@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { loadTsModule } = require('./helpers/load-ts-module');
 
 test('furniture templates expose the curated French catalog', () => {
@@ -40,6 +42,17 @@ test('createFurnitureTemplatePieces returns fresh deterministic pieces per call'
   firstBatch[0].edges.left = true;
   assert.notEqual(secondBatch[0].name, 'Mutation locale');
   assert.notEqual(secondBatch[0].edges.left, true);
+});
+
+test('the « Modèles » button and its panel are hidden behind one switch, the catalog is kept', () => {
+  // Owner's call 2026-12-06: fixed furniture sizes never match a real job, and
+  // the button crowds the pieces toolbar. Hidden, not deleted: it may come back.
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/components/PiecesManager.tsx'), 'utf8');
+  assert.match(source, /const SHOW_FURNITURE_TEMPLATES = false;/);
+  const button = source.slice(source.lastIndexOf('{SHOW_FURNITURE_TEMPLATES && (', source.indexOf("{t('pieces.templates')}")), source.indexOf("{t('pieces.templates')}"));
+  assert.ok(button.length > 0 && button.length < 900, 'the toolbar button sits inside the switch');
+  assert.match(source, /\{SHOW_FURNITURE_TEMPLATES && activePanel === 'template' && \(/, 'the panel too');
+  assert.doesNotMatch(source, /\{activePanel === 'template' && \(/, 'no panel left outside the switch');
 });
 
 test('all catalog templates produce realistic HxL cm dimensions and quantities', () => {
