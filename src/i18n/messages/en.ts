@@ -474,7 +474,7 @@ export const en: Catalog = {
     swapAllAria: 'Swap height and width of all pieces',
     deleteSelectedAria: 'Delete the selection',
     exportCsv: 'Export as CSV',
-    exportCsvHeader: 'Number,Height ({unit}),Width ({unit}),Quantity,Reference,Color',
+    exportCsvHeader: 'Number,Height ({unit}),Width ({unit}),Quantity,Reference,Color,Material,Top edge,Bottom edge,Left edge,Right edge',
     addPiece: 'Add a piece',
     import: {
       label: 'Paste a list of pieces',
@@ -489,7 +489,7 @@ export const en: Catalog = {
     file: {
       open: 'Import a file',
       label: 'Import an Excel (.xlsx) or CSV file',
-      hint: 'Columns in this order: {format}. The first line can hold these titles.',
+      hint: 'Columns in this order: {format}. With these titles on the first line, any order works, and you can add Material and the edges (Top edge, Bottom edge, Left edge, Right edge: put x).',
       unitLabel: 'Unit of the dimensions in the file',
       choose: 'Choose the file',
       reading: 'Reading the file…',

@@ -21,6 +21,7 @@ import {
 import { Piece, MaterialType, EdgeBandingConfig, MATERIAL_LIBRARY, EDGEBANDING_PRESETS } from '@/lib/cutting/binpacking';
 import { parsePieceRows, parsePiecesImport, type ParsePiecesImportResult } from '@/lib/pieces/import-parser';
 import { PIECES_FILE_ACCEPT, readPiecesFile } from '@/lib/pieces/import-file';
+import { piecesListCsv } from '@/lib/pieces/export-csv';
 import { createFurnitureTemplatePieces, FURNITURE_TEMPLATES, type TemplateName } from '@/lib/pieces/templates';
 import { ensureUniquePieceId, getResolvedPieceColor } from '@/lib/pieces/catalog';
 import { nextHandleState, pieceHandleState } from '@/lib/pieces/handle-state';
@@ -777,16 +778,13 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
 
   const handleExportCsv = () => {
     // Only the header row follows the locale — it is the one line a human
-    // reads. Every data row below stays canonical (index, cm/mm figures as
-    // `formatDisplayValue` renders them, the stored piece name, the hex color),
-    // so the exported content means the same thing in every language.
-    let csv = `${t('pieces.exportCsvHeader', { unit: displayUnit })}\n`;
-    pieces.forEach((piece, index) => {
-      const height = formatDisplayValue(piece.height, displayUnit);
-      const width = formatDisplayValue(piece.width, displayUnit);
-      csv += `${index + 1},${height},${width},${piece.quantity || 1},"${piece.name || ''}",${piece.color || ''}\n`;
-    });
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    // reads. Every data row below stays canonical (index, cm/mm figures, the
+    // stored piece name, the hex color, the material code, 1/0 per banded
+    // side), so the exported content means the same thing in every language,
+    // and the file opens again with « Importer un fichier ».
+    const csv = piecesListCsv(pieces, displayUnit, t('pieces.exportCsvHeader', { unit: displayUnit }));
+    // UTF-8 BOM so Excel opens accents and Arabic names correctly.
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
