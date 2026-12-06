@@ -68,8 +68,9 @@ html.dark .blog-prose strong {
 }
 
 .blog-prose blockquote {
-  padding-inline-start: 1em;
-  border-inline-start: 3px solid #f5a623;
+  padding: 0.75em 1em;
+  border-radius: 8px;
+  background: rgba(245, 166, 35, 0.08);
   color: #475569;
 }
 html.dark .blog-prose blockquote {
