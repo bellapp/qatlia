@@ -8,7 +8,7 @@ image_alt: Fiche de débit écrite à la main avec des cotes soulignées, à cô
 article: fiche-de-debit
 ---
 
-La fiche de débit, c'est la liste des pièces à couper dans un panneau. Au Maroc, elle s'écrit presque toujours à la main, sur une feuille, au dépôt ou à l'atelier. Une fiche claire évite les erreurs de coupe et fait gagner du temps au comptoir. Ce sont aussi les règles que QatliA suit pour lire une fiche depuis une photo.
+La fiche de débit, c'est la liste des pièces à couper dans un panneau. Dans beaucoup d'ateliers et de dépôts, elle s'écrit encore à la main, sur une feuille. Une fiche claire évite les erreurs de coupe et fait gagner du temps au comptoir. Ce sont aussi les règles que QatliA suit pour lire une fiche depuis une photo.
 
 ## Une ligne par pièce
 

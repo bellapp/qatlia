@@ -8,7 +8,7 @@ image_alt: Handwritten cut list with underlined sizes, next to a phone showing t
 article: fiche-de-debit
 ---
 
-A cut list is the list of parts to cut from a panel. In Moroccan workshops and panel shops it is usually written by hand, on a sheet of paper. A clear cut list avoids cutting mistakes and saves time at the counter. These are also the rules QatliA follows when it reads a cut list from a photo.
+A cut list is the list of parts to cut from a panel. In many workshops and panel shops it is still written by hand, on a sheet of paper. A clear cut list avoids cutting mistakes and saves time at the counter. These are also the rules QatliA follows when it reads a cut list from a photo.
 
 ## One line per part
 
