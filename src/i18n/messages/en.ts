@@ -11,6 +11,7 @@ export const en: Catalog = {
     howItWorks: 'How it works',
     pricing: 'Pricing',
     faq: 'FAQ',
+    blog: 'Blog',
     languageAria: 'Choose a language',
     languageOptionAria: 'View the site in {language}',
     lightMode: 'Light mode',

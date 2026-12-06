@@ -11,6 +11,7 @@ export const ar: Catalog = {
     howItWorks: 'كيف يعمل',
     pricing: 'الأسعار',
     faq: 'أسئلة شائعة',
+    blog: 'المدونة',
     languageAria: 'اختر اللغة',
     languageOptionAria: 'عرض الموقع بـ{language}',
     lightMode: 'الوضع الفاتح',

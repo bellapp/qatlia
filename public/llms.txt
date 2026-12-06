@@ -33,3 +33,8 @@ QatliA (en arabe : كاطليا) est un logiciel en ligne d'optimisation de déc
 - [Accueil en arabe](https://qatlia.ma/ar)
 - [Conditions d'utilisation](https://qatlia.ma/terms)
 - [Politique de remboursement](https://qatlia.ma/refund)
+
+## Blog
+
+- [Blog en français](https://qatlia.ma/blog) · [en arabe](https://qatlia.ma/ar/blog) · [en anglais](https://qatlia.ma/en/blog)
+- [Fiche de débit : comment l’écrire pour qu’elle soit lue sans erreur](https://qatlia.ma/blog/ecrire-une-fiche-de-debit) · [ar](https://qatlia.ma/ar/blog/fiche-de-debit) · [en](https://qatlia.ma/en/blog/write-a-cut-list)
