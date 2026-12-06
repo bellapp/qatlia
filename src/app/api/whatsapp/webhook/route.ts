@@ -174,15 +174,24 @@ function handoffDeadline(now: Date): Date {
 }
 
 /**
- * The example cut list after the greeting. Best effort: the greeting is out and
- * the contact greeted, so a failure is only logged, never thrown.
+ * The example cut list, after the greeting or in answer to another image than
+ * a list (kind 'photo_failed'). Best effort: a failure is only logged, never
+ * thrown; true when it went out.
  */
-async function deliverExample(db: SupabaseClient, config: WhatsAppConfig, waId: string, caption: string): Promise<void> {
+async function deliverExample(
+  db: SupabaseClient,
+  config: WhatsAppConfig,
+  waId: string,
+  caption: string,
+  kind: 'example' | 'photo_failed' = 'example',
+): Promise<boolean> {
   try {
     const wamid = await sendImage(config, waId, EXAMPLE_FICHE_URL, caption);
-    await recordOutbound(db, { waId, wamid, direction: 'bot', kind: wamid === null ? SEND_FAILED_KIND : 'example', body: caption });
+    await recordOutbound(db, { waId, wamid, direction: 'bot', kind: wamid === null ? SEND_FAILED_KIND : kind, body: caption });
+    return wamid !== null;
   } catch (error) {
     console.error('[whatsapp] could not send the example cut list', describeError(error));
+    return false;
   }
 }
 
@@ -230,6 +239,7 @@ async function handlePhotoMessage(
     now,
     deliver: (text, kind) => deliver(db, config, waId, text, kind),
     deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
+    deliverExample: (caption) => deliverExample(db, config, waId, caption, 'photo_failed'),
     // A read stopped on our side starts again with its own 60 s (src/lib/whatsapp/photo-retry.ts).
     ...(origin && mediaId
       ? {

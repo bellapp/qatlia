@@ -151,6 +151,12 @@ export async function handlePhoto(input: {
    */
   scheduleRetry?: () => Promise<boolean>;
   /**
+   * Sends the example sheet with this caption; false when it could not go out.
+   * Used when the photo was another image than a list. Absent, or false, the
+   * not-a-list text goes instead.
+   */
+  deliverExample?: (caption: string) => Promise<boolean>;
+  /**
    * This is that read again: "je lis" already went out, the read gets more
    * time, and a failure on our side asks for the pieces typed.
    */
@@ -206,7 +212,12 @@ export async function handlePhoto(input: {
   // attempt, the media id to find the photo in YCloud, and what is known.
   let found: Record<string, unknown> = {};
   const details = () => ({ attempt: retry ? 'again' : 'first', mediaId: event.mediaId, wamid: event.wamid, ...found });
-  const fail = async (reason: string, text: string = PHOTO_COPY.unreadable[lang]): Promise<PhotoOutcome> => {
+  // `first`, when given, is tried before the text: true when it went out.
+  const fail = async (
+    reason: string,
+    text: string = PHOTO_COPY.unreadable[lang],
+    first?: () => Promise<boolean>,
+  ): Promise<PhotoOutcome> => {
     failed = true;
     console.log('[whatsapp] photo read failed', retry ? `${reason} (read again)` : reason, JSON.stringify(found));
     try {
@@ -215,6 +226,13 @@ export async function handlePhoto(input: {
       console.error('[whatsapp] could not mark the photo read failed', describe(error));
     }
     if (!announced) return 'hint';
+    if (first) {
+      try {
+        if (await first()) return 'handled';
+      } catch (error) {
+        console.error('[whatsapp] could not send the example sheet', describe(error));
+      }
+    }
     await deliverSafely(deliver, text);
     return 'handled';
   };
@@ -267,11 +285,14 @@ export async function handlePhoto(input: {
     // A PDF is a document, never a drawing or a photo of the furniture.
     const picture = media.mimeType !== 'application/pdf';
     if (answer.status === 'unreadable' && picture && clock() - started <= CLASSIFY_UNTIL_MS) {
-      // A drawing or the furniture itself: say what the bot needs, never "take it again".
+      // A drawing, the furniture itself or another image: say what the bot needs, never "take it again".
       const kind = await classifyPhoto(media.dataUrl, { timeoutMs: CLASSIFY_TIMEOUT_MS });
       if (kind) {
         found = { ...found, notAList: kind };
-        return await fail(`read unreadable, ${kind}`, PHOTO_COPY.notAList[kind][lang]);
+        const { deliverExample } = input;
+        // Another image: the example sheet shows what a list looks like.
+        const example = kind === 'other' && deliverExample ? () => deliverExample(PHOTO_COPY.otherExample[lang]) : undefined;
+        return await fail(`read unreadable, ${kind}`, PHOTO_COPY.notAList[kind][lang], example);
       }
     }
     if (answer.status === 'unreadable') return await fail('read unreadable');

@@ -361,8 +361,11 @@ export const PHOTO_COPY: {
    * The photo was a drawing of the furniture or the furniture itself, not a
    * list (23/11/2026: a kitchen sketch, a fitted kitchen, a cupboard, all told
    * to take the photo again). The pieces typed in one message get the plan.
+   * Another image ("other") is told it is not a list.
    */
   notAList: Record<NotAListKind, Record<Lang, string>>;
+  /** Another image instead of a list: the caption of the example sheet sent in answer. */
+  otherExample: Record<Lang, string>;
   /** The read stopped on our side (out of time, download, provider) and starts again: never "send it again". */
   retrying: Record<Lang, string>;
   /** The read and its read again failed: the pieces typed here get the plan; never « send the photo again ». */
@@ -423,6 +426,16 @@ Exemple : 72x56x2`,
 كتبهم ليا هنا كاملين فـ ميساج واحد: الطول x العرض x العدد
 مثلا: 72x56x2`,
     },
+    // daoulasimo4, 06/12/2026: a medical analysis was told « take it again,
+    // closer ». Sent only when the example sheet (otherExample) cannot go out.
+    other: {
+      fr: `Cette image n'est pas une liste de pièces 🙂 Envoyez-moi la photo de la feuille où vous avez noté les mesures : longueur × largeur × nombre.`,
+      ar: `هادي ماشي لائحة البياسات 🙂 صيفط ليا تصويرة الورقة اللي كاتب فيها القياسات: الطول × العرض × العدد.`,
+    },
+  },
+  otherExample: {
+    fr: `Cette image n'est pas une liste de pièces 🙂 Envoyez-moi la photo de la feuille où vous avez noté les mesures (longueur × largeur × nombre), comme celle-ci.`,
+    ar: `هادي ماشي لائحة البياسات 🙂 صيفط ليا تصويرة الورقة اللي كاتب فيها القياسات (الطول × العرض × العدد)، بحال هادي.`,
   },
   // N, 28/11/2026: « صيفط ليا نفس التصويرة مرة أخرى » after a read out of
   // time. A sheet already sent is never asked for again: it is read again on

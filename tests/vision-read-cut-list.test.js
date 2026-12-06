@@ -162,15 +162,24 @@ test('classifyPhoto sends the image with one question, and a deadline', async ()
   assert.ok(body.signal instanceof AbortSignal);
 });
 
-for (const kind of ['drawing', 'furniture']) {
+for (const kind of ['drawing', 'furniture', 'other']) {
   test(`classifyPhoto: ${kind}`, async () => {
     assert.equal((await classify(answer({ kind }))).kind, kind);
   });
 }
 
-test('classifyPhoto: a list, anything else, a failure or no key give null, never a throw', async () => {
+// daoulasimo4, 06/12/2026: a medical analysis was answered « take the photo
+// again, closer ». The question names such papers, and keeps a poorly taken
+// list a list.
+test('the classify prompt names the papers that are not a list', () => {
+  assert.match(CLASSIFY_PROMPT, /"other"[^\n]*analyse/);
+  assert.match(CLASSIFY_PROMPT, /"other"[^\n]*facture/);
+  assert.match(CLASSIFY_PROMPT, /"list"[^\n]*mal photographié/);
+});
+
+test('classifyPhoto: a list, an unknown kind, a failure or no key give null, never a throw', async () => {
   assert.equal((await classify(answer({ kind: 'list' }))).kind, null);
-  assert.equal((await classify(answer({ kind: 'other' }))).kind, null);
+  assert.equal((await classify(answer({ kind: 'receipt' }))).kind, null);
   assert.equal((await classify('pas du JSON')).kind, null);
   assert.equal((await classify(answer({ kind: 'drawing' }), { status: 502 })).kind, null);
   assert.equal((await classify(null, { fetchImpl: async () => { throw new TypeError('fetch failed'); } })).kind, null);

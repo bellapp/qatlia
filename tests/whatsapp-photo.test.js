@@ -402,6 +402,85 @@ for (const kind of ['drawing', 'furniture']) {
   }
 }
 
+// daoulasimo4, 06/12/2026: a photo of a medical analysis got « ما قدرتش نقرا
+// هاد الورقة، عاود صوّرها من قريب »: taking it again could not help. Another
+// image says it is not a list, with the example sheet as the picture.
+for (const lang of ['ar', 'fr']) {
+  test(`another image instead of a list (${lang}) : the example sheet with its caption, the read is freed`, async () => {
+    reset();
+    state.read = { status: 'unreadable' };
+    state.kind = 'other';
+    const examples = [];
+    const outcome = await handlePhoto({
+      clock: () => 0,
+      db: {},
+      config: CONFIG,
+      event: event(),
+      lang,
+      now: NOW,
+      deliver: async (text, kind) => {
+        state.delivered.push({ text, kind });
+        return true;
+      },
+      deliverExample: async (caption) => {
+        examples.push(caption);
+        return true;
+      },
+    });
+    assert.equal(outcome, 'handled');
+    assert.deepEqual(examples, [PHOTO_COPY.otherExample[lang]]);
+    assert.deepEqual(state.delivered.map((d) => d.kind), ['photo_reading']);
+    assert.deepEqual(state.failed, ['r1']);
+    assert.equal(state.failures[0].details.notAList, 'other');
+  });
+}
+
+test('another image, and the example cannot go out : the not-a-list text instead', async () => {
+  for (const deliverExample of [async () => false, async () => { throw new Error('boom'); }, undefined]) {
+    reset();
+    state.read = { status: 'unreadable' };
+    state.kind = 'other';
+    const original = console.error;
+    console.error = () => {};
+    try {
+      await handlePhoto({
+        clock: () => 0,
+        db: {},
+        config: CONFIG,
+        event: event(),
+        lang: 'ar',
+        now: NOW,
+        deliver: async (text, kind) => {
+          state.delivered.push({ text, kind });
+          return true;
+        },
+        ...(deliverExample ? { deliverExample } : {}),
+      });
+    } finally {
+      console.error = original;
+    }
+    assert.deepEqual(state.delivered.map((d) => d.kind), ['photo_reading', 'photo_failed']);
+    assert.equal(state.delivered[1].text, PHOTO_COPY.notAList.other.ar);
+  }
+});
+
+test('the other-image texts say it is not a list and ask for the sheet with the measures, never « take it again »', () => {
+  for (const text of [PHOTO_COPY.notAList.other.ar, PHOTO_COPY.otherExample.ar]) {
+    assert.match(text, /ماشي لائحة البياسات/);
+    assert.match(text, /صيفط ليا تصويرة/);
+    assert.match(text, /الطول × العرض × العدد/);
+    assert.doesNotMatch(text, /عاود|من قريب|سكان|دابا/);
+  }
+  for (const text of [PHOTO_COPY.notAList.other.fr, PHOTO_COPY.otherExample.fr]) {
+    assert.match(text, /n'est pas une liste de pièces/);
+    assert.match(text, /longueur × largeur × nombre/);
+    assert.doesNotMatch(text, /reprenez|de près/i);
+  }
+  // The caption sits under the example sheet: it points to it.
+  assert.match(PHOTO_COPY.otherExample.ar, /بحال هادي/);
+  assert.match(PHOTO_COPY.otherExample.fr, /comme celle-ci/);
+});
+
 test('a read with no pieces that is not a drawing : the unreadable text, as before', async () => {
   reset();
   state.read = { status: 'unreadable' };

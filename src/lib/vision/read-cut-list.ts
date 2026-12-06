@@ -32,7 +32,7 @@ export interface ReadSheet {
 }
 
 /** What the bot's photo showed instead of a list (classifyPhoto). */
-export type NotAListKind = 'drawing' | 'furniture';
+export type NotAListKind = 'drawing' | 'furniture' | 'other';
 
 /**
  * Why a read went as it did, for the owner's debugging (the bot only, with
@@ -442,13 +442,14 @@ export async function readTypedCutList(text: string, options: { timeoutMs?: numb
  * Asked only after a bot photo read found no pieces (23/11/2026: a hand drawing
  * of a kitchen, a fitted kitchen, a cupboard were all told « take the photo
  * again »). A separate call, so the reads that work are left exactly as they
- * were. Null for a list, or anything else, or on any failure: never a throw.
+ * were. "other" since daoulasimo4 (06/12/2026: a medical analysis, told « take
+ * it again »). Null for a list, an unknown answer or any failure: never a throw.
  */
 export const CLASSIFY_PROMPT = `Un menuisier a envoyé cette image au lieu de la liste des pièces à couper. Dis ce qu'elle montre.
 - "drawing" : un dessin, un croquis ou un plan de meuble, de cuisine ou de placard (même avec des cotes : longueur totale, largeurs des caissons).
 - "furniture" : la photo d'un meuble, d'une cuisine, d'un placard ou d'une pièce de la maison.
 - "list" : une liste ou un tableau de pièces avec leurs mesures, même mal photographié.
-- "other" : autre chose.
+- "other" : autre chose, sans rapport avec des pièces à couper (une analyse médicale, une facture, un papier administratif, une capture d'écran, une personne, un paysage).
 Retourne STRICTEMENT un objet JSON : {"kind": "drawing"}`;
 
 export async function classifyPhoto(imageDataUrl: string, options: { timeoutMs: number }): Promise<NotAListKind | null> {
@@ -477,7 +478,7 @@ export async function classifyPhoto(imageDataUrl: string, options: { timeoutMs: 
     if (!res.ok) return null;
     const data = await res.json();
     const parsed = extractJson(data?.choices?.[0]?.message?.content || '') as { kind?: unknown } | null;
-    return parsed?.kind === 'drawing' || parsed?.kind === 'furniture' ? parsed.kind : null;
+    return parsed?.kind === 'drawing' || parsed?.kind === 'furniture' || parsed?.kind === 'other' ? parsed.kind : null;
   } catch {
     return null;
   }
