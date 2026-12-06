@@ -512,14 +512,25 @@ export const fr = {
     filterAria: 'Filtrer les pièces',
     counts: '{qty} pcs · {rows}',
     rowCount: { one: '{count} ligne', many: '{count} lignes' },
-    pasteExcel: 'Coller Excel',
+    // The « Importer ▾ » menu of the toolbar and its two entries.
+    importMenu: 'Importer',
+    importMenuAria: 'Importer des pièces',
+    pasteExcel: 'Coller depuis Excel',
+    importPasteHint: 'Copiez les lignes dans Excel, collez-les ici',
+    importFileHint: 'CSV ou Excel (.xlsx)',
     templates: 'Modèles',
-    deselectAll: 'Désél.',
-    selectAll: 'Tout',
+    selectAllAria: 'Sélectionner toutes les pièces',
+    deselectAllAria: 'Désélectionner toutes les pièces',
     swapAll: 'Permuter tout',
-    swapAllTitle: 'Permuter hauteur ↔ largeur de toutes les pièces (ou de la sélection)',
+    swapAllTitle: 'Permuter hauteur ↔ largeur de toutes les pièces',
     swapAllAria: 'Permuter hauteur et largeur de toutes les pièces',
+    // The bar that replaces the actions while pieces are ticked.
+    selection: { count: { one: '{count} sélectionnée', many: '{count} sélectionnées' } },
+    swapSelected: 'Permuter',
+    deleteSelected: 'Supprimer',
+    clearSelectionAria: 'Tout désélectionner',
     deleteSelectedAria: 'Supprimer la sélection',
+    exportShort: 'Exporter',
     exportCsv: 'Exporter en CSV',
     // Column names of the exported file. Only the header row is localized: the
     // data rows below it stay canonical (figures, piece name, hex color), so an
@@ -547,7 +558,7 @@ export const fr = {
     // read with the same columns as a paste. The {format} token is the same
     // data format as in import.formatHint, rendered verbatim.
     file: {
-      open: 'Importer un fichier',
+      open: 'Ouvrir un fichier',
       label: 'Importer un fichier Excel (.xlsx) ou CSV',
       hint: 'Colonnes dans cet ordre : {format}. Avec ces titres en première ligne, l\'ordre est libre et vous pouvez ajouter Matériau et les chants (Chant haut, Chant bas, Chant gauche, Chant droit : mettez x).',
       unitLabel: 'Unité des dimensions du fichier',

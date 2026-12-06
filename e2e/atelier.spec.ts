@@ -166,7 +166,9 @@ test.describe('Atelier Dashboard (/atelier)', () => {
   });
 
   test('can paste Excel rows and append valid pieces', async ({ page }) => {
-    await page.getByRole('button', { name: /coller excel/i }).click();
+    // Paste and file live under the toolbar's « Importer ▾ » menu.
+    await page.getByRole('button', { name: /importer des pièces/i }).click();
+    await page.getByRole('menuitem', { name: /coller depuis excel/i }).click();
     await page.getByLabel(/coller une liste de pièces/i).fill([
       'Nom;Hauteur;Largeur;Quantité',
       'Façade test;72;59,7;2',
@@ -337,7 +339,8 @@ test.describe('Atelier Dashboard (/atelier)', () => {
     const unitGroup = page.getByRole('group', { name: /unité/i });
     await unitGroup.getByRole('button', { name: 'mm' }).click();
 
-    await page.getByRole('button', { name: /coller excel/i }).click();
+    await page.getByRole('button', { name: /importer des pièces/i }).click();
+    await page.getByRole('menuitem', { name: /coller depuis excel/i }).click();
     await page.getByLabel(/unité des dimensions collées/i).selectOption('mm');
     await page.getByLabel(/coller une liste de pièces/i).fill('Test unité;600;500;1');
     await page.getByRole('button', { name: /^importer$/i }).click();

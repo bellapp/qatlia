@@ -122,7 +122,12 @@ test.describe('Atelier localization', () => {
     await expect(material).toContainText('MDF / Wood');
     // Pieces manager — the panel the atelier hands the piece list to.
     await expect(page.getByPlaceholder('Filter...')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Paste from Excel' })).toBeVisible();
+    // Paste and file live under the toolbar's « Import ▾ » menu.
+    const importMenu = page.getByRole('button', { name: 'Import pieces' });
+    await expect(importMenu).toBeVisible();
+    await importMenu.click();
+    await expect(page.getByRole('menuitem', { name: /Paste from Excel/ })).toBeVisible();
+    await page.keyboard.press('Escape');
     // The primary call to action of the piece list, and the quick-add form it
     // opens: the one control an artisan uses on every single cut list.
     const addPiece = page.getByRole('button', { name: 'Add a piece' });

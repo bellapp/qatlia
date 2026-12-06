@@ -6,9 +6,13 @@ import {
   Search,
   Plus,
   Trash2,
-  FileSpreadsheet,
+  Download,
+  Upload,
+  ChevronDown,
+  X,
   CheckSquare,
   Square,
+  SquareMinus,
   Library,
   RotateCw,
   Lock,
@@ -406,10 +410,35 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
   const listRef = useRef<HTMLDivElement>(null);
   /** The row whose « ⋮ » menu is open: one at a time, opening another closes it. */
   const [menuOpenFor, setMenuOpenFor] = useState<string | null>(null);
-  // Rows turning disabled (a run starts) take the open menu with them.
+  /** The toolbar's « Importer ▾ » menu: paste from Excel, or open a file. */
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
+  const importMenuRef = useRef<HTMLDivElement>(null);
+  const importTriggerRef = useRef<HTMLButtonElement>(null);
+  // Rows turning disabled (a run starts) take the open menus with them.
   useEffect(() => {
     if (disabled) setMenuOpenFor(null);
   }, [disabled]);
+  useEffect(() => {
+    if (disabled) setImportMenuOpen(false);
+  }, [disabled]);
+  useEffect(() => {
+    if (!importMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!importMenuRef.current?.contains(event.target as Node)) setImportMenuOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setImportMenuOpen(false);
+        importTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [importMenuOpen]);
 
   // A piece located from the plan: its row comes into view inside the list's
   // own scroll box. Measured with rects and scrolled on the list alone, like
@@ -763,12 +792,24 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
     setSelectedIds(next);
   };
 
+  // Counted on the list as it is: a deleted piece's id may linger in the set.
+  const selectedCount = pieces.filter((piece) => selectedIds.has(piece.id || '')).length;
+  const allSelected = filteredList.length > 0 && filteredList.every((piece) => selectedIds.has(piece.id || ''));
+
+  /** The header box: ticks every piece the filter shows, or unticks them all. */
   const handleSelectAll = () => {
-    if (selectedIds.size === filteredList.length) {
+    if (allSelected) {
       setSelectedIds(new Set());
     } else {
       setSelectedIds(new Set(filteredList.map((piece) => piece.id || '')));
     }
+  };
+
+  /** An entry of the « Importer ▾ » menu opens its panel, in the project's unit. */
+  const openImportPanel = (panel: 'import' | 'file') => {
+    setImportUnit(displayUnit);
+    setActivePanel(panel);
+    setImportMenuOpen(false);
   };
 
   const handleDeleteSelected = () => {
@@ -796,119 +837,167 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
 
   return (
     <div className="space-y-0">
-      <div className="flex items-center justify-between px-1 py-2 gap-1.5 flex-wrap">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <div className="relative max-w-[170px] sm:max-w-[220px]">
-            <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 absolute start-2.5 top-2.5" aria-hidden="true" />
-            <input
-              type="text"
-              placeholder={t('pieces.filterPlaceholder')}
-              aria-label={t('pieces.filterAria')}
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              className="w-full ps-7 pe-2 py-1.5 rounded-lg bg-studio-field border border-studio-border text-slate-800 dark:text-slate-200 placeholder-slate-500 text-xs outline-none focus:border-brand-500/50 transition-colors"
-            />
-          </div>
-          <span className="hidden sm:inline text-[10px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+      {/* Two rows at every width, because the card is narrow on a phone and
+          on a laptop (a 5/12 column at lg): find, then act. Ticked pieces turn
+          the second row into a bar that says how many the actions touch. */}
+      <div data-testid="pieces-toolbar" className="px-1 py-2 space-y-1.5">
+        {/* Row 1: the search, with the counter inside the field, on a phone too. */}
+        <label
+          data-testid="pieces-search"
+          className="flex items-center gap-1.5 w-full rounded-lg bg-studio-field border border-studio-border ps-2.5 pe-2 focus-within:border-brand-500/60 transition-colors"
+        >
+          <Search className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+          <input
+            type="text"
+            placeholder={t('pieces.filterPlaceholder')}
+            aria-label={t('pieces.filterAria')}
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            className="flex-1 min-w-0 py-1.5 bg-transparent text-slate-800 dark:text-slate-200 placeholder-slate-500 text-xs outline-none"
+          />
+          <span className="shrink-0 whitespace-nowrap text-[10px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
             {t('pieces.counts', { qty: totalQty, rows: tn('pieces.rowCount', filteredList.length) })}
           </span>
-          {/* Compact chip: rest state bg-studio-field / hover bg-studio-border, active state gets the brand tint. */}
-          <button
-            type="button"
-            onClick={() => {
-              if (activePanel !== 'import') setImportUnit(displayUnit);
-              setActivePanel(activePanel === 'import' ? null : 'import');
-            }}
-            disabled={disabled}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-              activePanel === 'import'
-                ? 'bg-brand-400/10 text-brand-500 border border-brand-500/40'
-                : 'bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <ClipboardPaste className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('pieces.pasteExcel')}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (activePanel !== 'file') setImportUnit(displayUnit);
-              setActivePanel(activePanel === 'file' ? null : 'file');
-            }}
-            disabled={disabled}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-              activePanel === 'file'
-                ? 'bg-brand-400/10 text-brand-500 border border-brand-500/40'
-                : 'bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('pieces.file.open')}
-          </button>
-          {SHOW_FURNITURE_TEMPLATES && (
-            <button
-              type="button"
-              onClick={() => setActivePanel(activePanel === 'template' ? null : 'template')}
-              disabled={disabled}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-                activePanel === 'template'
-                  ? 'bg-brand-400/10 text-brand-500 border border-brand-500/40'
-                  : 'bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300'
-              }`}
+        </label>
+
+        {/* Row 2: import on the start side, the list actions on the end side. */}
+        <div data-testid="pieces-actions" className="flex items-center gap-1.5 min-h-[34px]">
+          {selectedCount === 0 ? (
+            <>
+              <div ref={importMenuRef} className="relative shrink-0">
+                {/* Compact chip: rest state bg-studio-field / hover bg-studio-border, active state gets the brand tint. */}
+                <button
+                  ref={importTriggerRef}
+                  type="button"
+                  onClick={() => setImportMenuOpen((open) => !open)}
+                  disabled={disabled}
+                  aria-haspopup="menu"
+                  aria-expanded={importMenuOpen}
+                  aria-label={t('pieces.importMenuAria')}
+                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 disabled:opacity-30 ${
+                    importMenuOpen || activePanel === 'import' || activePanel === 'file'
+                      ? 'bg-brand-400/10 text-brand-500 border border-brand-500/40'
+                      : 'bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  {t('pieces.importMenu')}
+                  <ChevronDown className="w-3 h-3 opacity-70" aria-hidden="true" />
+                </button>
+                {importMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label={t('pieces.importMenuAria')}
+                    className="absolute top-full start-0 mt-1.5 z-30 w-64 max-w-[calc(100vw-3rem)] rounded-xl border border-studio-border bg-studio-panel p-1 shadow-xl shadow-black/10 dark:shadow-black/40"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => openImportPanel('import')}
+                      className="flex w-full min-h-[44px] items-start gap-2.5 rounded-lg px-2.5 py-2 text-start hover:bg-studio-field focus-visible:bg-studio-field outline-none transition-colors"
+                    >
+                      <ClipboardPaste className="w-4 h-4 mt-0.5 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">{t('pieces.pasteExcel')}</span>
+                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">{t('pieces.importPasteHint')}</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => openImportPanel('file')}
+                      className="flex w-full min-h-[44px] items-start gap-2.5 rounded-lg px-2.5 py-2 text-start hover:bg-studio-field focus-visible:bg-studio-field outline-none transition-colors"
+                    >
+                      <FileUp className="w-4 h-4 mt-0.5 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">{t('pieces.file.open')}</span>
+                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">{t('pieces.importFileHint')}</span>
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+              {SHOW_FURNITURE_TEMPLATES && (
+                <button
+                  type="button"
+                  onClick={() => setActivePanel(activePanel === 'template' ? null : 'template')}
+                  disabled={disabled}
+                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                    activePanel === 'template'
+                      ? 'bg-brand-400/10 text-brand-500 border border-brand-500/40'
+                      : 'bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <Library className="w-3.5 h-3.5" aria-hidden="true" />
+                  {t('pieces.templates')}
+                </button>
+              )}
+
+              <div className="ms-auto flex items-center gap-1.5">
+                {/* Swap H<->W for all pieces at once; a selection has its own bar. */}
+                <button
+                  type="button"
+                  onClick={handleSwapAll}
+                  disabled={pieces.length === 0}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300 text-xs font-bold transition-colors disabled:opacity-30 whitespace-nowrap shrink-0"
+                  title={t('pieces.swapAllTitle')}
+                  aria-label={t('pieces.swapAllAria')}
+                >
+                  <QuarterTurnIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                  {t('pieces.swapAll')}
+                </button>
+
+                {/* The word shows where the row has room: hidden on a phone
+                    and in the narrow lg column, the aria-label stays. */}
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  disabled={pieces.length === 0}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300 text-xs font-bold transition-colors disabled:opacity-30 whitespace-nowrap shrink-0"
+                  title={t('pieces.exportCsv')}
+                  aria-label={t('pieces.exportCsv')}
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline lg:hidden xl:inline">{t('pieces.exportShort')}</span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <div
+              data-testid="pieces-selection-bar"
+              className="flex items-center gap-1.5 w-full rounded-lg bg-brand-400/10 border border-brand-500/40 p-0.5"
             >
-              <Library className="w-3.5 h-3.5" aria-hidden="true" />
-              {t('pieces.templates')}
-            </button>
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                aria-label={t('pieces.clearSelectionAria')}
+                title={t('pieces.clearSelectionAria')}
+                className="w-7 h-7 shrink-0 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-studio-border transition-colors"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <span aria-live="polite" className="flex-1 min-w-0 truncate text-xs font-black text-brand-500">
+                {tn('pieces.selection.count', selectedCount)}
+              </span>
+              <button
+                type="button"
+                onClick={handleSwapAll}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300 text-xs font-bold transition-colors whitespace-nowrap shrink-0"
+              >
+                <QuarterTurnIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                {t('pieces.swapSelected')}
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteSelected}
+                aria-label={t('pieces.deleteSelectedAria')}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold transition-colors whitespace-nowrap shrink-0"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline lg:hidden xl:inline">{t('pieces.deleteSelected')}</span>
+              </button>
+            </div>
           )}
-        </div>
-
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {selectedIds.size > 0 && (
-            <button
-              type="button"
-              onClick={handleDeleteSelected}
-              aria-label={t('pieces.deleteSelectedAria')}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-bold border border-rose-500/20 transition-colors whitespace-nowrap shrink-0"
-            >
-              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{selectedIds.size}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleSelectAll}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300 text-xs font-bold transition-colors whitespace-nowrap shrink-0"
-          >
-            <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
-            {selectedIds.size === filteredList.length && filteredList.length > 0
-              ? t('pieces.deselectAll')
-              : t('pieces.selectAll')}
-          </button>
-
-          {/* Swap H<->W for all pieces at once (or the selection when active). */}
-          <button
-            type="button"
-            onClick={handleSwapAll}
-            disabled={pieces.length === 0}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300 text-xs font-bold transition-colors disabled:opacity-30 whitespace-nowrap shrink-0"
-            title={t('pieces.swapAllTitle')}
-            aria-label={t('pieces.swapAllAria')}
-          >
-            <QuarterTurnIcon className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('pieces.swapAll')}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={pieces.length === 0}
-            className="px-2.5 py-1.5 rounded-lg bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300 transition-colors disabled:opacity-30 shrink-0"
-            title={t('pieces.exportCsv')}
-            aria-label={t('pieces.exportCsv')}
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
         </div>
       </div>
 
@@ -1087,7 +1176,26 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
           take the SAME class from `piecesGridClass` so the columns stay
           aligned. */}
       <div className={`${piecesGridClass(displayUnit)} py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-studio-border`}>
-        <div className="col-span-1 text-end pe-1">{t('pieces.columns.number')}</div>
+        {/* « Tout » of the old toolbar: the select-all box above the rows' own. */}
+        <div className="col-span-1 flex items-center justify-end pe-1">
+          <button
+            type="button"
+            data-testid="pieces-select-all"
+            onClick={handleSelectAll}
+            disabled={filteredList.length === 0}
+            aria-label={allSelected ? t('pieces.deselectAllAria') : t('pieces.selectAllAria')}
+            title={allSelected ? t('pieces.deselectAllAria') : t('pieces.selectAllAria')}
+            className="text-slate-500 dark:text-slate-400 hover:text-brand-400 transition-colors disabled:opacity-30"
+          >
+            {allSelected ? (
+              <CheckSquare className="w-3.5 h-3.5 text-brand-400" aria-hidden="true" />
+            ) : selectedCount > 0 ? (
+              <SquareMinus className="w-3.5 h-3.5 text-brand-400" aria-hidden="true" />
+            ) : (
+              <Square className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
         <div className={NAME_SPAN}>{t('pieces.columns.piece')}</div>
         <div className={`${WIDE_SPAN} text-end`}>{t('pieces.columns.dimensions', { unit: displayUnit })}</div>
         <div className="col-span-1 text-center pe-0.5">{t('pieces.columns.quantity')}</div>
@@ -1151,7 +1259,14 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                       {isSelected ? (
                         <CheckSquare className="w-3.5 h-3.5 text-brand-400" aria-hidden="true" />
                       ) : (
-                        <Square className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden="true" />
+                        // Shown on a touch screen (no hover to reveal it) and
+                        // while a selection is open; on hover elsewhere.
+                        <Square
+                          className={`w-3.5 h-3.5 transition-opacity ${
+                            selectedCount > 0 ? 'opacity-60' : 'opacity-60 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100'
+                          }`}
+                          aria-hidden="true"
+                        />
                       )}
                     </button>
                     <span className={`font-mono ${isSelected ? 'text-brand-400 font-black' : 'text-slate-500'} text-[10px]`}>
