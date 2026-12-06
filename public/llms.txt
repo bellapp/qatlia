@@ -38,3 +38,4 @@ QatliA (en arabe : كاطليا) est un logiciel en ligne d'optimisation de déc
 
 - [Blog en français](https://qatlia.ma/blog) · [en arabe](https://qatlia.ma/ar/blog) · [en anglais](https://qatlia.ma/en/blog)
 - [Fiche de débit : comment l’écrire pour qu’elle soit lue sans erreur](https://qatlia.ma/blog/ecrire-une-fiche-de-debit) · [ar](https://qatlia.ma/ar/blog/fiche-de-debit) · [en](https://qatlia.ma/en/blog/write-a-cut-list)
+- [Réduire les chutes de panneaux : les habitudes qui comptent à l’atelier](https://qatlia.ma/blog/reduire-les-chutes-de-panneaux) · [ar](https://qatlia.ma/ar/blog/chutes-de-panneaux) · [en](https://qatlia.ma/en/blog/reduce-panel-offcut-waste)
