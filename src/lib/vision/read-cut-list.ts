@@ -391,7 +391,7 @@ Règles impératives :
 2. Les cotes sont en centimètres. Si elles sont visiblement en millimètres (ex : 2300 x 1200, 450 x 1950), convertis en centimètres (230 x 120, 45 x 195). Des mètres (2.80) se convertissent aussi (280).
 3. La quantité : "x2" ou "× 2" après les deux cotes, "= 2", "2 حبات", "زوج" (2), "4 بيبان", "2 pièces"… Sans quantité, mets 1.
 4. "name" : le nom donné à la pièce s'il y en a un (ex : "باب", "جنب", "Côté G"), sinon "". N'invente jamais de nom.
-5. Le format du panneau (ex : "panneau 280x207", "لوحة 244*122", "بلاكة 2.80 × 2.07", "البانو 2800/2100") n'est JAMAIS une pièce : mets-le dans le champ "sheet": {"height": 280, "width": 207}, en cm. Une seule paire de cotes de la taille d'un panneau entier (244 x 122, 280 x 207, 300 x 122 ou plus), sans autre pièce, est le format du panneau.
+5. Le format du panneau (ex : "panneau 280x207", "لوحة 244*122", "بلاكة 2.80 × 2.07", "البانو 2800/2100") n'est JAMAIS une pièce : mets-le dans le champ "sheet": {"height": 280, "width": 207}, en cm. Une seule paire de cotes de la taille d'un panneau entier (244 x 122, 280 x 207, 300 x 122 ou plus), sans autre pièce ni quantité, est le format du panneau. Une paire suivie d'un troisième nombre (la quantité : "250/160/50", "250x160x3", "250*160*2") est toujours une pièce, jamais le panneau : "250/160/50" donne { "name": "", "height": 250, "width": 160, "quantity": 50 }.
 6. Les dimensions d'un meuble entier (ماريو, دولاب, placard, armoire, cuisine : "ماريوا 200 الطول العرض 100") ne sont pas des pièces à couper : ignore-les.
 7. N'invente jamais une pièce ni une cote. Si le message ne donne aucune pièce complète, retourne {"pieces": []}.
 8. Retourne STRICTEMENT un objet JSON, sans "sheet" si aucun format de panneau n'est donné :
