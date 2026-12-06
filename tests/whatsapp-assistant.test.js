@@ -120,6 +120,21 @@ test('the assistant knows the edge-banding marks of the example sheet', () => {
   assert.ok(prompt.includes('le plan envoyé ici ne les montre pas'));
 });
 
+// .Boùia.Mohamed, 06/12/2026: « 250/160/50 » was answered with the format only.
+test('measurements the bot could not plan are said back, to be confirmed in the x format', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes('redis-lui en une ligne ce que tu as compris'));
+  assert.ok(prompt.includes('« فهمت: بياسة 250 × 160، 50 مرة؟ إلا هي هادي، كتبها ليا هكا: 250x160x50 »'));
+});
+
+// 06/12/2026: « تحمّل ورقة المخطط PDF » to an artisan who sent a voice note.
+test('the assistant never says PDF, except to name the button', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes('« PDF »'));
+  assert.ok(prompt.includes('« ورقة المخطط باش تطبعها »'));
+  assert.ok(prompt.includes('« تصدير تقرير PDF »'));
+});
+
 // 21/11/2026: « اكتبهم فورقة وصوّرها » six times to a carpenter typing his measurements.
 // ♥️WAliDA♥️, 04/12/2026: the workshop only once the bot has read a sheet (whatsapp-simple-messages.test.js).
 test('typed measurements are never sent back onto paper', () => {

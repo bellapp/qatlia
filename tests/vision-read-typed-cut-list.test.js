@@ -56,6 +56,14 @@ test('the prompt knows panels, whole furniture, thickness and units are not piec
   }
 });
 
+// .Boùia.Mohamed, 06/12/2026: « 250/160/50 » got no plan; a pair near a panel's
+// size was taken for the panel, though a quantity followed it.
+test('a pair followed by a quantity is a piece, never the panel', () => {
+  assert.ok(TYPED_SYSTEM_PROMPT.includes('"250/160/50"'));
+  assert.ok(TYPED_SYSTEM_PROMPT.includes('est toujours une pièce'));
+  assert.ok(TYPED_SYSTEM_PROMPT.includes('{ "name": "", "height": 250, "width": 160, "quantity": 50 }'));
+});
+
 test('pieces are normalised like a photo read, and the panel comes back as the sheet', async () => {
   const { result } = await read(
     'باب 195 على 45 زوج، لوحة 280x207',
