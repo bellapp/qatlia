@@ -104,7 +104,9 @@ export function readHeader(cells: string[]): ColumnMap | null {
   });
 
   if (found.height === undefined || found.width === undefined) return null;
-  const { index: _index, height, width, ...rest } = found;
+  // The « # » column is recognised only so that it is not read as another field.
+  const { height, width, ...rest } = found;
+  delete rest.index;
   return { ...rest, height, width, edges, ...(unit ? { unit } : {}) };
 }
 
