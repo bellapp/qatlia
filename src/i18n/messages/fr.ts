@@ -134,7 +134,7 @@ export const fr = {
       'QatliA est un logiciel d’optimisation de découpe en ligne : l’application calcule le plan de coupe de vos panneaux mélaminés, MDF, contreplaqués ou stratifiés, sur téléphone comme sur ordinateur.',
     kerf: {
       title: 'Trait de scie (kerf)',
-      desc: 'Épaisseur de lame réglable au dixième de millimètre, déduite du plan.',
+      desc: 'Épaisseur de lame réglable de 0 à 10 mm, par demi-millimètre, déduite du plan.',
     },
     grain: {
       title: 'Sens du fil (ramage)',
@@ -176,7 +176,7 @@ export const fr = {
     title: 'Questions fréquentes',
     subtitle: 'Une autre question ? Écrivez-nous.',
     q1: 'Puis-je régler le trait de scie (kerf) ?',
-    a1: 'Oui. L’épaisseur de lame se règle au dixième de millimètre et elle est déduite du plan.',
+    a1: 'Oui. L’épaisseur de lame se règle de 0 à 10 mm, par demi-millimètre, et elle est déduite du plan.',
     q2: 'Le sens du bois (ramage) est-il respecté ?',
     a2: 'Oui. Déclarez un panneau avec ramage, choisissez son sens et marquez les pièces à contraindre : elles ne seront jamais placées à contre-fil.',
     q3: 'Plusieurs tailles de panneaux et matériaux ?',

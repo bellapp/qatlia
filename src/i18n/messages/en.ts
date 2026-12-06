@@ -114,7 +114,7 @@ export const en: Catalog = {
       'QatliA is online cutting optimization software: the app computes the cutting plan for your melamine, MDF, plywood or laminate panels, on a phone or a computer.',
     kerf: {
       title: 'Saw kerf',
-      desc: 'Blade thickness set to a tenth of a millimetre, deducted from the plan.',
+      desc: 'Blade thickness set from 0 to 10 mm in half-millimetre steps, deducted from the plan.',
     },
     grain: {
       title: 'Grain direction',
@@ -151,7 +151,7 @@ export const en: Catalog = {
     title: 'Frequently asked questions',
     subtitle: 'Another question? Write to us.',
     q1: 'Can I set the saw kerf?',
-    a1: 'Yes. The blade thickness is set to a tenth of a millimetre and deducted from the plan.',
+    a1: 'Yes. The blade thickness is set from 0 to 10 mm in half-millimetre steps and deducted from the plan.',
     q2: 'Is the wood grain direction respected?',
     a2: 'Yes. Declare a grained panel, pick its direction and mark the pieces to constrain: they are never placed against the grain.',
     q3: 'Several panel sizes and materials?',

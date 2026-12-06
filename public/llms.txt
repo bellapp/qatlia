@@ -6,7 +6,7 @@ QatliA (en arabe : كاطليا) est un logiciel en ligne d'optimisation de déc
 
 ## À qui il sert
 
-- Menuisiers et ateliers de menuiserie au Maroc.
+- Menuisiers et ateliers de menuiserie.
 - Dépôts et vendeurs de panneaux qui débitent pour leurs clients.
 
 ## Ce qu'il fait
@@ -18,7 +18,9 @@ QatliA (en arabe : كاطليا) est un logiciel en ligne d'optimisation de déc
 
 ## Prix
 
-- Sans abonnement : packs à achat unique de 50, 100, 200 ou 300 MAD pour 30, 80, 200 ou 400 crédits.
+- Sans abonnement : packs à achat unique de 30, 80, 200 ou 400 crédits.
+- Au Maroc : 50, 100, 200 ou 300 MAD, payés par Cash Plus ou par virement bancaire.
+- Hors du Maroc : 4,99 / 9,99 / 19,99 / 29,99 USD.
 - 1 crédit = 1 analyse complète (photo lue + plan calculé). Un scan raté n'est pas débité.
 - 20 crédits offerts à l'inscription, sans carte bancaire.
 

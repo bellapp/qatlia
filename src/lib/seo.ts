@@ -22,22 +22,25 @@ import type { AppCurrency } from '@/lib/currency';
 export const SITE_URL = 'https://qatlia.ma';
 export const SITE_NAME = 'QatliA';
 
-/** Used for <meta name="description"> and Open Graph. 50–160 characters. */
+/**
+ * Used for <meta name="description"> and Open Graph. 50–160 characters. No
+ * country in it (owner, 2026-12-06: the site is open to every country).
+ */
 export const SITE_DESCRIPTION =
   `Logiciel d’optimisation de découpe : la photo de la fiche de débit devient un plan de coupe ` +
-  `(mélaminé, MDF). Pour menuisiers au Maroc, ${SIGNUP_FREE_CREDITS} crédits offerts.`;
+  `(mélaminé, MDF). ${SIGNUP_FREE_CREDITS} crédits offerts.`;
 
 /** The Arabic landing page, served at /ar so search engines can index it. */
 export const AR_TITLE = 'QatliA | تحسين تقطيع الألواح للنجّارين';
 export const AR_DESCRIPTION =
   `كاطليا (QatliA) برنامج لتحسين تقطيع الألواح: صورة ورقة القياسات تصبح مخطط قطع لألواح الميلامين وMDF. ` +
-  `للنجّارين في المغرب، و${SIGNUP_FREE_CREDITS} رصيدًا مجانيًا عند التسجيل.`;
+  `${SIGNUP_FREE_CREDITS} رصيدًا مجانيًا عند التسجيل.`;
 
 /** The English landing page, served at /en. */
 export const EN_TITLE = 'QatliA | Panel cutting optimization for woodworkers';
 export const EN_DESCRIPTION =
   `Cutting optimization software: the photo of a cut list becomes a cutting plan ` +
-  `(melamine, MDF). For woodworkers in Morocco, ${SIGNUP_FREE_CREDITS} free credits.`;
+  `(melamine, MDF). ${SIGNUP_FREE_CREDITS} free credits.`;
 
 /** Landing page URL per language. Each version lists all of them as hreflang alternates. */
 export const LANDING_PATHS = { fr: '/', ar: '/ar', en: '/en' } as const;
@@ -129,7 +132,6 @@ export function landingJsonLd(locale: LandingLocale = 'fr'): Record<string, unkn
     name: SITE_NAME,
     url: `${SITE_URL}/`,
     logo: `${SITE_URL}/icon.svg`,
-    areaServed: { '@type': 'Country', name: 'Maroc' },
     ...(SAME_AS.length ? { sameAs: [...SAME_AS] } : {}),
     contactPoint: {
       '@type': 'ContactPoint',
