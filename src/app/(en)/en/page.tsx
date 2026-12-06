@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import LandingPage from '../../landing-page';
 import { JsonLd } from '@/components/JsonLd';
-import { LANDING_ALTERNATES, LANDING_PATHS, landingJsonLd } from '@/lib/seo';
+import { LANDING_ALTERNATES, LANDING_CURRENCY, LANDING_PATHS, landingJsonLd } from '@/lib/seo';
 import { getPublicStats } from '@/lib/stats/public-stats';
 
 export const metadata: Metadata = {
@@ -17,7 +17,8 @@ export default async function EnglishLandingPage() {
   return (
     <>
       <JsonLd blocks={landingJsonLd('en')} />
-      <LandingPage homeHref={LANDING_PATHS.en} stats={stats} />
+      {/* Dollars in the server render (and for search engines); a visitor from Morocco then sees dirhams. */}
+      <LandingPage homeHref={LANDING_PATHS.en} stats={stats} serverCurrency={LANDING_CURRENCY.en} />
     </>
   );
 }

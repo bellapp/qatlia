@@ -72,7 +72,7 @@ export const fr = {
       sheetAlt: 'La fiche de mesure écrite à la main : {lines} lignes de cotes, avec les chants soulignés',
       planAlt: 'Le plan de coupe calculé par QatliA pour cette fiche : {pieces} pièces sur un panneau',
       summary: '{lines} lignes · {pieces} pièces · 1 panneau',
-      cost: 'Coût estimé : {amount} MAD',
+      cost: 'Coût estimé : {amount} {unit}',
     },
   },
   /**
@@ -87,8 +87,8 @@ export const fr = {
     plans: { label: 'Débitages calculés', hint: 'Plans de coupe 2D et 1D' },
     sheets: { label: 'Fiches lues par l’IA', hint: 'Photos de fiches' },
     offcuts: { label: 'Chutes réutilisables', hint: 'Assez grandes pour resservir' },
-    value: { label: 'Valeur de ces chutes', hint: 'Bois qui ne part pas au rebut', unit: 'MAD' },
-    valueNote: 'Valeur des chutes : surface réutilisable × {price} MAD pour un panneau de {size} cm.',
+    value: { label: 'Valeur de ces chutes', hint: 'Bois qui ne part pas au rebut' },
+    valueNote: 'Valeur des chutes : surface réutilisable × {price} {unit} pour un panneau de {size} cm.',
   },
   steps: {
     title: 'De la fiche papier au plan de coupe en 4 étapes',
@@ -194,7 +194,7 @@ export const fr = {
     q8: 'Une application peut-elle lire une fiche de débit manuscrite ?',
     a8: 'Oui. QatliA transforme la photo d’une fiche de débit manuscrite en plan de coupe : mesures et chants lus automatiquement, en français et en arabe. Vous vérifiez la liste avant le calcul, et un scan raté ne coûte aucun crédit.',
     q9: 'Combien coûte QatliA ?',
-    a9: 'Sans abonnement : vous achetez un pack une seule fois, {prices} MAD pour {credits} crédits. 1 crédit = 1 analyse complète (photo lue + plan calculé). {free} crédits sont offerts à l’inscription, sans carte bancaire.',
+    a9: 'Sans abonnement : vous achetez un pack une seule fois, {prices} {unit} pour {credits} crédits. 1 crédit = 1 analyse complète (photo lue + plan calculé). {free} crédits sont offerts à l’inscription, sans carte bancaire.',
     q10: 'QatliA fonctionne-t-il en arabe ?',
     a10: 'Oui. L’interface est en français, en arabe et en anglais, et QatliA lit les fiches écrites en français comme en arabe.',
   },
@@ -765,6 +765,9 @@ export const fr = {
   currency: {
     label: 'Devise',
     names: { MAD: 'DH (dirham)', EUR: '€ (euro)', USD: '$ (dollar)' },
+    // Written after an amount on the landing (demo cost, offcut value, FAQ
+    // prices), in the visitor's currency.
+    unit: { MAD: 'MAD', EUR: 'EUR', USD: 'USD' },
   },
   support: {
     footerHeading: 'Contact',
