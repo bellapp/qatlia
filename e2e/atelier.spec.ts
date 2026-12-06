@@ -182,7 +182,9 @@ test.describe('Atelier Dashboard (/atelier)', () => {
     expect(importedNames).toContain('Tablette test');
   });
 
-  test('can append a furniture template without replacing current pieces', async ({ page }) => {
+  // The « Modèles » button is hidden for now (SHOW_FURNITURE_TEMPLATES in
+  // PiecesManager.tsx). Remove the skip when it comes back.
+  test.skip('can append a furniture template without replacing current pieces', async ({ page }) => {
     const initialRows = await page.getByLabel('Quantité').count();
     await page.getByRole('button', { name: /modèles/i }).click();
     await page.getByLabel(/ajouter un modèle de meuble/i).selectOption('Bibliothèque');

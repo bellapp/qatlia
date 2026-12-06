@@ -40,6 +40,14 @@ const IMPORT_FORMAT_SPEC = 'Nom;Hauteur;Largeur;Quantité';
 const IMPORT_EXAMPLE_VALUES = '230;45,5;2';
 
 /**
+ * The « Modèles » button (furniture templates) and its panel. Hidden on
+ * 2026-12-06 at the owner's request: their fixed sizes never match a real job,
+ * and the button crowded the pieces toolbar. Set to true to bring both back;
+ * the catalog stays in `src/lib/pieces/templates.ts`.
+ */
+const SHOW_FURNITURE_TEMPLATES = false;
+
+/**
  * The pieces table on a phone (360px up to `sm`): number, name, dimensions,
  * quantity, edge banding, actions. Twelve equal tracks are ~20px each at that
  * width, which left no room for the edge-banding picker, so the five sized
@@ -839,19 +847,21 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
             <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
             {t('pieces.file.open')}
           </button>
-          <button
-            type="button"
-            onClick={() => setActivePanel(activePanel === 'template' ? null : 'template')}
-            disabled={disabled}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-              activePanel === 'template'
-                ? 'bg-brand-400/10 text-brand-500 border border-brand-500/40'
-                : 'bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <Library className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('pieces.templates')}
-          </button>
+          {SHOW_FURNITURE_TEMPLATES && (
+            <button
+              type="button"
+              onClick={() => setActivePanel(activePanel === 'template' ? null : 'template')}
+              disabled={disabled}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                activePanel === 'template'
+                  ? 'bg-brand-400/10 text-brand-500 border border-brand-500/40'
+                  : 'bg-studio-field hover:bg-studio-border text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Library className="w-3.5 h-3.5" aria-hidden="true" />
+              {t('pieces.templates')}
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1022,7 +1032,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
               </>
             )}
 
-            {activePanel === 'template' && (
+            {SHOW_FURNITURE_TEMPLATES && activePanel === 'template' && (
               <>
                 <div className="space-y-1">
                   <label htmlFor="pieces-template-select" className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
