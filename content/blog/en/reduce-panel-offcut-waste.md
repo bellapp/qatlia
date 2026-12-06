@@ -12,7 +12,7 @@ Offcut waste is the part of the panel that never becomes a part. Some of it can'
 
 ## What an offcut costs
 
-A 278 × 208 cm panel costs around $80 on average in Morocco (the price changes with the brand, colour and thickness). So 10 % waste is about $8. It looks small on one panel. Over every panel of a month, it is not. Waste percentage is a number to check on every plan, before cutting.
+In Morocco, for example, a 278 × 208 cm panel costs around $80 (800 MAD) on average (the price changes with the brand, colour and thickness). So 10 % waste is about $8. The rule is the same everywhere: 10 % waste is 10 % of the panel price. It looks small on one panel. Over every panel of a month, it is not. Waste percentage is a number to check on every plan, before cutting.
 
 ## Group the parts of one job
 
