@@ -106,8 +106,8 @@ async function purgeExpired(db: SupabaseClient, now: Date): Promise<void> {
 
 export interface ReserveOptions {
   /**
-   * Pieces typed in a message: the drawings and furniture photos of the day
-   * do not count as failures (05/12/2026: a drawing is answered « type your
+   * Pieces typed in a message: the drawings, furniture photos and other
+   * images of the day do not count as failures (05/12/2026: a drawing is answered « type your
    * pieces here », the typed list must then go through).
    */
   typed?: boolean;
