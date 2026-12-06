@@ -90,11 +90,25 @@ test('the meta descriptions stay within 50–160 characters', () => {
   }
 });
 
+test('the descriptions, the JSON-LD and llms.txt do not limit QatliA to Morocco', () => {
+  for (const description of [seo.SITE_DESCRIPTION, seo.AR_DESCRIPTION, seo.EN_DESCRIPTION]) {
+    assert.doesNotMatch(description, /Maroc|Morocco|المغرب/, description);
+  }
+  for (const locale of ['fr', 'ar', 'en']) {
+    const organization = seo.landingJsonLd(locale).find((block) => block['@type'] === 'Organization');
+    assert.equal(organization.areaServed, undefined, locale);
+  }
+  assert.doesNotMatch(read('public/llms.txt'), /menuiserie au Maroc/);
+});
+
 test('llms.txt quotes the real prices, credits and free allowance', () => {
   const llms = read('public/llms.txt');
   const prices = PACK_IDS.map((id) => CREDIT_PACKS[id].priceMAD);
   const credits = PACK_IDS.map((id) => CREDIT_PACKS[id].credits);
   assert.ok(llms.includes(`${prices.slice(0, -1).join(', ')} ou ${prices.at(-1)} MAD`), 'pack prices differ from the catalog');
+  // Outside Morocco the prices are in dollars (owner, 2026-12-06), written the French way.
+  const usd = PACK_IDS.map((id) => String(CREDIT_PACKS[id].priceUSD).replace('.', ',')).join(' / ');
+  assert.ok(llms.includes(`Hors du Maroc : ${usd} USD`), 'dollar prices differ from the catalog');
   assert.ok(llms.includes(`${credits.slice(0, -1).join(', ')} ou ${credits.at(-1)} crédits`), 'pack credits differ from the catalog');
   assert.ok(llms.includes(`${SIGNUP_FREE_CREDITS} crédits offerts`), 'free allowance differs from the policy');
   assert.ok(llms.includes(POSITIONING.replace(/’/g, "'")), 'positioning sentence missing');
