@@ -1,6 +1,6 @@
 /**
  * What search engines and AI crawlers read about QatlIA: site URL, description and the
- * JSON-LD of the landing page, in French (/) and Arabic (/ar).
+ * JSON-LD of the landing page, in French (/), Arabic (/ar) and English (/en).
  *
  * Every fact is derived from the code that the product itself runs on (billing catalog,
  * signup policy, FAQ copy), so the structured data can never claim a price, an
@@ -14,6 +14,7 @@ import { FAQ_ORDER, faqVars } from '@/lib/landing-faq';
 import { ANALYSIS_WINDOW_HOURS, SIGNUP_FREE_CREDITS, VISION_CREDIT_COST } from '@/lib/billing/policy';
 import { fr } from '@/i18n/messages/fr';
 import { ar } from '@/i18n/messages/ar';
+import { en } from '@/i18n/messages/en';
 import { SELECTABLE_LOCALES, translate } from '@/i18n';
 import { SUPPORT_EMAIL, SUPPORT_PHONE_E164 } from '@/lib/support';
 
@@ -31,18 +32,25 @@ export const AR_DESCRIPTION =
   `كاطليا (QatliA) برنامج لتحسين تقطيع الألواح: صورة ورقة القياسات تصبح مخطط قطع لألواح الميلامين وMDF. ` +
   `للنجّارين في المغرب، و${SIGNUP_FREE_CREDITS} رصيدًا مجانيًا عند التسجيل.`;
 
-/** Landing page URL per language. Each version lists both as hreflang alternates. */
-export const LANDING_PATHS = { fr: '/', ar: '/ar' } as const;
+/** The English landing page, served at /en. */
+export const EN_TITLE = 'QatliA | Panel cutting optimization for woodworkers';
+export const EN_DESCRIPTION =
+  `Cutting optimization software: the photo of a cut list becomes a cutting plan ` +
+  `(melamine, MDF). For woodworkers in Morocco, ${SIGNUP_FREE_CREDITS} free credits.`;
+
+/** Landing page URL per language. Each version lists all of them as hreflang alternates. */
+export const LANDING_PATHS = { fr: '/', ar: '/ar', en: '/en' } as const;
 export type LandingLocale = keyof typeof LANDING_PATHS;
 
 export const LANDING_ALTERNATES = {
   fr: LANDING_PATHS.fr,
   ar: LANDING_PATHS.ar,
+  en: LANDING_PATHS.en,
   'x-default': LANDING_PATHS.fr,
 };
 
 /** Public, indexable routes. Everything behind a login stays out of the sitemap. */
-export const PUBLIC_ROUTES = [LANDING_PATHS.fr, LANDING_PATHS.ar, '/terms', '/privacy', '/refund'] as const;
+export const PUBLIC_ROUTES = [LANDING_PATHS.fr, LANDING_PATHS.ar, LANDING_PATHS.en, '/terms', '/privacy', '/refund'] as const;
 
 /** Routes crawlers have no reason to fetch: APIs, account and admin screens. */
 export const PRIVATE_ROUTES = ['/api/', '/admin', '/account', '/auth/', '/signup', '/history', '/panels', '/credits/success'] as const;
@@ -66,7 +74,7 @@ function faqJsonLd(locale: LandingLocale): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    ...(locale === 'ar' ? { inLanguage: 'ar' } : {}),
+    ...(locale === 'fr' ? {} : { inLanguage: locale }),
     mainEntity: FAQ_ORDER.map((i) => ({
       '@type': 'Question',
       name: translate(locale, `faq2.q${i}`, vars),
@@ -76,31 +84,32 @@ function faqJsonLd(locale: LandingLocale): Record<string, unknown> {
 }
 
 /**
- * JSON-LD of the Arabic landing page. Offers stay on the French page: their names and
- * descriptions exist only in French, and an Arabic page should not mix the two.
+ * JSON-LD of the Arabic or English landing page. Offers stay on the French page: their
+ * names and descriptions exist only in French, and these pages should not mix the two.
  */
-function arabicLandingJsonLd(organization: Record<string, unknown>): Record<string, unknown>[] {
+function translatedLandingJsonLd(locale: 'ar' | 'en', organization: Record<string, unknown>): Record<string, unknown>[] {
+  const messages = locale === 'ar' ? ar : en;
   const application = {
     '@context': 'https://schema.org',
     '@type': 'WebApplication',
-    '@id': `${SITE_URL}${LANDING_PATHS.ar}#app`,
+    '@id': `${SITE_URL}${LANDING_PATHS[locale]}#app`,
     name: SITE_NAME,
-    url: `${SITE_URL}${LANDING_PATHS.ar}`,
-    description: AR_DESCRIPTION,
+    url: `${SITE_URL}${LANDING_PATHS[locale]}`,
+    description: locale === 'ar' ? AR_DESCRIPTION : EN_DESCRIPTION,
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
-    inLanguage: 'ar',
+    inLanguage: locale,
     featureList: [
-      ar.steps.one.title,
-      ar.features.kerf.title,
-      ar.features.grain.title,
-      ar.features.edges.title,
-      ar.features.waste.title,
-      ar.features.report.title,
+      messages.steps.one.title,
+      messages.features.kerf.title,
+      messages.features.grain.title,
+      messages.features.edges.title,
+      messages.features.waste.title,
+      messages.features.report.title,
     ],
     publisher: { '@id': `${SITE_URL}/#organization` },
   };
-  return [organization, application, faqJsonLd('ar')];
+  return [organization, application, faqJsonLd(locale)];
 }
 
 export function landingJsonLd(locale: LandingLocale = 'fr'): Record<string, unknown>[] {
@@ -122,7 +131,7 @@ export function landingJsonLd(locale: LandingLocale = 'fr'): Record<string, unkn
     },
   };
 
-  if (locale === 'ar') return arabicLandingJsonLd(organization);
+  if (locale !== 'fr') return translatedLandingJsonLd(locale, organization);
 
   const offers = [
     {

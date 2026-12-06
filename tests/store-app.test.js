@@ -71,7 +71,7 @@ test('a browser visit is left alone, including one opened from another Android a
 
 test('the purchase and landing pages lead elsewhere, their neighbours do not', () => {
   const cases = {
-    '/': '/atelier', '/ar': '/atelier', '/ar/': '/atelier',
+    '/': '/atelier', '/ar': '/atelier', '/ar/': '/atelier', '/en': '/atelier', '/en/': '/atelier', '/en/blog': null,
     '/credits': '/account/credits', '/credits/': '/account/credits', '/credits/success': '/account/credits',
     '/atelier': null, '/account': null, '/account/credits': null, '/credits-old': null, '/refund': null, '/w/abc': null,
   };
