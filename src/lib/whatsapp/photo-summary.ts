@@ -103,10 +103,11 @@ export function listSummary(pieces: ReadPiece[], sheet: ReadSheet | null): Photo
 }
 
 /**
- * The average price of a 278 × 208 panel (owner, 27/11/2026), for the value
- * of the reusable offcuts; scaled to the area of another panel.
+ * The average price of a 278 × 208 panel (owner, 06/12/2026; was 600 since
+ * 27/11), for the value of the reusable offcuts; scaled to the area of
+ * another panel. The blog article on offcuts quotes the same figure.
  */
-export const AVERAGE_PANEL_PRICE_MAD = 600;
+export const AVERAGE_PANEL_PRICE_MAD = 800;
 const AVERAGE_PANEL_AREA_M2 = (DEFAULT_STOCK_SHEET.height * DEFAULT_STOCK_SHEET.width) / 10000;
 
 /** What an area of reusable offcuts is worth at the average panel price, in MAD (unrounded). */

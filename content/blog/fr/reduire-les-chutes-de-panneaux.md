@@ -12,7 +12,7 @@ La chute, c'est la partie du panneau qui ne devient pas une pièce. Une partie e
 
 ## Ce que coûte une chute
 
-Un panneau de 278 × 208 cm coûte en moyenne autour de 600 DH (le prix change selon la marque, la couleur et l'épaisseur). 10 % de chute représentent donc environ 60 DH. Le chiffre paraît petit sur un panneau. Sur tous les panneaux d'un mois, il ne l'est plus. Le taux de chute est donc un chiffre à regarder sur chaque plan, avant de couper.
+Un panneau de 278 × 208 cm coûte en moyenne autour de 800 DH (le prix change selon la marque, la couleur et l'épaisseur). 10 % de chute représentent donc environ 80 DH. Le chiffre paraît petit sur un panneau. Sur tous les panneaux d'un mois, il ne l'est plus. Le taux de chute est donc un chiffre à regarder sur chaque plan, avant de couper.
 
 ## Regrouper les pièces d'un même chantier
 
