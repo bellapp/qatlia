@@ -13,6 +13,7 @@ import { useCurrency } from '@/components/CurrencySwitcher';
 import { creditPackLabelKeys } from '@/i18n/domain';
 import { SIGNUP_FREE_CREDITS } from '@/lib/billing/policy';
 import { FAQ_ORDER, faqVars } from '@/lib/landing-faq';
+import { blogIndexPath, isBlogLang } from '@/lib/blog/paths';
 import { SUPPORT_EMAIL, supportMailto, supportWhatsAppUrl } from '@/lib/support';
 import { whatsappLink } from '@/lib/whatsapp/site-contact';
 import { formatStatForDisplay, type PublicStats } from '@/lib/stats/display';
@@ -286,6 +287,8 @@ export default function LandingPage({ homeHref = '/', stats = null }: { homeHref
     { href: '#tarifs', label: t('nav.pricing') },
     { href: '#faq', label: t('nav.faq') },
   ];
+  // The blog in the page's language: /blog, /ar/blog or /en/blog.
+  const blogHref = blogIndexPath(isBlogLang(locale) ? locale : 'fr');
 
   return (
     <div className="lp-root min-h-screen overflow-x-hidden bg-slate-50 font-body text-slate-900 antialiased dark:bg-studio-canvas dark:text-slate-100">
@@ -305,6 +308,10 @@ export default function LandingPage({ homeHref = '/', stats = null }: { homeHref
                 {link.label}
               </a>
             ))}
+            {/* From lg only: at md the row has no room left for a fifth entry. */}
+            <Link href={blogHref} className="hidden text-sm font-medium text-slate-600 transition-colors hover:text-amber-700 lg:inline dark:text-slate-300 dark:hover:text-brand-400">
+              {t('nav.blog')}
+            </Link>
           </nav>
           <Link href="/auth/login" className="whitespace-nowrap text-xs font-medium text-slate-600 transition-colors hover:text-slate-900 sm:text-sm dark:text-slate-300 dark:hover:text-white">
             {t('nav.login')}
@@ -531,6 +538,7 @@ export default function LandingPage({ homeHref = '/', stats = null }: { homeHref
             © {new Date().getFullYear()} {t('footer.brand')} (qatlia.ma) · {t('footer.tagline')}
           </span>
           <nav aria-label={t('legal.otherDocs')} className="flex flex-wrap gap-x-5 gap-y-2">
+            <Link href={blogHref} className="hover:text-amber-700 dark:hover:text-brand-400">{t('nav.blog')}</Link>
             <Link href="/terms" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.terms')}</Link>
             <Link href="/privacy" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.privacy')}</Link>
             <Link href="/refund" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.refund')}</Link>

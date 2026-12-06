@@ -18,6 +18,7 @@ export const fr = {
     howItWorks: 'Comment ça marche',
     pricing: 'Tarifs',
     faq: 'FAQ',
+    blog: 'Blog',
     languageAria: 'Choisir la langue',
     languageOptionAria: 'Afficher le site en {language}',
     lightMode: 'Mode clair',
