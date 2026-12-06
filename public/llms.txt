@@ -31,6 +31,7 @@ QatliA (en arabe : كاطليا) est un logiciel en ligne d'optimisation de déc
 
 - [Accueil en français](https://qatlia.ma/)
 - [Accueil en arabe](https://qatlia.ma/ar)
+- [Accueil en anglais](https://qatlia.ma/en)
 - [Conditions d'utilisation](https://qatlia.ma/terms)
 - [Politique de remboursement](https://qatlia.ma/refund)
 

@@ -23,7 +23,7 @@ export function blogPostPath(lang: BlogLang, slug: string): string {
   return `${blogIndexPath(lang)}/${slug}`;
 }
 
-/** The home page a reader of that language goes back to. There is no English landing URL yet. */
+/** The home page a reader of that language goes back to. */
 export function blogHomePath(lang: BlogLang): string {
-  return lang === 'ar' ? '/ar' : '/';
+  return lang === 'fr' ? '/' : PREFIX[lang];
 }

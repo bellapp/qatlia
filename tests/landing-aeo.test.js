@@ -30,7 +30,7 @@ test('the FAQ shows every faq2 question exactly once', () => {
   assert.deepEqual([...faq.FAQ_ORDER].sort((a, b) => a - b), keys.sort((a, b) => a - b));
 });
 
-for (const locale of ['fr', 'ar']) {
+for (const locale of ['fr', 'ar', 'en']) {
   test(`the ${locale} FAQPage JSON-LD has every question, with its values filled in`, () => {
     const entries = faqEntries(locale);
     assert.equal(entries.length, faq.FAQ_ORDER.length);
@@ -44,7 +44,7 @@ for (const locale of ['fr', 'ar']) {
 test('the price answer quotes the catalog packs and the free allowance', () => {
   const prices = PACK_IDS.map((id) => CREDIT_PACKS[id].priceMAD).join(' / ');
   const credits = PACK_IDS.map((id) => CREDIT_PACKS[id].credits).join(' / ');
-  for (const locale of ['fr', 'ar']) {
+  for (const locale of ['fr', 'ar', 'en']) {
     const answer = faqEntries(locale).map((e) => e.acceptedAnswer.text).find((text) => text.includes(prices));
     assert.ok(answer, `${locale}: no answer quotes ${prices}`);
     assert.ok(answer.includes(credits), `${locale}: the credits are not ${credits}`);
@@ -57,7 +57,7 @@ test('the handwritten-sheet answer opens with the positioning sentence', () => {
 });
 
 test('no FAQ answer, description or llms.txt claims to be the only or the best', () => {
-  const texts = [read('public/llms.txt'), seo.SITE_DESCRIPTION, seo.AR_DESCRIPTION];
+  const texts = [read('public/llms.txt'), seo.SITE_DESCRIPTION, seo.AR_DESCRIPTION, seo.EN_DESCRIPTION];
   for (const locale of ['fr', 'en', 'ar']) {
     texts.push(...Object.values(catalogs[locale].faq2), catalogs[locale].features.subtitle);
   }
@@ -65,7 +65,7 @@ test('no FAQ answer, description or llms.txt claims to be the only or the best',
 });
 
 test('the meta descriptions stay within 50–160 characters', () => {
-  for (const description of [seo.SITE_DESCRIPTION, seo.AR_DESCRIPTION]) {
+  for (const description of [seo.SITE_DESCRIPTION, seo.AR_DESCRIPTION, seo.EN_DESCRIPTION]) {
     assert.ok(description.length >= 50 && description.length <= 160, `${description.length} characters: ${description}`);
   }
 });
@@ -78,6 +78,30 @@ test('llms.txt quotes the real prices, credits and free allowance', () => {
   assert.ok(llms.includes(`${credits.slice(0, -1).join(', ')} ou ${credits.at(-1)} crédits`), 'pack credits differ from the catalog');
   assert.ok(llms.includes(`${SIGNUP_FREE_CREDITS} crédits offerts`), 'free allowance differs from the policy');
   assert.ok(llms.includes(POSITIONING.replace(/’/g, "'")), 'positioning sentence missing');
+});
+
+test('the English landing is served at /en, listed in the sitemap and in every hreflang', () => {
+  assert.equal(seo.LANDING_PATHS.en, '/en');
+  assert.deepEqual(seo.LANDING_ALTERNATES, { fr: '/', ar: '/ar', en: '/en', 'x-default': '/' });
+  assert.ok(seo.PUBLIC_ROUTES.includes('/en'));
+  for (const file of ['src/app/(site)/page.tsx', 'src/app/(ar)/ar/page.tsx', 'src/app/(en)/en/page.tsx']) {
+    assert.match(read(file), /languages: LANDING_ALTERNATES/, file);
+  }
+  assert.match(read('src/app/(en)/en/page.tsx'), /canonical: LANDING_PATHS\.en/);
+  assert.match(read('public/llms.txt'), /\[Accueil en anglais\]\(https:\/\/qatlia\.ma\/en\)/);
+});
+
+test('the English JSON-LD is in English: its application, its FAQ, no French offers', () => {
+  const blocks = seo.landingJsonLd('en');
+  const app = blocks.find((block) => block['@type'] === 'WebApplication');
+  assert.equal(app.inLanguage, 'en');
+  assert.equal(app.url, 'https://qatlia.ma/en');
+  assert.equal(app.description, seo.EN_DESCRIPTION);
+  assert.equal(app.offers, undefined);
+  assert.deepEqual(app.featureList.slice(0, 2), [catalogs.en.steps.one.title, catalogs.en.features.kerf.title]);
+  const faqBlock = blocks.find((block) => block['@type'] === 'FAQPage');
+  assert.equal(faqBlock.inLanguage, 'en');
+  assert.equal(faqBlock.mainEntity[0].name, catalogs.en.faq2[`q${faq.FAQ_ORDER[0]}`]);
 });
 
 test('the IndexNow key file holds the key the script sends', () => {
