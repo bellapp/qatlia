@@ -99,17 +99,17 @@ test('parsePublicStats accepte la forme renvoyée par public_stats', () => {
     reusableOffcuts: 45678,
     reusableOffcutM2: 3.02,
     reusableOffcutValueMad: Math.floor(reusableOffcutValueMad(3.02)),
-    offcutValueBasis: { panelPriceMad: 600, panelHeightCm: 278, panelWidthCm: 208 },
+    offcutValueBasis: { panelPriceMad: 800, panelHeightCm: 278, panelWidthCm: 208 },
     computedAt: SAMPLE.computed_at,
   });
   restoreStubs();
 });
 
-test('the offcut value uses the bot’s average panel price: one 278 × 208 panel is worth 600 DH', () => {
+test('the offcut value uses the bot’s average panel price: one 278 × 208 panel is worth 800 DH', () => {
   const { parsePublicStats } = loadPublicStats();
-  assert.equal(AVERAGE_PANEL_PRICE_MAD, 600);
+  assert.equal(AVERAGE_PANEL_PRICE_MAD, 800);
   const onePanel = (278 * 208) / 10000;
-  assert.equal(parsePublicStats({ ...SAMPLE, offcuts: { count: 3, reusable_m2: onePanel } }).reusableOffcutValueMad, 600);
+  assert.equal(parsePublicStats({ ...SAMPLE, offcuts: { count: 3, reusable_m2: onePanel } }).reusableOffcutValueMad, 800);
   assert.equal(parsePublicStats({ ...SAMPLE, offcuts: { count: 0, reusable_m2: 0 } }).reusableOffcutValueMad, 0);
   restoreStubs();
 });
