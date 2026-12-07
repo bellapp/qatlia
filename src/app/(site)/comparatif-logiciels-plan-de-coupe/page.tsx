@@ -5,12 +5,14 @@ import { JsonLd } from '@/components/JsonLd';
 import { QatliaPriceCell } from '@/components/comparatif/QatliaPriceCell';
 import {
   COMPARATIF_CONTENT as c,
-  COMPARATIF_FAQ,
   COMPARATIF_TITLE,
+  comparatifFaq,
   comparatifJsonLd,
   comparatifMetadata,
+  comparatifPayment,
   type RichLine,
 } from '@/lib/comparatif';
+import { cardPaymentShown } from '@/lib/billing/payment-methods';
 import { comparatifPackRows } from '@/lib/comparatif-prices';
 import { SUPPORT_EMAIL, SUPPORT_PHONE_E164, supportMailto, supportWhatsAppUrl } from '@/lib/support';
 import { OG_IMAGE } from '../../site-shell';
@@ -42,9 +44,12 @@ const scroll = 'overflow-x-auto rounded-xl border border-studio-border';
 
 export default function ComparatifPage() {
   const packs = comparatifPackRows();
+  // The page is static: the owner's card switch is read when it is built (each deploy).
+  const cardShown = cardPaymentShown(process.env.CARD_PAYMENT_SHOWN);
+  const faq = comparatifFaq(cardShown);
   return (
     <div lang="fr" dir="ltr" className="min-h-screen bg-studio-canvas text-slate-700 dark:text-slate-200">
-      <JsonLd blocks={comparatifJsonLd()} />
+      <JsonLd blocks={comparatifJsonLd(faq)} />
       <header className="border-b border-studio-border/50">
         <div className="mx-auto flex h-14 max-w-4xl items-center gap-4 px-4 sm:px-6">
           <Link href="/" className="me-auto flex items-center gap-2" aria-label={c.breadcrumbHome}>
@@ -187,10 +192,10 @@ export default function ComparatifPage() {
               </tbody>
             </table>
           </div>
-          <p>{c.pricing.payment}</p>
+          <p>{comparatifPayment(cardShown)}</p>
 
           <h2>{c.faqTitle}</h2>
-          {COMPARATIF_FAQ.map((entry) => (
+          {faq.map((entry) => (
             <section key={entry.question} data-testid="comparatif-faq">
               <h3>{entry.question}</h3>
               <p>{entry.answer}</p>

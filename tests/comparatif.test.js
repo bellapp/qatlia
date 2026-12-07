@@ -29,14 +29,20 @@ test('the page is served at its path, listed in the sitemap, canonical on itself
 });
 
 test('the FAQPage JSON-LD is the visible FAQ, word for word', () => {
-  const faq = comparatif.comparatifJsonLd().find((block) => block['@type'] === 'FAQPage');
-  assert.deepEqual(
-    faq.mainEntity.map((entry) => [entry.name, entry.acceptedAnswer.text]),
-    comparatif.COMPARATIF_FAQ.map((entry) => [entry.question, entry.answer])
-  );
-  // The page renders the same list, not a copy of it.
-  assert.match(read(PAGE), /COMPARATIF_FAQ\.map\(/);
-  assert.equal(comparatif.COMPARATIF_FAQ.length, 7);
+  for (const cardShown of [true, false]) {
+    const visible = comparatif.comparatifFaq(cardShown);
+    const faq = comparatif.comparatifJsonLd(visible).find((block) => block['@type'] === 'FAQPage');
+    assert.deepEqual(
+      faq.mainEntity.map((entry) => [entry.name, entry.acceptedAnswer.text]),
+      visible.map((entry) => [entry.question, entry.answer])
+    );
+    assert.equal(visible.length, 7);
+  }
+  // The page renders the same list it gives the JSON-LD, not a copy of it.
+  const page = read(PAGE);
+  assert.match(page, /const faq = comparatifFaq\(cardShown\);/);
+  assert.match(page, /comparatifJsonLd\(faq\)/);
+  assert.match(page, /\{faq\.map\(/);
 });
 
 test('the pack table shows the catalog prices in MAD, EUR and USD side by side', () => {
@@ -63,8 +69,32 @@ test('the QatliA price cell follows the currency, dirhams by default', () => {
 
 test('no answer, title or description claims to be the only or the best', () => {
   const BANNED = /\b(?:la seule|n°\s?1|number one|le meilleur|la meilleure)\b/i;
-  const texts = [comparatif.COMPARATIF_TITLE, comparatif.COMPARATIF_DESCRIPTION, ...comparatif.COMPARATIF_FAQ.map((entry) => entry.answer)];
+  const texts = [comparatif.COMPARATIF_TITLE, comparatif.COMPARATIF_DESCRIPTION, ...comparatif.comparatifFaq(true).map((entry) => entry.answer)];
   for (const text of texts) assert.doesNotMatch(text, BANNED, text);
+});
+
+test('the page names only the ways to pay that the credits page offers', () => {
+  for (const cardShown of [true, false]) {
+    const payment = comparatif.comparatifPayment(cardShown);
+    const answers = comparatif.comparatifFaq(cardShown).map((entry) => entry.answer);
+    // Wafacash is hidden on /credits (src/lib/billing/payment-methods.ts).
+    for (const line of [payment, ...answers]) assert.doesNotMatch(line, /wafa/i, line);
+    // « sans carte bancaire » at sign-up stays true either way: only the payment lines are checked.
+    const dirhams = comparatif.comparatifFaq(cardShown).find((entry) => entry.question === 'Peut-on payer en dirhams ?');
+    for (const line of [payment, dirhams.answer]) {
+      if (!cardShown) assert.doesNotMatch(line, /carte|Apple Pay|Google Pay/i, line);
+    }
+    assert.match(payment, /Cash Plus/);
+    assert.equal(/carte bancaire/.test(payment), cardShown);
+  }
+  // The page reads the same switch as /credits, from the environment.
+  assert.match(read(PAGE), /cardPaymentShown\(process\.env\.CARD_PAYMENT_SHOWN\)/);
+});
+
+test('the ICE is claimed for the quote only: the cut-plan PDF does not print it', () => {
+  const line = comparatif.COMPARATIF_CONTENT.qatlia.items.find((item) => /ICE/.test(item.text));
+  assert.match(line.text, /ICE et IF en plus sur le devis/);
+  assert.doesNotMatch(read('src/app/api/export-pdf/route.ts'), /\bice\b/i);
 });
 
 test('the French home footer links to the comparison', () => {

@@ -16,7 +16,7 @@ import { BankTransferDetails, WalletPaymentDetails, type BankTransferDetailsData
 import { checkoutErrorKey, creditPackLabelKeys } from '@/i18n/domain';
 import { LEGAL_DOCS, LEGAL_ROUTES } from '@/lib/legal';
 import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, VISION_CREDIT_COST } from '@/lib/billing/policy';
-import { RIB_SHOWN, CARD_PAYMENT_SHOWN } from '@/lib/billing/payment-methods';
+import { RIB_SHOWN } from '@/lib/billing/payment-methods';
 
 /** Payment providers are proper nouns, so they are interpolated, not translated. */
 const PAYMENT_PROVIDER_NAMES = { creem: 'Creem', stripe: 'Stripe' } as const;
@@ -41,6 +41,9 @@ export default function CreditsPage() {
   // Creem charges a euro account in euros only once the euro products exist.
   const [euroCard, setEuroCard] = useState(false);
   const [providerKnown, setProviderKnown] = useState(false);
+  // The owner's switch (CARD_PAYMENT_SHOWN in Vercel), sent by the server: the
+  // card stays hidden until it says so, and if it cannot be asked.
+  const [cardShown, setCardShown] = useState(false);
   const { currency } = useCurrency();
 
   const packs = PACK_IDS.map((id) => CREDIT_PACKS[id]);
@@ -54,6 +57,7 @@ export default function CreditsPage() {
         const data = await res.json();
         if (!cancelled && (data?.provider === 'creem' || data?.provider === 'stripe')) setCardProvider(data.provider);
         if (!cancelled) setEuroCard(data?.euroCard === true);
+        if (!cancelled) setCardShown(data?.cardShown === true);
       } catch { /* the cards keep their account-currency price */ } finally {
         if (!cancelled) setProviderKnown(true);
       }
@@ -492,11 +496,12 @@ export default function CreditsPage() {
                   </div>
                 </div>
 
-                {/* Card not activated yet (src/lib/billing/payment-methods.ts):
-                    the pack button opens the Cash Plus order instead. */}
+                {/* With the card hidden (CARD_PAYMENT_SHOWN, src/lib/billing/payment-methods.ts)
+                    the pack button opens the Cash Plus order instead. It waits
+                    for the server's answer, so a quick tap never picks the wrong path. */}
                 <button
-                  onClick={() => (CARD_PAYMENT_SHOWN ? handleCheckout(p.id) : handleManualOrder(p.id))}
-                  disabled={loadingPack === p.id || loadingPack === `manual-${p.id}`}
+                  onClick={() => (cardShown ? handleCheckout(p.id) : handleManualOrder(p.id))}
+                  disabled={!providerKnown || loadingPack === p.id || loadingPack === `manual-${p.id}`}
                   aria-label={t('creditsPage.chooseAria', { pack: packName })}
                   aria-busy={loadingPack === p.id || loadingPack === `manual-${p.id}`}
                   className={`w-full mt-6 py-3 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${
@@ -513,21 +518,21 @@ export default function CreditsPage() {
                     </>
                   ) : (
                     <>
-                      {CARD_PAYMENT_SHOWN
+                      {cardShown
                         ? <CreditCard className="w-4 h-4" aria-hidden="true" />
                         : <Smartphone className="w-4 h-4" aria-hidden="true" />}
                       {t('creditsPage.choose')}
                     </>
                   )}
                 </button>
-                {CARD_PAYMENT_SHOWN && showCardPrice && (
+                {cardShown && showCardPrice && (
                   <p className={`mt-1.5 text-center text-[11px] font-semibold ${tone.muted}`}>
                     <span dir="ltr" translate="no">{t('creditsPage.cardPrice', { price: formatPrice(packPrice(p, cardCurrency), cardCurrency) })}</span>
                   </p>
                 )}
                 {/* Transfer and cash go to a Moroccan account, in dirhams. Without
                     the card, the pack button above already is this path. */}
-                {CARD_PAYMENT_SHOWN && manualOffered && (
+                {cardShown && manualOffered && (
                 <button
                   onClick={() => handleManualOrder(p.id)}
                   disabled={loadingPack === `manual-${p.id}`}
@@ -549,7 +554,7 @@ export default function CreditsPage() {
         <div className="p-4 rounded-2xl bg-studio-panel/40 border border-studio-border flex flex-wrap items-center justify-between text-xs text-slate-600 dark:text-slate-400 gap-4">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-sky-400" aria-hidden="true" />
-            {CARD_PAYMENT_SHOWN && cardProvider ? (
+            {cardShown && cardProvider ? (
               <span>
                 {secureBefore}
                 <strong>{PAYMENT_PROVIDER_NAMES[cardProvider]}</strong>
