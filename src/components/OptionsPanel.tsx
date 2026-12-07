@@ -120,16 +120,18 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
     <div className={part === 'blade' ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 text-xs' : 'space-y-5 text-xs'}>
       {part !== 'rest' && (
       <>
-      <Tooltip text={t('options.kerf.tooltip')}>
-        <div className="flex-1 min-w-0 p-4 rounded-xl bg-studio-panel/50 border border-studio-border/70">
+      <div className="flex-1 min-w-0 p-4 rounded-xl bg-studio-panel/50 border border-studio-border/70">
           <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-brand-400/10 border border-brand-500/20 flex items-center justify-center">
-                <Scissors className="w-3.5 h-3.5 text-brand-400" />
-              </span>
-              <div><span className="block text-[11px] font-semibold text-slate-900 dark:text-white">{t('options.kerf.title')}</span>
-                <span className="block text-[10px] text-slate-500">{t('options.kerf.desc')}</span></div>
-            </div>
+            {/* The help bubble hangs on the title only, never over the slider. */}
+            <Tooltip text={t('options.kerf.tooltip')}>
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-lg bg-brand-400/10 border border-brand-500/20 flex items-center justify-center">
+                  <Scissors className="w-3.5 h-3.5 text-brand-400" />
+                </span>
+                <div><span className="block text-[11px] font-semibold text-slate-900 dark:text-white">{t('options.kerf.title')}</span>
+                  <span className="block text-[10px] text-slate-500">{t('options.kerf.desc')}</span></div>
+              </div>
+            </Tooltip>
             {/* The kerf figure and its SI unit read left-to-right in every locale. */}
             <span dir="ltr" className="shrink-0 px-2 py-1 rounded-lg bg-studio-field border border-studio-border font-mono font-bold text-sm text-brand-400 tabular-nums">{options.kerfWidth}<span className="text-[9px] text-slate-500 ms-0.5">{t('options.kerf.unit')}</span></span>
           </div>
@@ -140,19 +142,19 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
             className="w-full appearance-none h-1.5 rounded-full bg-studio-border cursor-pointer disabled:opacity-50"
             style={{ background: `linear-gradient(to right, #F5A623 ${kerfPercent}%, #1A2744 ${kerfPercent}%)` }} />
           <div dir="ltr" className="flex justify-between mt-1.5 text-[9px] font-mono text-slate-600"><span>0</span><span>5</span><span>{t('options.kerf.scaleMax')}</span></div>
-        </div>
-      </Tooltip>
+      </div>
       {onEdgeMarginChange && (
-        <Tooltip text={t('options.margin.tooltip')}>
-          <div className="flex-1 min-w-0 p-4 rounded-xl bg-studio-panel/50 border border-studio-border/70">
+        <div className="flex-1 min-w-0 p-4 rounded-xl bg-studio-panel/50 border border-studio-border/70">
             <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-lg bg-brand-400/10 border border-brand-500/20 flex items-center justify-center">
-                  <Frame className="w-3.5 h-3.5 text-brand-400" />
-                </span>
-                <div><span className="block text-[11px] font-semibold text-slate-900 dark:text-white">{t('options.margin.title')}</span>
-                  <span className="block text-[10px] text-slate-500">{t('options.margin.desc')}</span></div>
-              </div>
+              <Tooltip text={t('options.margin.tooltip')}>
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-lg bg-brand-400/10 border border-brand-500/20 flex items-center justify-center">
+                    <Frame className="w-3.5 h-3.5 text-brand-400" />
+                  </span>
+                  <div><span className="block text-[11px] font-semibold text-slate-900 dark:text-white">{t('options.margin.title')}</span>
+                    <span className="block text-[10px] text-slate-500">{t('options.margin.desc')}</span></div>
+                </div>
+              </Tooltip>
               {/* Like the kerf, the figure and its SI unit read left-to-right in every locale. */}
               <span dir="ltr" className="shrink-0 px-2 py-1 rounded-lg bg-studio-field border border-studio-border font-mono font-bold text-sm text-brand-400 tabular-nums">{edgeMarginMm}<span className="text-[9px] text-slate-500 ms-0.5">{t('options.kerf.unit')}</span></span>
             </div>
@@ -163,8 +165,7 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
               className="w-full appearance-none h-1.5 rounded-full bg-studio-border cursor-pointer disabled:opacity-50"
               style={{ background: `linear-gradient(to right, #F5A623 ${marginPercent}%, #1A2744 ${marginPercent}%)` }} />
             <div dir="ltr" className="flex justify-between mt-1.5 text-[9px] font-mono text-slate-600"><span>0</span><span>{MAX_EDGE_MARGIN_MM / 2}</span><span>{MAX_EDGE_MARGIN_MM} {t('options.kerf.unit')}</span></div>
-          </div>
-        </Tooltip>
+        </div>
       )}
       </>
       )}
@@ -202,14 +203,17 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
         icon={Lock}
         tooltip={t('options.grain.tooltip')} />
 
-      <Tooltip text={t('options.pricing.tooltip')}>
-        <div className="p-4 rounded-xl bg-studio-panel/50 border border-studio-border/70 space-y-3">
-          <div className="flex items-center gap-2">
-            <span className="w-7 h-7 rounded-lg bg-brand-400/10 border border-brand-500/20 flex items-center justify-center">
-              <Coins className="w-3.5 h-3.5 text-brand-400" />
-            </span>
-            <span className="block text-[11px] font-semibold text-slate-900 dark:text-white">{t('options.pricing.title')}</span>
-          </div>
+      <div className="p-4 rounded-xl bg-studio-panel/50 border border-studio-border/70 space-y-3">
+          {/* The help bubble hangs on the title only: on the whole card it
+              opened over the labour and edge fields while they were being filled. */}
+          <Tooltip text={t('options.pricing.tooltip')}>
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-lg bg-brand-400/10 border border-brand-500/20 flex items-center justify-center">
+                <Coins className="w-3.5 h-3.5 text-brand-400" />
+              </span>
+              <span className="block text-[11px] font-semibold text-slate-900 dark:text-white">{t('options.pricing.title')}</span>
+            </div>
+          </Tooltip>
 
           <div className="space-y-1.5">
             <span className="block text-[10px] text-slate-500">{t('options.pricing.laborLabel')}</span>
@@ -260,8 +264,7 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
               )}
             </div>
           )}
-        </div>
-      </Tooltip>
+      </div>
       </>
       )}
     </div>
