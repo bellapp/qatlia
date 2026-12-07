@@ -15,14 +15,14 @@
 - **Une seule PR, vers `main`**, branche `feat/demi-panneau`, worktree `.claude/worktrees/demi-panneau`. Avant chaque `git push`, vérifier que la PR n'est pas déjà fusionnée.
 - **Production en service** : case décochée, aucun plan, aucun prix, aucune empreinte de calcul ne change. Les tests existants restent verts ; 10 échecs dus aux fins de ligne existent déjà sur `main` (digests de benchmark, scripts de catalogue, scan Stripe) : comparer avec `main`, ne pas les corriger.
 - **Fins de ligne** : `git diff --stat` avant chaque commit ; un fichier LF ne doit pas devenir CRLF.
-- **Commandes** : lancer les tests depuis le worktree (`cd` seul dans son propre appel, puis `node --test tests/<fichier>.test.js`). Modifier les fichiers avec Edit/Write, jamais depuis le shell.
+- **Commandes** : les tests chargent les modules par un chemin relatif au dossier courant ; ils doivent tourner **depuis la racine du worktree**, sinon ils mélangent le code de `main` et celui de la branche. Un nouveau fichier de test construit ses chemins avec `path.join(__dirname, '..', 'src/...')`. Commande : `npm --prefix D:/01-Projects/21-qatlia/qatlia/.claude/worktrees/demi-panneau exec -- node --test tests/<fichier>.test.js` (voir « Lancer les tests » ci-dessous). Modifier les fichiers avec Edit/Write, jamais depuis le shell.
 - **Panneau J et mode 1D** : la case n'est pas proposée, et le moteur ignore l'option.
 - **Sens** (panneau simple, pris debout, grand côté en hauteur quel que soit le sens de saisie) : `vertical` garde le grand côté, `horizontal` le petit. Côté coupé = `(côté − lame) / 2`, arrondi à 0,01 cm. Panneau carré : `vertical` coupe la largeur.
 - **Sens par défaut** quand on coche la case : `vertical`.
 - **Prix du demi** : `roundCurrency(prix du panneau entier / 2)`, jamais un prix à la surface.
 - **Règle 7** : case cochée, le dernier panneau est toujours le demi ; ce qui n'y tient pas est non placé avec le motif `half_panel`.
 - **Textes** : mots simples, dans `fr`, `en`, `ar`. Ne jamais écrire ce qu'une action coûte en crédits.
-- **Commits** : terminer chaque message par `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`.
+- **Commits** : terminer chaque message par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
 
@@ -157,7 +157,7 @@ test('the first N - 1 panels are the unticked plan\'s', () => {
   const pieces = CUSTOMER_PIECES; // the 67-piece job of tests/remnant-whole.test.js, its sheet too
   const base = optimizeCutting2D(pieces, [CUSTOMER_SHEET], {});
   const half = optimizeCutting2D(pieces, [CUSTOMER_SHEET], { halfLastPanel: 'vertical' });
-  assert.deepEqual(half.sheets.slice(0, -1), base.sheets.slice(0, base.sheets.length - 1));
+  assert.deepEqual(half.sheets.slice(0, base.sheets.length - 1), base.sheets.slice(0, base.sheets.length - 1));
   assert.ok(half.sheets.length <= base.sheets.length);
   assert.equal(half.placedPieces.length + half.unplacedPieces.length, base.placedPieces.length + base.unplacedPieces.length);
   assertSoundPlan(half, CUSTOMER_SHEET);

@@ -34,7 +34,9 @@ function ensureTsExtensionRegistered() {
 }
 
 function loadTsModule(filePath) {
-  const absolutePath = path.resolve(filePath);
+  // From the project root, not the shell's folder: a test run from another
+  // checkout (a worktree) must load this checkout's sources, like its aliases.
+  const absolutePath = path.resolve(PROJECT_ROOT, filePath);
   const source = fs.readFileSync(absolutePath, 'utf8');
   const transpiled = transpile(source, absolutePath);
 
