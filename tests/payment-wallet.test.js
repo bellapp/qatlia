@@ -8,8 +8,9 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 // but only showed a RIB, so a customer at the counter did not know what to give.
 // The owner holds a wallet on the customer line: the phone number is all a
 // customer needs to pay.
-// 02/12/2026 (user decision): Cash Plus and bank transfer. The card is not
-// activated yet, and Wafacash is hidden (src/lib/billing/payment-methods.ts).
+// 02/12/2026 (user decision): Cash Plus and bank transfer. Wafacash is hidden
+// (src/lib/billing/payment-methods.ts).
+// 07/12/2026 (user decision): the card (Creem) is shown again.
 
 const support = loadTsModule('src/lib/support.ts');
 const methods = loadTsModule('src/lib/billing/payment-methods.ts');
@@ -61,10 +62,10 @@ test('the banner and step 1 name both Cash Plus and the bank transfer', () => {
   }
 });
 
-test('the card is hidden for now, the RIB is shown', () => {
-  assert.equal(methods.CARD_PAYMENT_SHOWN, false);
+test('the card is shown, and so is the RIB', () => {
+  assert.equal(methods.CARD_PAYMENT_SHOWN, true);
   assert.equal(methods.RIB_SHOWN, true);
-  // The pack button opens the Cash Plus order while the card is off.
+  // The pack button opens the card checkout; with the card off it would open the Cash Plus order.
   assert.match(page, /onClick=\{\(\) => \(CARD_PAYMENT_SHOWN \? handleCheckout\(p\.id\) : handleManualOrder\(p\.id\)\)\}/);
   // The card price, the second button and the card banner wait for the card.
   assert.match(page, /\{CARD_PAYMENT_SHOWN && showCardPrice && \(/);

@@ -67,6 +67,23 @@ test('no answer, title or description claims to be the only or the best', () => 
   for (const text of texts) assert.doesNotMatch(text, BANNED, text);
 });
 
+test('the page names only the ways to pay that the credits page offers', () => {
+  const { CARD_PAYMENT_SHOWN } = loadTsModule('src/lib/billing/payment-methods.ts');
+  const lines = [comparatif.COMPARATIF_CONTENT.pricing.payment, ...comparatif.COMPARATIF_FAQ.map((entry) => entry.answer)];
+  for (const line of lines) {
+    // Wafacash is hidden on /credits (src/lib/billing/payment-methods.ts).
+    assert.doesNotMatch(line, /wafa/i, line);
+    if (!CARD_PAYMENT_SHOWN) assert.doesNotMatch(line, /carte|Apple Pay|Google Pay/i, line);
+  }
+  assert.match(comparatif.COMPARATIF_CONTENT.pricing.payment, /Cash Plus/);
+});
+
+test('the ICE is claimed for the quote only: the cut-plan PDF does not print it', () => {
+  const line = comparatif.COMPARATIF_CONTENT.qatlia.items.find((item) => /ICE/.test(item.text));
+  assert.match(line.text, /ICE et IF en plus sur le devis/);
+  assert.doesNotMatch(read('src/app/api/export-pdf/route.ts'), /\bice\b/i);
+});
+
 test('the French home footer links to the comparison', () => {
   assert.match(read('src/app/landing-page.tsx'), /locale === 'fr' && \(\s*<Link href=\{COMPARATIF_PATH\}/);
 });

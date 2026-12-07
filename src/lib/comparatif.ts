@@ -198,7 +198,7 @@ export const COMPARATIF_CONTENT = {
       },
       { strong: 'Coupe guillotine.', text: ' Le rapport PDF donne le plan, les cotes et la nomenclature.' },
       { strong: 'Exports gratuits', text: ' : PDF, DXF, JSON, PNG et devis, plus un export CSV des mesures.' },
-      { strong: "Documents au nom de l'atelier", text: ' : logo, téléphone et ICE sur le plan de débit et le devis.' },
+      { strong: "Documents au nom de l'atelier", text: ' : logo, nom et téléphone sur le plan de débit et le devis ; ICE et IF en plus sur le devis.' },
       { strong: 'Devis', text: " avec main-d'œuvre (forfait ou au mètre de coupe) et chants comptés au prix du mètre saisi." },
     ] as RichLine[],
   },
@@ -216,7 +216,7 @@ export const COMPARATIF_CONTENT = {
     intro: `L'inscription est gratuite : ${SIGNUP_FREE_CREDITS} crédits offerts, sans carte bancaire. ${credit(VISION_CREDIT_COST)} = 1 analyse.`,
     headers: ['Pack', 'Crédits', 'Maroc', 'Europe', 'Autres pays'],
     payment:
-      'Paiement par carte bancaire (Visa, Mastercard), Apple Pay ou Google Pay. Au Maroc, aussi par virement bancaire ou en espèces (CashPlus, Wafacash).',
+      'Paiement par carte bancaire (Visa, Mastercard), Apple Pay ou Google Pay. Au Maroc, aussi en dirhams, par virement bancaire ou en espèces chez Cash Plus.',
   },
   faqTitle: 'Questions fréquentes',
   cta: {
@@ -259,7 +259,7 @@ export const COMPARATIF_FAQ: readonly FaqEntry[] = [
   {
     question: 'Peut-on payer en dirhams ?',
     answer:
-      'Oui, par virement bancaire ou en espèces (CashPlus, Wafacash). La carte bancaire est débitée en euros ou en dollars.',
+      'Oui, par virement bancaire ou en espèces chez Cash Plus. La carte bancaire est débitée en euros ou en dollars.',
   },
 ];
 
