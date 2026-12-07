@@ -366,7 +366,7 @@ test('pricing modes and edge sides map to translated labels', () => {
   const { LABOR_PRICING_MODE_KEYS, STOCK_PRICING_MODE_KEYS, EDGE_SIDE_KEYS } = loadDomain();
   const { LOCALES, translate } = loadI18n();
 
-  assert.deepEqual(Object.keys(LABOR_PRICING_MODE_KEYS).sort(), ['fixed', 'per_meter']);
+  assert.deepEqual(Object.keys(LABOR_PRICING_MODE_KEYS).sort(), ['fixed', 'per_meter', 'per_sheet']);
   assert.deepEqual(Object.keys(STOCK_PRICING_MODE_KEYS).sort(), ['per_m2', 'per_sheet']);
   assert.deepEqual(Object.keys(EDGE_SIDE_KEYS).sort(), ['bottom', 'left', 'right', 'top']);
 

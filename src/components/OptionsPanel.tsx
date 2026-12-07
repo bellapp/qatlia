@@ -222,6 +222,7 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
                 className="px-2 py-1.5 rounded-lg bg-studio-field border border-studio-border text-slate-700 dark:text-slate-200 text-[11px] outline-none disabled:opacity-50 [&>option]:bg-white [&>option]:text-slate-900 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100">
                 <option value="fixed">{t(LABOR_PRICING_MODE_KEYS.fixed)}</option>
                 <option value="per_meter">{t(LABOR_PRICING_MODE_KEYS.per_meter)}</option>
+                <option value="per_sheet">{t(LABOR_PRICING_MODE_KEYS.per_sheet)}</option>
               </select>
               <input type="number" min={0} step="0.5" disabled={disabled} value={laborPricing.value}
                 dir="ltr"

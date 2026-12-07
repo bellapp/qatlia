@@ -659,7 +659,14 @@ export async function POST(req: Request) {
                 `${fmtNumber(detail.labor.pricing.value, 2)} ${currency}/m`,
                 fmtMad(detail.labor.total),
               ]
-            : [cat.detail.laborFixed, '1', fmtMad(detail.labor.pricing.value), fmtMad(detail.labor.total)]
+            : detail.labor.pricing.mode === 'per_sheet'
+              ? [
+                  cat.detail.laborPerSheet,
+                  String(detail.labor.sheetCount ?? 0),
+                  `${fmtMad(detail.labor.pricing.value)} ${cat.detail.perPanel}`,
+                  fmtMad(detail.labor.total),
+                ]
+              : [cat.detail.laborFixed, '1', fmtMad(detail.labor.pricing.value), fmtMad(detail.labor.total)]
         );
       }
 

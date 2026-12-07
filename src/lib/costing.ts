@@ -137,8 +137,12 @@ export function computeEdgeCost(input: EdgeCostInput): number {
 // ─── Labor / cutting cost ───────────────────────────────────────────────────
 
 export interface LaborPricing {
-  mode: 'per_meter' | 'fixed';
-  /** MAD/metre (mode 'per_meter') or a flat MAD amount (mode 'fixed'). Must be >= 0. */
+  /**
+   * 'fixed': one amount for the project. 'per_meter': per metre of cut.
+   * 'per_sheet': per panel the plan uses (user request, 2026-12-07).
+   */
+  mode: 'per_meter' | 'fixed' | 'per_sheet';
+  /** MAD/metre ('per_meter'), MAD/panel ('per_sheet') or a flat MAD amount ('fixed'). Must be >= 0. */
   value: number;
 }
 
@@ -146,10 +150,13 @@ export interface LaborCostInput {
   pricing: LaborPricing;
   /** Required, and only meaningful, when `pricing.mode === 'per_meter'`. */
   cutLengthM?: number;
+  /** Panels the plan uses. Required, and only meaningful, when `pricing.mode === 'per_sheet'`. */
+  sheetCount?: number;
   /**
-   * Basis of `cutLengthM` when mode is 'per_meter'. Required in that case —
-   * a caller must say whether the cut length came from a real plan or a
-   * pre-plan projection. Ignored for 'fixed' (see `resolveLaborBasis`).
+   * Basis of `cutLengthM` / `sheetCount` when mode is 'per_meter' or
+   * 'per_sheet'. Required in those cases — a caller must say whether the
+   * quantity came from a real plan or a pre-plan projection. Ignored for
+   * 'fixed' (see `resolveLaborBasis`).
    */
   basis?: CostBasis;
 }
@@ -158,6 +165,13 @@ export function computeLaborCost(input: LaborCostInput): number {
   assertFiniteNonNegative(input.pricing.value, 'computeLaborCost', 'labor pricing value');
   if (input.pricing.mode === 'fixed') {
     return roundCurrency(input.pricing.value);
+  }
+  if (input.pricing.mode === 'per_sheet') {
+    if (input.sheetCount === undefined) {
+      throw new RangeError('computeLaborCost: sheetCount is required when pricing.mode is "per_sheet"');
+    }
+    assertNonNegativeInteger(input.sheetCount, 'computeLaborCost', 'sheetCount');
+    return roundCurrency(input.pricing.value * input.sheetCount);
   }
   if (input.cutLengthM === undefined) {
     throw new RangeError('computeLaborCost: cutLengthM is required when pricing.mode is "per_meter"');
@@ -169,13 +183,14 @@ export function computeLaborCost(input: LaborCostInput): number {
 /**
  * A flat project labor fee is an exact configured amount, not an
  * interpretation of anything — it is always reported 'measured'. A
- * per-metre fee is only as good as the cut length behind it, so the caller
- * must say explicitly whether that length was measured from a real plan.
+ * per-metre or per-panel fee is only as good as the cut length or panel
+ * count behind it, so the caller must say explicitly whether that quantity
+ * was measured from a real plan.
  */
 function resolveLaborBasis(input: LaborCostInput): CostBasis {
   if (input.pricing.mode === 'fixed') return 'measured';
   if (!input.basis) {
-    throw new RangeError('computeCostBreakdown: labor.basis is required when pricing.mode is "per_meter"');
+    throw new RangeError(`computeCostBreakdown: labor.basis is required when pricing.mode is "${input.pricing.mode}"`);
   }
   return input.basis;
 }

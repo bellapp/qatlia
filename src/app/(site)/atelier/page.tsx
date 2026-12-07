@@ -3364,12 +3364,23 @@ const commitPanelName = () => {
                           {hasLaborCharge(costDetail.labor) && (
                             <li className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
                               <span className="text-slate-700 dark:text-slate-200">
-                                {t(costDetail.labor.pricing.mode === 'per_meter' ? 'atelier.cost.detail.laborPerMeter' : 'atelier.cost.detail.laborFixed')}
+                                {t(
+                                  costDetail.labor.pricing.mode === 'per_meter'
+                                    ? 'atelier.cost.detail.laborPerMeter'
+                                    : costDetail.labor.pricing.mode === 'per_sheet'
+                                      ? 'atelier.cost.detail.laborPerSheet'
+                                      : 'atelier.cost.detail.laborFixed'
+                                )}
                               </span>
                               <span className="ms-auto flex items-baseline gap-3">
                                 {costDetail.labor.pricing.mode === 'per_meter' && (
                                   <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400" dir="ltr" translate="no">
                                     {t('atelier.cost.detail.perMeter', { length: detailNumber(costDetail.labor.cutLengthM ?? 0, 2), price: detailNumber(costDetail.labor.pricing.value, 2) })}
+                                  </span>
+                                )}
+                                {costDetail.labor.pricing.mode === 'per_sheet' && (
+                                  <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400" dir="ltr" translate="no">
+                                    {t('atelier.cost.detail.perPanel', { count: costDetail.labor.sheetCount ?? 0, price: detailNumber(costDetail.labor.pricing.value, 2) })}
                                   </span>
                                 )}
                                 <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums" dir="ltr" translate="no">{t('atelier.cost.amount',{ value: detailMoney(costDetail.labor.total) })}</span>
