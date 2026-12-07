@@ -135,6 +135,35 @@ test('the panels table: a line of 3 whole panels and a line for the half', async
   // 3 × 5,7824 + 2,8912 = 20,24 m² in all.
   assert.deepEqual(rowAfter(runs, 'Surface totale des panneaux', 2), ['Surface totale des panneaux', '20.24 m²']);
   assert.ok(!runs.includes('23.13 m²'), 'never four whole panels');
+  // The two lines of the table add up to that total.
+  assert.equal((17.35 + 2.89).toFixed(2), '20.24');
+});
+
+test('a plan of the half alone: no line of whole panels, 0,5 panel', async (t) => {
+  const POST = routeWith(t);
+  const body = (locale) => ({
+    projectName: 'Test',
+    material: 'mdf',
+    locale,
+    sheet: { width: 208, height: 278 },
+    result: {
+      sheetsUsed: 1,
+      wastePercentage: 50,
+      totalAreaUsed: 0.5,
+      totalAreaAvailable: 2.89,
+      offcuts: [],
+      placedPieces: [{ pieceNumber: 1, name: 'A', sheetIndex: 0, width: 100, height: 50, rotated: false, x: 0, y: 0 }],
+      halfPanel: { sheetIndex: 0, width: 104, height: 278, cut: 'vertical' },
+    },
+  });
+  const fr = await exportOf(POST, body('fr'));
+  assert.equal(fr.status, 200);
+  const runs = textRuns(fr.raw);
+  assert.ok(!runs.includes('Stock Brut'), 'no line of whole panels');
+  assert.deepEqual(rowAfter(runs, 'Demi-panneau', 4, runs.indexOf('Panneaux utilisés')), ['Demi-panneau', '278.0 × 104.0 cm', '1', '2.89 m²']);
+  assert.deepEqual(rowAfter(runs, 'Nombre de panneaux utilisés', 2), ['Nombre de panneaux utilisés', '0,5']);
+  const en = textRuns((await exportOf(POST, body('en'))).raw);
+  assert.deepEqual(rowAfter(en, 'Number of panels used', 2), ['Number of panels used', '0.5']);
 });
 
 test('the cut plans list: each drawing at its own size, its waste on its own area', async (t) => {
