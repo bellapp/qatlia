@@ -81,23 +81,28 @@ const EdgeCostInputSchema = z.object({
 });
 
 const LaborPricingSchema = z.object({
-  mode: z.enum(['per_meter', 'fixed']),
+  mode: z.enum(['per_meter', 'fixed', 'per_sheet']),
   value: rate(),
 });
 
-// `cutLengthM`/`basis` are only meaningful (and, per computeCostBreakdown,
-// only accepted) when `pricing.mode` is 'per_meter' — reject the mismatch
-// here with a clean 400 rather than let computeCostBreakdown throw a
-// RangeError deep inside PDF rendering.
+// `cutLengthM`/`sheetCount`/`basis` are only meaningful (and, per
+// computeCostBreakdown, only accepted) when `pricing.mode` is 'per_meter' /
+// 'per_sheet' — reject the mismatch here with a clean 400 rather than let
+// computeCostBreakdown throw a RangeError deep inside PDF rendering.
 const LaborCostInputSchema = z
   .object({
     pricing: LaborPricingSchema,
     cutLengthM: lengthM().optional(),
+    sheetCount: z.number().int().min(0).max(MAX_ARRAY_LEN).optional(),
     basis: CostBasisSchema.optional(),
   })
   .refine(
     (data) => data.pricing.mode !== 'per_meter' || (data.cutLengthM !== undefined && data.basis !== undefined),
     { message: 'cutLengthM and basis are required when labor pricing.mode is "per_meter"' }
+  )
+  .refine(
+    (data) => data.pricing.mode !== 'per_sheet' || (data.sheetCount !== undefined && data.basis !== undefined),
+    { message: 'sheetCount and basis are required when labor pricing.mode is "per_sheet"' }
   );
 
 export const CostBreakdownInputSchema = z.object({

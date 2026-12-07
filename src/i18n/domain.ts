@@ -81,6 +81,7 @@ export function edgeBandingLabelKey(presetId: string | null | undefined): Transl
 export const LABOR_PRICING_MODE_KEYS: Record<LaborPricing['mode'], TranslationKey> = {
   fixed: 'options.pricing.laborFixed',
   per_meter: 'options.pricing.laborPerMeter',
+  per_sheet: 'options.pricing.laborPerSheet',
 };
 
 export const STOCK_PRICING_MODE_KEYS: Record<StockPricing['mode'], TranslationKey> = {

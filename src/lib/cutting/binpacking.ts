@@ -2632,7 +2632,10 @@ export function optimizeCutting2D(
     labor:
       mergedOptions.laborPricing && mergedOptions.laborPricing.mode === 'per_meter'
         ? { pricing: mergedOptions.laborPricing, cutLengthM: totalM, basis: 'measured' }
-        : { pricing: mergedOptions.laborPricing ?? DEFAULT_LABOR_PRICING },
+        : mergedOptions.laborPricing && mergedOptions.laborPricing.mode === 'per_sheet'
+          ? // One charge per panel the plan actually uses.
+            { pricing: mergedOptions.laborPricing, sheetCount: finalPlan.sheets.length, basis: 'measured' }
+          : { pricing: mergedOptions.laborPricing ?? DEFAULT_LABOR_PRICING },
   };
   const costBreakdown = computeCostBreakdown(costBreakdownInput);
 

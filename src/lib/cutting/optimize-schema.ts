@@ -31,7 +31,7 @@ const StockPricingSchema = z.object({
   value: z.number().finite().min(0),
 });
 const LaborPricingSchema = z.object({
-  mode: z.enum(['per_meter', 'fixed']),
+  mode: z.enum(['per_meter', 'fixed', 'per_sheet']),
   value: z.number().finite().min(0),
 });
 

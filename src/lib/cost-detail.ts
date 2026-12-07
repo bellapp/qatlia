@@ -52,6 +52,8 @@ export interface LaborCostDetail {
   pricing: LaborPricing;
   /** Measured cut length, metres, when labour is priced per metre. */
   cutLengthM?: number;
+  /** Panels the plan uses, when labour is priced per panel. */
+  sheetCount?: number;
   total: number;
 }
 
@@ -122,6 +124,9 @@ export function buildCostDetail(input: CostBreakdownInput): CostDetail {
     pricing: input.labor.pricing,
     ...(input.labor.pricing.mode === 'per_meter' && input.labor.cutLengthM !== undefined
       ? { cutLengthM: input.labor.cutLengthM }
+      : {}),
+    ...(input.labor.pricing.mode === 'per_sheet' && input.labor.sheetCount !== undefined
+      ? { sheetCount: input.labor.sheetCount }
       : {}),
     total: computeLaborCost(input.labor),
   };
