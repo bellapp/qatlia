@@ -11,7 +11,7 @@ import {
 } from '@/lib/costing';
 import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
 import { clipToProfileZone, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleSide } from '@/lib/cutting/handle-panel';
-import { halfPanelSize, isHalfCut, type HalfCut } from '@/lib/cutting/half-panel';
+import { halfPanelPrice, halfPanelSize, isHalfCut, type HalfCut } from '@/lib/cutting/half-panel';
 
 // Single source of truth for supported material types, shared by the API
 // schema (enum validation) and the material library below, so neither can
@@ -377,11 +377,12 @@ export function repriceCostingInput(
   }
 ): CostBreakdownInput {
   const { sheet } = prices;
+  // A half panel line has the half's size, not the panel's: it is that
+  // panel's half by its material alone (a half needs exactly one stock entry).
   const isThisSheet = (line: SheetCostLine) =>
     !!sheet &&
     line.material === (sheet.material || 'mdf') &&
-    line.widthCm === sheet.width &&
-    line.heightCm === sheet.height;
+    (line.half === true || (line.widthCm === sheet.width && line.heightCm === sheet.height));
   // An older save may not say a piece's own size, or which colour a segment is.
   const recount = prices.placedPieces
     && input.edge.segments.every((segment) => segment.edgeId !== undefined)
@@ -397,7 +398,11 @@ export function repriceCostingInput(
         const { color: _previousColor, ...rest } = line;
         void _previousColor;
         const color = sheet.color?.trim().slice(0, 60);
-        return { ...rest, pricing: sheetPricing(sheet, undefined, prices.currency), ...(color ? { color } : {}) };
+        const wholePricing = sheetPricing(sheet, undefined, prices.currency);
+        const pricing: StockPricing = line.half === true
+          ? { mode: 'per_sheet', value: halfPanelPrice(wholePricing.value) }
+          : wholePricing;
+        return { ...rest, pricing, ...(color ? { color } : {}) };
       }),
     },
     edge: {
@@ -2696,16 +2701,26 @@ export function optimizeCutting2D(
   // panel (the artisan's price, else the catalog price of that panel; see
   // `sheetPricing`). This is 'measured' because it is derived from
   // the real plan (finalPlan.sheets), not a pre-optimization guess.
+  // The half panel costs half the whole one, never the price of its own area:
+  // the whole panel is the one stock entry (a half needs exactly one).
+  const wholePanelPricing = (): StockPricing => {
+    const whole = sheets[0];
+    const pricing = sheetPricing({ ...whole, material: whole.material || defaultMat }, mergedOptions.stockPricingOverrides, mergedOptions.currency);
+    return pricing.mode === 'per_m2' ? { mode: 'per_sheet', value: pricing.value * ((whole.width * whole.height) / 10000) } : pricing;
+  };
   const sheetCostLines: SheetCostLine[] = finalPlan.sheets.map((sheet) => ({
     areaM2: (sheet.width * sheet.height) / 10000,
     quantity: 1,
-    pricing: sheetPricing(sheet, mergedOptions.stockPricingOverrides, mergedOptions.currency),
+    pricing: sheet.half
+      ? { mode: 'per_sheet', value: halfPanelPrice(wholePanelPricing().value) }
+      : sheetPricing(sheet, mergedOptions.stockPricingOverrides, mergedOptions.currency),
     // Which panel this is, for the price detail (src/lib/cost-detail.ts) only.
     material: sheet.material,
     ...(sheet.label ? { label: sheet.label.slice(0, 80) } : {}),
     ...(sheet.color ? { color: sheet.color.slice(0, 60) } : {}),
     widthCm: sheet.width,
     heightCm: sheet.height,
+    ...(sheet.half ? { half: true } : {}),
   }));
 
   // Edge banding cost: derived from the pieces the packer actually placed

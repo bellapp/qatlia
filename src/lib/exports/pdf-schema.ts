@@ -62,6 +62,7 @@ const SheetCostLineSchema = z.object({
   color: displayText(60),
   widthCm: geometryValue().optional(),
   heightCm: geometryValue().optional(),
+  half: z.boolean().optional().catch(undefined),
 });
 
 const MaterialCostInputSchema = z.object({
