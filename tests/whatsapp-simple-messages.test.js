@@ -69,12 +69,14 @@ test('the menu sent again also invites the photo', () => {
 test('pricing keeps the packs, the gift and what a credit buys, in plain words', () => {
   for (const pack of Object.values(CREDIT_PACKS)) {
     assert.ok(COPY.pricing.fr.includes(`${pack.credits} crédits`), pack.id);
-    assert.ok(COPY.pricing.ar.includes(`${pack.credits} كريدي`), pack.id);
+    assert.ok(COPY.pricing.ar.includes(`${pack.credits} رصيد`), pack.id);
   }
   assert.ok(COPY.pricing.fr.includes(`${SIGNUP_FREE_CREDITS} crédits gratuits`));
-  assert.ok(COPY.pricing.ar.includes(`${SIGNUP_FREE_CREDITS} كريدي مجانا`));
+  assert.ok(COPY.pricing.ar.includes(`${SIGNUP_FREE_CREDITS} رصيد مجانا`));
   assert.ok(COPY.pricing.fr.includes(`${VISION_CREDIT_COST} crédit = 1 fiche lue + son plan de coupe`));
-  assert.ok(COPY.pricing.ar.includes(`${VISION_CREDIT_COST} كريدي = ورقة وحدة كتقرا + مخطط التقطيع ديالها`));
+  assert.ok(COPY.pricing.ar.includes(`${VISION_CREDIT_COST} رصيد = 1 ديبتاج: ورقة وحدة كتقرا + مخطط التقطيع ديالها`));
+  // Same word as the app in Arabic (« رصيد »), never « كريدي » (owner, 07/12/2026).
+  assert.ok(!COPY.pricing.ar.includes('كريدي'));
   assert.ok(COPY.pricing.fr.includes(SITE_LINKS.fr));
   assert.ok(COPY.pricing.ar.includes(SITE_LINKS.ar));
   // Title, gift, what a credit buys, the packs heading, the packs, the link.

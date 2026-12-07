@@ -174,8 +174,14 @@ test('once the advisor link went out, the robot answer no longer offers the advi
   assert.ok(ADVISOR_LINK_SENT_NOTE.includes('ne lui propose pas le conseiller'));
 });
 
-test('darija in Latin letters says kridi, never Arabic letters in the middle', () => {
-  assert.ok(buildSystemPrompt('coexistence').includes('« kridi »'));
+test('credits are « رصيد » in Arabic letters and « rassid » in Latin letters, like the app', () => {
+  const prompt = buildSystemPrompt('coexistence');
+  assert.ok(prompt.includes('appelle toujours les crédits « رصيد »'));
+  assert.ok(prompt.includes('jamais « كريدي »'));
+  assert.ok(prompt.includes('« rassid »'));
+  // A credit is one débitage: one sheet read and its cutting plan (owner, 07/12/2026).
+  assert.ok(prompt.includes('1 رصيد = 1 ديبتاج'));
+  assert.ok(!prompt.includes('« kridi »'));
 });
 
 test('the assistant is told when the advisor link was already given', async () => {

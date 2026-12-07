@@ -72,7 +72,7 @@ const PACK_LINES_FR = Object.values(CREDIT_PACKS)
   .map((pack) => `• ${pack.credits} crédits : ${formatMAD(pack.priceMAD)}`)
   .join('\n');
 const PACK_LINES_AR = Object.values(CREDIT_PACKS)
-  .map((pack) => `• ${pack.credits} كريدي بـ ${pack.priceMAD} درهم`)
+  .map((pack) => `• ${pack.credits} رصيد بـ ${pack.priceMAD} درهم`)
   .join('\n');
 
 /** A tappable reply button. Its id is the menu digit, so a tap is routed exactly like typing it. */
@@ -278,8 +278,8 @@ ${PACK_LINES_FR}
 
 👉 ${SITE_LINKS.fr}`,
     ar: `💰 الأثمنة
-🎁 ${SIGNUP_FREE_CREDITS} كريدي مجانا ملي كتسجل.
-${VISION_CREDIT_COST} كريدي = ورقة وحدة كتقرا + مخطط التقطيع ديالها.
+🎁 ${SIGNUP_FREE_CREDITS} رصيد مجانا ملي كتسجل.
+${VISION_CREDIT_COST} رصيد = 1 ديبتاج: ورقة وحدة كتقرا + مخطط التقطيع ديالها.
 
 الباقات، بلا اشتراك:
 ${PACK_LINES_AR}
