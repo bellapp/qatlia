@@ -34,6 +34,7 @@ import { assistantBudgetMs, hearVoice } from '@/lib/whatsapp/voice';
 import { waitForPhotoRead } from '@/lib/whatsapp/read-wait';
 import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } from '@/lib/whatsapp/assistant';
 import { handleTypedList } from '@/lib/whatsapp/typed-list';
+import { handlePanelChange } from '@/lib/whatsapp/panel-change';
 import { latestPhotoRead, photoReadRunning } from '@/lib/whatsapp/photo-store';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { sendImage } from '@/lib/whatsapp/send';
@@ -556,6 +557,22 @@ async function answerWithAssistant(
   if (readWait !== 'none' && (await overtaken(db, waId, input.wamid))) return;
 
   const history = await recentHistory(db, waId, HISTORY_MESSAGES, input.wamid);
+
+  // A panel size typed after the plan: the same pieces planned on it (A,
+  // 07/12/2026: « Paneau 130/280 », then « بدليه نتا »). Not while a photo is
+  // still being read: its plan would change under it.
+  if (readWait !== 'running') {
+    const changed = await handlePanelChange({
+      db,
+      waId,
+      text: input.message,
+      lang,
+      now,
+      deliver: (text, kind) => deliver(db, config, waId, text, kind),
+      deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
+    });
+    if (changed !== 'fallback') return;
+  }
 
   // Measurements typed (or said) instead of a photo: read like a sheet, the
   // plan card goes out. Nothing read: the assistant answers as before. After

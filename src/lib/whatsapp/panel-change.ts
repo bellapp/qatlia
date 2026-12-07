@@ -1,0 +1,110 @@
+/**
+ * A panel size typed after the plan: the same pieces planned again on it.
+ *
+ * 05–07/12/2026, 6 prospects of 61 plans typed their own panel after a plan
+ * on the default 278 × 208 (« Paneau 130/280 », « 305*185 », « الوحات ديال 280
+ * على122 », « اللوحة فيها 280 على 210 mdf ديال 18 »). They were sent to the
+ * atelier; A answered « بدليه نتا ». Owner's go (07/12/2026): the plan is made
+ * again here. It is the same sheet, read once: no other read is spent, the
+ * link keeps its 24 hours, and a new list still goes to the atelier.
+ *
+ * Outcomes for the webhook:
+ * - 'handled': the new plan went out;
+ * - 'silent': another panel typed at once changed the read first, its plan is on the way;
+ * - 'fallback': not a panel size, or no plan to change: the message goes on as before.
+ */
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Lang } from '@/lib/whatsapp/copy';
+import type { ReadSheet } from '@/lib/vision/read-cut-list';
+import { newPhotoCode, plannedPhotoRead, replanPhotoRead } from '@/lib/whatsapp/photo-store';
+import { BOT_PLAN_MAX_PIECES, summarizeCutList } from '@/lib/whatsapp/photo-summary';
+import { planMessages, sendPlan, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
+import type { PlanCard } from '@/lib/whatsapp/send';
+
+export type PanelChangeOutcome = 'handled' | 'silent' | 'fallback';
+
+/** A size, with its decimals: « 280 », « 2440 », « 2,80 ». */
+const SIZE = String.raw`\d+(?:[.,]\d+)?`;
+/** Two sizes: « 280x122 », « 130/280 », « 280 على 210 », « 244 sur 122 ». */
+const PAIR = new RegExp(String.raw`(${SIZE})\s*(?:x|×|\*|/|على|sur)\s*(${SIZE})`, 'gi');
+/** Three sizes in a row (« 280x122x4 »): a piece and its count, never a panel. */
+const TRIPLE = new RegExp(String.raw`${SIZE}\s*(?:x|×|\*|/)\s*${SIZE}\s*(?:x|×|\*|/)\s*${SIZE}`, 'i');
+/** A thickness (« mdf ديال 18 ») may come with the size; any larger number makes it something else. */
+const THICKNESS_MAX = 40;
+
+/** Prices (« 250/200 درهم ») are never sizes. */
+const MONEY = /درهم|ثمن|فلوس|\bdh\b|\bdhs\b|\bmad\b|prix/i;
+
+/** In cm: millimetres (2440) and metres (2,80) brought back. */
+function toCm(raw: string): number {
+  const value = Number(raw.replace(',', '.'));
+  if (value >= 1000) return value / 10;
+  if (value < 10) return value * 100;
+  return value;
+}
+
+/**
+ * The one panel size a message gives, in a sentence or alone; null for
+ * anything else. A panel as panelSizeAlone (src/lib/whatsapp/router.ts) takes
+ * it: the long side 240 to 310 cm, the short one 120 to 215 cm. Said's « عندي
+ * 210* 140 » (07/12/2026), a piece or a panel, is neither.
+ */
+export function panelSizeInMessage(text: string): ReadSheet | null {
+  if (TRIPLE.test(text) || MONEY.test(text)) return null;
+  const pairs = Array.from(text.matchAll(PAIR));
+  if (pairs.length !== 1) return null;
+  const [whole, first, second] = pairs[0];
+  const others = text.replace(whole, ' ').match(new RegExp(SIZE, 'g')) ?? [];
+  if (others.some((other) => Number(other.replace(',', '.')) > THICKNESS_MAX)) return null;
+  const [a, b] = [toCm(first), toCm(second)];
+  const height = Math.max(a, b);
+  const width = Math.min(a, b);
+  if (height < 240 || height > 310 || width < 120 || width > 215) return null;
+  return { height, width };
+}
+
+const samePanel = (a: ReadSheet, b: ReadSheet) =>
+  (a.height === b.height && a.width === b.width) || (a.height === b.width && a.width === b.height);
+
+const describe = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error');
+
+export async function handlePanelChange(input: {
+  db: SupabaseClient;
+  waId: string;
+  /** This message only: a panel typed earlier was answered already. */
+  text: string;
+  lang: Lang;
+  now: Date;
+  deliver: (text: string, kind: PhotoMessageKind) => Promise<boolean>;
+  deliverImage?: (link: string, caption: string, kind: PhotoMessageKind, card: PlanCard) => Promise<boolean>;
+}): Promise<PanelChangeOutcome> {
+  const { db, waId, lang, now, deliver, deliverImage } = input;
+  const panel = panelSizeInMessage(input.text);
+  if (!panel) return 'fallback';
+
+  let read;
+  try {
+    read = await plannedPhotoRead(db, waId, now);
+  } catch (error) {
+    console.error('[whatsapp] panel change: read lookup failed', describe(error));
+    return 'fallback';
+  }
+  if (!read || samePanel(read.panel, panel)) return 'fallback';
+  // Over this the bot never planned the list: the atelier does.
+  if (read.pieces.reduce((sum, p) => sum + p.quantity, 0) > BOT_PLAN_MAX_PIECES) return 'fallback';
+
+  try {
+    const summary = summarizeCutList(read.pieces, panel);
+    if (summary.sheetsUsed === 0) return 'fallback';
+    const code = newPhotoCode();
+    const changed = await replanPhotoRead(db, read.id, { previousCode: read.code, code, sheet: panel, summary });
+    if (!changed) return 'silent';
+    await sendPlan(planMessages(lang, summary, read.pieces, code), deliver, deliverImage);
+    console.log('[whatsapp] plan made again on a typed panel');
+    return 'handled';
+  } catch (error) {
+    console.error('[whatsapp] panel change failed', describe(error));
+    return 'fallback';
+  }
+}

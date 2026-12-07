@@ -6,7 +6,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 // the plan computed on the panel stated on the sheet, or the atelier's
 // default 278 × 208, always named; the first lines; the link.
 
-const { summarizeCutList, photoLink, photoResultText, plausiblePanel, usablePieces } = loadTsModule('src/lib/whatsapp/photo-summary.ts');
+const { summarizeCutList, photoLink, photoResultText, photoResultCaption, photoResultCard, plausiblePanel, usablePieces } = loadTsModule('src/lib/whatsapp/photo-summary.ts');
 const { PHOTO_COPY, ATELIER_LINK } = loadTsModule('src/lib/whatsapp/copy.ts');
 
 const piece = (height, width, quantity = 1, name = '') => ({ name, height, width, quantity });
@@ -52,6 +52,32 @@ test('French reply : counts, panel, first five lines, the rest counted, the link
   assert.match(text, /Côté G 41,8 × 38 ×1 · Pièce 2 41,8 × 38 ×1 · Pièce 3 41,8 × 38 ×1 · Pièce 4 41,8 × 38 ×1 · Pièce 5 41,8 × 38 ×1 … \(\+9 autres\)/);
   assert.ok(text.endsWith(LINK));
   assert.doesNotMatch(text, /plus grande/);
+});
+
+// 05–07/12/2026: 6 prospects of 61 typed their own panel after a plan on the
+// default one. The card now asks for it in one line (owner's go, 07/12/2026),
+// and a panel typed back gets its plan (src/lib/whatsapp/panel-change.ts).
+test('a plan on the default or a fitted panel invites the person to type their own panel', () => {
+  const standard = { pieceCount: 4, lineCount: 1, sheetsUsed: 1, wastePercent: 30, sheet: { height: 278, width: 208 }, unplaced: 0 };
+  const fitted = { ...standard, sheet: { height: 280, width: 207 }, fitted: true };
+  for (const summary of [standard, fitted]) {
+    const ar = photoResultCard('ar', summary, LINK).body;
+    assert.match(ar, /📐 اللوحة ديالك فيها قياس آخر؟ كتبو ليا هنا، بحال ⁦280x122⁩/);
+    assert.doesNotMatch(ar, /فالورشة/);
+    const fr = photoResultCard('fr', summary, LINK).body;
+    assert.match(fr, /📐 Votre panneau a une autre taille \? Écrivez-la ici, par ex\. 280x122/);
+    assert.doesNotMatch(fr, /atelier/);
+    assert.match(photoResultText('ar', summary, [piece(100, 100, 4)], LINK), /كتبو ليا هنا/);
+    assert.match(photoResultCaption('fr', summary, LINK), /Écrivez-la ici/);
+  }
+  assert.match(photoResultCard('ar', standard, LINK).body, /\(لوحة عادية\)/);
+  assert.match(photoResultCard('fr', fitted, LINK).body, /\(panneau 280×207 choisi pour la longueur des pièces\)/);
+});
+
+test('a panel written on the sheet or typed by the person: no invitation', () => {
+  const stated = { pieceCount: 4, lineCount: 1, sheetsUsed: 2, wastePercent: 30, sheet: { height: 280, width: 122 }, unplaced: 0 };
+  assert.doesNotMatch(photoResultCard('ar', stated, LINK).body, /📐/);
+  assert.doesNotMatch(photoResultCard('fr', stated, LINK).body, /📐/);
 });
 
 test('French singular forms and a stated panel', () => {

@@ -298,6 +298,78 @@ test('photoReadRunning: a reading row of this number younger than 2 minutes', as
   assert.equal(await photoReadRunning(fake.client, WA, NOW), false);
 });
 
+// A panel size typed after the plan (A, Jawad, omarhabbas535, 05–07/12/2026:
+// « Paneau 130/280 », then « بدليه نتا »): the same pieces are planned again
+// on that panel. The stored read gives its pieces and the panel it was planned on.
+test('plannedPhotoRead: the pieces and panel of the number\'s read, while its link is valid', async () => {
+  const { plannedPhotoRead } = store;
+  const fake = createFakeSupabase();
+  const pieces = [{ name: '', height: 100, width: 100, quantity: 4 }];
+  const valid = {
+    id: 'r0',
+    code: 'abcdefghjk',
+    expires_at: new Date(NOW.getTime() + MIN).toISOString(),
+    pieces,
+    summary: { pieceCount: 4, sheet: { height: 278, width: 208 } },
+  };
+  fake.state.tables[TABLE] = [valid];
+  assert.deepEqual(await plannedPhotoRead(fake.client, WA, NOW), {
+    id: 'r0',
+    code: 'abcdefghjk',
+    pieces,
+    panel: { height: 278, width: 208 },
+  });
+  const call = fake.state.fromCalls[0];
+  assert.ok(has(call, 'eq', 'wa_id', WA));
+  assert.ok(has(call, 'eq', 'status', 'ok'));
+
+  for (const gone of [
+    { ...valid, expires_at: new Date(NOW.getTime() - MIN).toISOString() },
+    { ...valid, pieces: null },
+    { ...valid, summary: { pieceCount: 4 } },
+    { ...valid, code: null },
+  ]) {
+    fake.state.tables[TABLE] = [gone];
+    assert.equal(await plannedPhotoRead(fake.client, WA, NOW), null);
+  }
+  fake.state.tables[TABLE] = [];
+  assert.equal(await plannedPhotoRead(fake.client, WA, NOW), null);
+});
+
+test('replanPhotoRead: a new code, panel and summary on the same read, its expiry kept, the old picture removed', async () => {
+  const { replanPhotoRead } = store;
+  const fake = createFakeSupabase();
+  const removed = [];
+  fake.client.storage = { from: (bucket) => ({ remove: async (paths) => (removed.push({ bucket, paths }), { data: [], error: null }) }) };
+  fake.state.tables[TABLE] = [{ id: 'r0' }];
+  const summary = { pieceCount: 4, lineCount: 1, sheetsUsed: 2, wastePercent: 30, sheet: { height: 280, width: 122 }, unplaced: 0 };
+  const changed = await replanPhotoRead(fake.client, 'r0', {
+    previousCode: 'abcdefghjk',
+    code: 'n3wcode789',
+    sheet: { height: 280, width: 122 },
+    summary,
+  });
+  assert.equal(changed, true);
+  const [update] = fake.ops(TABLE, 'update').map(([row]) => row);
+  assert.deepEqual(update, { code: 'n3wcode789', sheet: { height: 280, width: 122 }, summary });
+  const call = fake.state.fromCalls[0];
+  assert.ok(has(call, 'eq', 'id', 'r0'));
+  // Only if the read still has the code the plan was made from: two panels typed at once change it once.
+  assert.ok(has(call, 'eq', 'code', 'abcdefghjk'));
+  assert.deepEqual(removed, [{ bucket: 'whatsapp-plans', paths: ['abcdefghjk.jpg'] }]);
+
+  // The read changed meanwhile: nothing updated, nothing removed.
+  const other = createFakeSupabase();
+  const otherRemoved = [];
+  other.client.storage = { from: () => ({ remove: async (paths) => (otherRemoved.push(paths), { data: [], error: null }) }) };
+  other.state.tables[TABLE] = [];
+  assert.equal(
+    await replanPhotoRead(other.client, 'r0', { previousCode: 'abcdefghjk', code: 'n3wcode789', sheet: { height: 280, width: 122 }, summary }),
+    false,
+  );
+  assert.deepEqual(otherRemoved, []);
+});
+
 // A stored plan picture (src/lib/whatsapp/plan-picture-store.ts) goes with its
 // read: the purge of expired reads removes the files of their codes.
 test('the purge of expired reads removes their stored plan pictures', async () => {

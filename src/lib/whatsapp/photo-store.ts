@@ -280,6 +280,64 @@ export async function latestPhotoRead(
   return { pieceCount, code: valid ? row.code : null };
 }
 
+/** A read whose plan can be made again on another panel: its pieces, and the panel of its current plan. */
+export interface PlannedRead {
+  id: string;
+  code: string;
+  pieces: ReadPiece[];
+  panel: ReadSheet;
+}
+
+/**
+ * The number's read while its link is valid, with what a new plan needs; null
+ * when there is none, it expired, or its pieces were purged. For a panel size
+ * typed after the plan (src/lib/whatsapp/panel-change.ts).
+ */
+export async function plannedPhotoRead(db: SupabaseClient, waId: string, now: Date): Promise<PlannedRead | null> {
+  const found = await db
+    .from(TABLE)
+    .select('id, code, expires_at, pieces, summary')
+    .eq('wa_id', waId)
+    .eq('status', 'ok')
+    .order('created_at', { ascending: false })
+    .limit(1);
+  check(found.error, 'planned read');
+  const row = ((found.data ?? []) as Array<{
+    id: string;
+    code: string | null;
+    expires_at: string | null;
+    pieces: ReadPiece[] | null;
+    summary: { sheet?: ReadSheet } | null;
+  }>)[0];
+  if (!row || !row.code || !row.expires_at || Date.parse(row.expires_at) <= now.getTime()) return null;
+  const panel = row.summary?.sheet;
+  if (!Array.isArray(row.pieces) || !panel) return null;
+  return { id: row.id, code: row.code, pieces: row.pieces, panel };
+}
+
+/**
+ * The same read planned on another panel: a new code (the old link and its
+ * stored picture would show the old plan from caches), the panel and the
+ * summary; its expiry stays. Only while the read still has `previousCode`:
+ * false when it changed meanwhile, and nothing is touched.
+ */
+export async function replanPhotoRead(
+  db: SupabaseClient,
+  id: string,
+  change: { previousCode: string; code: string; sheet: ReadSheet; summary: PhotoSummary },
+): Promise<boolean> {
+  const { data, error } = await db
+    .from(TABLE)
+    .update({ code: change.code, sheet: change.sheet, summary: change.summary })
+    .eq('id', id)
+    .eq('code', change.previousCode)
+    .select('id');
+  check(error, 'replan');
+  if ((data ?? []).length === 0) return false;
+  await removePlanPictures(db, [change.previousCode]);
+  return true;
+}
+
 /**
  * Whether a read of this number started less than STALE_READING_MS ago and
  * has not ended: a message sent meanwhile waits for it (src/lib/whatsapp/read-wait.ts).
