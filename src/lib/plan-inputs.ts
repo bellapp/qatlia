@@ -57,6 +57,8 @@ export function planInputsKey({ pieces, sheets, options, cutMode }: PlanInputs):
     options.kerfWidth, !!options.singleSheetOnly, !!options.considerMaterial, !!options.edgeBanding, !!options.grainDirection,
     options.optimizationPriority, options.minReusableOffcutWidth ?? null, options.minReusableOffcutHeight ?? null,
     options.laborPricing ?? null,
+    // Only when ticked: the key of a project without a half panel does not change.
+    ...(options.halfLastPanel ? ['half', options.halfLastPanel] : []),
   ];
   return digest(JSON.stringify([pieceKeys.sort(), sheetKeys, optionKey, cutMode]));
 }

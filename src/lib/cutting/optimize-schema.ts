@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MATERIAL_TYPE_VALUES, OPTIMIZATION_PRIORITY_VALUES } from './binpacking';
+import { HALF_CUTS } from './half-panel';
 
 // Reasonable upper bounds on request geometry/cardinality so a malformed or
 // abusive payload fails fast at the API boundary (a clear 400) instead of
@@ -117,6 +118,8 @@ export const OptimizeSchema = z.object({
     edgeBandPricePerM: z.number().finite().min(0).max(MAX_UNIT_PRICE).optional(),
     // The account currency the catalog prices are converted to (absent: MAD).
     currency: z.enum(['MAD', 'EUR', 'USD']).optional(),
+    // End the plan with half a panel, cut this way (see cutting/half-panel.ts).
+    halfLastPanel: z.enum(HALF_CUTS).optional(),
   }).passthrough().optional(),
 }).refine((data) => data.sheet !== undefined || (data.sheets !== undefined && data.sheets.length > 0), {
   message: 'Either `sheet` or a non-empty `sheets` array must be provided',
