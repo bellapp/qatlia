@@ -18,6 +18,7 @@ import { en } from '@/i18n/messages/en';
 import { SELECTABLE_LOCALES, translate } from '@/i18n';
 import { SUPPORT_EMAIL, SUPPORT_PHONE_E164 } from '@/lib/support';
 import type { AppCurrency } from '@/lib/currency';
+import { COMPARATIF_PATH } from '@/lib/comparatif-path';
 
 export const SITE_URL = 'https://qatlia.ma';
 export const SITE_NAME = 'QatliA';
@@ -62,7 +63,7 @@ export const LANDING_ALTERNATES = {
 };
 
 /** Public, indexable routes. Everything behind a login stays out of the sitemap. */
-export const PUBLIC_ROUTES = [LANDING_PATHS.fr, LANDING_PATHS.ar, LANDING_PATHS.en, '/terms', '/privacy', '/refund'] as const;
+export const PUBLIC_ROUTES = [LANDING_PATHS.fr, LANDING_PATHS.ar, LANDING_PATHS.en, COMPARATIF_PATH, '/terms', '/privacy', '/refund'] as const;
 
 /** Routes crawlers have no reason to fetch: APIs, account and admin screens. */
 export const PRIVATE_ROUTES = ['/api/', '/admin', '/account', '/auth/', '/signup', '/history', '/panels', '/credits/success'] as const;
