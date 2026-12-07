@@ -372,6 +372,11 @@ export const fr = {
       handleBadge: 'Poignée J',
       handleProfileWidth: 'Largeur du profil ({unit})',
       handleProfileWidthError: 'Entre {min} et {max} {unit}, et moins de la moitié de la largeur du panneau.',
+      halfToggle: 'Débitage avec demi-panneau',
+      halfToggleAria: 'Le dernier panneau du plan est un demi-panneau',
+      halfCutAria: 'Sens du demi-panneau',
+      halfHorizontal: 'Horizontal',
+      halfVertical: 'Vertical',
       heightLabel: 'Hauteur (Y) — {unit}',
       widthLabel: 'Largeur (X) — {unit}',
       lengthLabel: 'Longueur ({unit})',
@@ -417,6 +422,9 @@ export const fr = {
       amount: '{value} {currency}',
       bannerMeta: '{meters} m linéaires de coupe · {sheets}',
       sheetsCount: { one: '{count} panneau', many: '{count} panneaux' },
+      // The plan ends with a half panel: {count} is the whole panels before it.
+      sheetsCountHalf: { one: '{count} panneau et demi', many: '{count} panneaux et demi' },
+      sheetsCountHalfOnly: 'un demi-panneau',
       breakdownTitle: 'Estimation du coût',
       panels: 'Panneaux',
       edges: 'Chants',
@@ -425,6 +433,7 @@ export const fr = {
       detail: {
         title: 'Détail du prix',
         panel: 'Panneau',
+        halfPanel: 'Demi-panneau',
         edge: 'Chant',
         laborFixed: 'Main d’œuvre (forfait)',
         laborPerMeter: 'Main d’œuvre (au mètre de coupe)',
@@ -450,6 +459,8 @@ export const fr = {
       noStock: 'pas assez de panneaux en stock',
       more: '+ {count} autres pièces non placées',
       handleBothSides: 'hauteur aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées. Si la poignée est sur le grand côté, écrivez cette mesure en second.',
+      halfPanel: 'ne tient pas sur le demi-panneau',
+      halfPanelHint: 'Décochez « Débitage avec demi-panneau » pour les placer sur un panneau entier.',
     },
     plan: {
       sheetTab: 'Panneau {index}',
@@ -463,6 +474,7 @@ export const fr = {
       edgeLegend: 'Chant à plaquer',
       edgeToggle: 'Afficher et imprimer les chants',
       handlePanel: 'Panneau à poignée J',
+      halfPanel: 'Demi-panneau',
     },
     // « Voir sur le plan »: the bar over the plan while a piece is located.
     locate: {

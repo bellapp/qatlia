@@ -328,6 +328,11 @@ export const en: Catalog = {
       handleBadge: 'J handle',
       handleProfileWidth: 'Profile width ({unit})',
       handleProfileWidthError: 'Between {min} and {max} {unit}, and less than half the panel width.',
+      halfToggle: 'Cut with a half panel',
+      halfToggleAria: 'The last panel of the plan is a half panel',
+      halfCutAria: 'Direction of the half panel',
+      halfHorizontal: 'Horizontal',
+      halfVertical: 'Vertical',
       heightLabel: 'Height (Y) — {unit}',
       widthLabel: 'Width (X) — {unit}',
       lengthLabel: 'Length ({unit})',
@@ -373,6 +378,9 @@ export const en: Catalog = {
       amount: '{value} {currency}',
       bannerMeta: '{meters} linear m of cutting · {sheets}',
       sheetsCount: { one: '{count} panel', many: '{count} panels' },
+      // The plan ends with a half panel: {count} is the whole panels before it.
+      sheetsCountHalf: { one: '{count}½ panels', many: '{count}½ panels' },
+      sheetsCountHalfOnly: 'half a panel',
       breakdownTitle: 'Cost estimate',
       panels: 'Panels',
       edges: 'Edging',
@@ -381,6 +389,7 @@ export const en: Catalog = {
       detail: {
         title: 'Price detail',
         panel: 'Panel',
+        halfPanel: 'Half panel',
         edge: 'Edge banding',
         laborFixed: 'Labour (flat fee)',
         laborPerMeter: 'Labour (per metre of cut)',
@@ -406,6 +415,8 @@ export const en: Catalog = {
       noStock: 'not enough stock panels',
       more: '+ {count} more unplaced pieces',
       handleBothSides: "height equal to or more than the panel's width: it would touch both handles. If the handle is on the long side, enter that measure second.",
+      halfPanel: 'does not fit on the half panel',
+      halfPanelHint: 'Untick “Cut with a half panel” to place them on a whole panel.',
     },
     plan: {
       sheetTab: 'Sheet {index}',
@@ -419,6 +430,7 @@ export const en: Catalog = {
       edgeLegend: 'Edge to band',
       edgeToggle: 'Show and print edge banding',
       handlePanel: 'Panel with J handle',
+      halfPanel: 'Half panel',
     },
     locate: {
       barAria: 'Piece found on the plan',

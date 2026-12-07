@@ -37,9 +37,10 @@ test('the two bands sit at x=0 and at the right edge, as wide as the plan says, 
   assert.match(block, /x="0"/);
   // planBandWidth is planProfileWidth(result), read once above the JSX.
   assert.match(SOURCE, /const planBandWidth = result \? planProfileWidth\(result\) : 0;/);
-  assert.match(block, /x=\{activeSheet\.width - planBandWidth\}/);
+  // planSheetSize: the sheet as drawn (a half panel is smaller than the card's).
+  assert.match(block, /x=\{planSheetSize\.width - planBandWidth\}/);
   assert.equal((block.match(/width=\{planBandWidth\}/g) || []).length, 2);
-  assert.equal((block.match(/height=\{activeSheet\.height\}/g) || []).length, 2);
+  assert.equal((block.match(/height=\{planSheetSize\.height\}/g) || []).length, 2);
   assert.match(block, /#334155/);
   assert.match(block, /#94A3B8/);
   assert.match(block, /pointerEvents="none"/);
