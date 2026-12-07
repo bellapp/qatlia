@@ -215,8 +215,6 @@ export const COMPARATIF_CONTENT = {
     title: 'Prix de QatliA',
     intro: `L'inscription est gratuite : ${SIGNUP_FREE_CREDITS} crédits offerts, sans carte bancaire. ${credit(VISION_CREDIT_COST)} = 1 analyse.`,
     headers: ['Pack', 'Crédits', 'Maroc', 'Europe', 'Autres pays'],
-    payment:
-      'Paiement par carte bancaire (Visa, Mastercard), Apple Pay ou Google Pay. Au Maroc, aussi en dirhams, par virement bancaire ou en espèces chez Cash Plus.',
   },
   faqTitle: 'Questions fréquentes',
   cta: {
@@ -230,7 +228,30 @@ export const COMPARATIF_CONTENT = {
   ogImageAlt: "Plan de découpe optimisé dans l'atelier QatliA",
 } as const;
 
-export const COMPARATIF_FAQ: readonly FaqEntry[] = [
+/**
+ * The ways to pay, as /credits offers them: the card only while the owner's
+ * switch (CARD_PAYMENT_SHOWN, src/lib/billing/payment-methods.ts) is on.
+ */
+export function comparatifPayment(cardShown: boolean): string {
+  return cardShown
+    ? 'Paiement par carte bancaire (Visa, Mastercard), Apple Pay ou Google Pay. Au Maroc, aussi en dirhams, par virement bancaire ou en espèces chez Cash Plus.'
+    : 'Paiement en dirhams, par virement bancaire ou en espèces chez Cash Plus.';
+}
+
+/** The FAQ, shown on the page and given word for word to the JSON-LD. */
+export function comparatifFaq(cardShown: boolean): readonly FaqEntry[] {
+  return [
+    ...COMMON_FAQ,
+    {
+      question: 'Peut-on payer en dirhams ?',
+      answer: cardShown
+        ? 'Oui, par virement bancaire ou en espèces chez Cash Plus. La carte bancaire est débitée en euros ou en dollars.'
+        : 'Oui, par virement bancaire ou en espèces chez Cash Plus.',
+    },
+  ];
+}
+
+const COMMON_FAQ: readonly FaqEntry[] = [
   {
     question: 'Quel logiciel de plan de coupe choisir ?',
     answer:
@@ -256,11 +277,6 @@ export const COMPARATIF_FAQ: readonly FaqEntry[] = [
     question: 'Combien coûte une analyse ?',
     answer: `${credit(VISION_CREDIT_COST)}. Les exports sont gratuits.`,
   },
-  {
-    question: 'Peut-on payer en dirhams ?',
-    answer:
-      'Oui, par virement bancaire ou en espèces chez Cash Plus. La carte bancaire est débitée en euros ou en dollars.',
-  },
 ];
 
 export function comparatifMetadata(): Metadata {
@@ -280,7 +296,7 @@ export function comparatifMetadata(): Metadata {
 }
 
 /** FAQPage (the visible questions and answers, word for word) and the breadcrumb. */
-export function comparatifJsonLd(): Record<string, unknown>[] {
+export function comparatifJsonLd(faq: readonly FaqEntry[]): Record<string, unknown>[] {
   const url = `${SITE_URL}${COMPARATIF_PATH}`;
   return [
     {
@@ -289,7 +305,7 @@ export function comparatifJsonLd(): Record<string, unknown>[] {
       '@id': `${url}#faq`,
       url,
       inLanguage: 'fr',
-      mainEntity: COMPARATIF_FAQ.map((entry) => ({
+      mainEntity: faq.map((entry) => ({
         '@type': 'Question',
         name: entry.question,
         acceptedAnswer: { '@type': 'Answer', text: entry.answer },

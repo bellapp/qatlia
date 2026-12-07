@@ -10,7 +10,8 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 // customer needs to pay.
 // 02/12/2026 (user decision): Cash Plus and bank transfer. Wafacash is hidden
 // (src/lib/billing/payment-methods.ts).
-// 07/12/2026 (user decision): the card (Creem) is shown again.
+// 07/12/2026 (user decision): the card (Creem) is switched from the
+// CARD_PAYMENT_SHOWN environment variable in Vercel.
 
 const support = loadTsModule('src/lib/support.ts');
 const methods = loadTsModule('src/lib/billing/payment-methods.ts');
@@ -62,15 +63,23 @@ test('the banner and step 1 name both Cash Plus and the bank transfer', () => {
   }
 });
 
-test('the card is shown, and so is the RIB', () => {
-  assert.equal(methods.CARD_PAYMENT_SHOWN, true);
+test('the card follows CARD_PAYMENT_SHOWN: on only for "true", hidden when unset', () => {
+  for (const value of ['true', 'TRUE', ' true ']) assert.equal(methods.cardPaymentShown(value), true, value);
+  for (const value of [undefined, '', 'false', '0', 'yes']) assert.equal(methods.cardPaymentShown(value), false, String(value));
   assert.equal(methods.RIB_SHOWN, true);
-  // The pack button opens the card checkout; with the card off it would open the Cash Plus order.
-  assert.match(page, /onClick=\{\(\) => \(CARD_PAYMENT_SHOWN \? handleCheckout\(p\.id\) : handleManualOrder\(p\.id\)\)\}/);
+  // The server reads the variable and tells the page.
+  const route = fs.readFileSync(path.resolve('src/app/api/credits/checkout/route.ts'), 'utf8');
+  assert.match(route, /cardPaymentShown\(process\.env\.CARD_PAYMENT_SHOWN\)/);
+  assert.match(route, /NextResponse\.json\(\{ provider, euroCard, cardShown \}\)/);
+  assert.match(page, /setCardShown\(data\?\.cardShown === true\)/);
+  // The pack button opens the card checkout, or the Cash Plus order with the card off,
+  // and waits for the server's answer before it can be pressed.
+  assert.match(page, /onClick=\{\(\) => \(cardShown \? handleCheckout\(p\.id\) : handleManualOrder\(p\.id\)\)\}/);
+  assert.match(page, /disabled=\{!providerKnown \|\| /);
   // The card price, the second button and the card banner wait for the card.
-  assert.match(page, /\{CARD_PAYMENT_SHOWN && showCardPrice && \(/);
-  assert.match(page, /\{CARD_PAYMENT_SHOWN && manualOffered && \(/);
-  assert.match(page, /\{CARD_PAYMENT_SHOWN && cardProvider \? \(/);
+  assert.match(page, /\{cardShown && showCardPrice && \(/);
+  assert.match(page, /\{cardShown && manualOffered && \(/);
+  assert.match(page, /\{cardShown && cardProvider \? \(/);
   // Every RIB block sits behind the switch.
   const ribs = page.match(/<BankTransferDetails bank=/g) || [];
   const gated = page.match(/\{RIB_SHOWN && bankDetails && <BankTransferDetails bank=/g) || [];

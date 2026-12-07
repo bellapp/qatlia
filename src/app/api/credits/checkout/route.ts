@@ -9,6 +9,7 @@ import { cardCurrencyFor } from '@/lib/currency';
 import { resolveRequestCurrency } from '@/lib/currency-server';
 import { buildCreemCheckoutBody, withCreemCheckoutLocale } from '@/lib/billing/creem';
 import { getStripe } from '@/lib/billing/stripe-client';
+import { cardPaymentShown } from '@/lib/billing/payment-methods';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,9 @@ export async function GET() {
   // Whether a euro account pays in euros (all four euro products configured)
   // or the dollar price: the card line must show what will be charged.
   const euroCard = provider === 'creem' && getCreemConfig()?.productsEUR != null;
-  return NextResponse.json({ provider, euroCard });
+  // Whether the credits page offers the card at all (the owner's switch in Vercel).
+  const cardShown = cardPaymentShown(process.env.CARD_PAYMENT_SHOWN);
+  return NextResponse.json({ provider, euroCard, cardShown });
 }
 
 // The buyer is resolved from the Supabase session, never from the request body:
