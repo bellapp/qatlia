@@ -973,6 +973,8 @@ export const en: Catalog = {
     sheetSize: '{height} × {width} {unit}',
     piecesValue: '{count} pcs',
     sheetsUsed: { one: '{count} sheet', many: '{count} sheets' },
+    sheetsUsedHalf: { one: '{count}½ sheets', many: '{count}½ sheets' },
+    sheetsUsedHalfOnly: 'half a sheet',
     scanSheetsBadge: { one: '{count} page', many: '{count} pages' },
     open: 'Open',
     openAria: 'Open {name}',

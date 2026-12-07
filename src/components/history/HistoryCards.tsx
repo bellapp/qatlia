@@ -6,6 +6,7 @@ import { HistoryName } from '@/components/history/HistoryName';
 import { ScanThumb, UNKNOWN, useRowFigures, type HistoryListProps } from '@/components/history/history-list';
 import { formatDateTime } from '@/i18n';
 import { materialBadgeKey } from '@/i18n/domain';
+import { panelCountLabel } from '@/lib/panel-count-label';
 import type { HistoryRow } from '@/lib/projects/history-row';
 
 /**
@@ -107,7 +108,7 @@ function HistoryCard({
         <span data-col="sheets" className="me-auto text-[11px] font-mono font-bold text-slate-600 dark:text-slate-400">
           {figures.sheets === null
             ? `${t('historyPage.stats.sheets')} ${UNKNOWN}`
-            : tn('historyPage.sheetsUsed', figures.sheets)}
+            : panelCountLabel(t, tn, 'historyPage.sheetsUsed', figures.sheets, figures.halfPanel)}
         </span>
         {row.hasPlan && (
           <button

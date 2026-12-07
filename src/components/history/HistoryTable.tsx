@@ -12,6 +12,7 @@ import {
 } from '@/components/history/history-list';
 import { formatDateTime } from '@/i18n';
 import { materialLabelKey } from '@/i18n/domain';
+import { panelCountLabel } from '@/lib/panel-count-label';
 import type { HistoryRow } from '@/lib/projects/history-row';
 
 type RowProps = Omit<HistoryListProps, 'rows'> & { row: HistoryRow };
@@ -58,7 +59,7 @@ export function HistoryTable({ rows, ...actions }: HistoryListProps) {
 }
 
 function TableRow({ row, onOpen, onRename, onDownloadPdf, onViewScan, pdfPendingIds, scanPendingId }: RowProps) {
-  const { t, locale } = useLocale();
+  const { t, tn, locale } = useLocale();
   const pdfBusy = pdfPendingIds?.has(row.id) ?? false;
   const figures = useRowFigures(row);
   return (
@@ -83,7 +84,11 @@ function TableRow({ row, onOpen, onRename, onDownloadPdf, onViewScan, pdfPending
       </td>
       <td data-col="pieces" className={`${TD} font-mono font-bold text-brand-600 dark:text-brand-400`}>{figures.pieces ?? UNKNOWN}</td>
       <td data-col="sheets" className={`${TD} font-mono font-bold text-slate-700 dark:text-slate-300`}>
-        {figures.sheets === null ? UNKNOWN : figures.sheets}
+        {figures.sheets === null
+          ? UNKNOWN
+          : figures.halfPanel
+            ? panelCountLabel(t, tn, 'historyPage.sheetsUsed', figures.sheets, true)
+            : figures.sheets}
       </td>
       {figures.waste === null ? (
         <td data-col="waste" className={`${TD} font-mono font-bold text-emerald-600 dark:text-emerald-400`}>{UNKNOWN}</td>
@@ -159,7 +164,7 @@ function CompactRow({ row, onOpen, onRename, onViewScan, scanPendingId }: RowPro
         <span data-col="sheets">
           {figures.sheets === null
             ? (<><span className="sr-only">{t('historyPage.stats.sheets')} </span>{UNKNOWN}</>)
-            : tn('historyPage.sheetsUsed', figures.sheets)}
+            : panelCountLabel(t, tn, 'historyPage.sheetsUsed', figures.sheets, figures.halfPanel)}
         </span>
         <span aria-hidden="true">·</span>
         <span data-col="waste">

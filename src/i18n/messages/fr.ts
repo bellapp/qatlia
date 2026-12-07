@@ -1074,6 +1074,8 @@ export const fr = {
     sheetSize: '{height} × {width} {unit}',
     piecesValue: '{count} pcs',
     sheetsUsed: { one: '{count} feuille', many: '{count} feuilles' },
+    sheetsUsedHalf: { one: '{count} feuille et demie', many: '{count} feuilles et demie' },
+    sheetsUsedHalfOnly: 'une demi-feuille',
     scanSheetsBadge: { one: '{count} fiche', many: '{count} fiches' },
     open: 'Ouvrir',
     openAria: 'Ouvrir {name}',

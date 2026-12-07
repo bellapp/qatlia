@@ -40,6 +40,8 @@ export interface RowFigures {
   /** "67 pcs", or null when no piece was kept (an old project). */
   pieces: string | null;
   sheets: number | null;
+  /** The last of those sheets is a half panel. */
+  halfPanel: boolean;
   /** The waste figure without its sign (the views add `%` in JSX), or null. */
   waste: string | null;
 }
@@ -51,6 +53,7 @@ export function useRowFigures(row: HistoryRow): RowFigures {
     panel: t('historyPage.sheetSize', { height: row.sheetHeight, width: row.sheetWidth, unit: CANONICAL_UNIT }),
     pieces: row.pieceCount > 0 ? t('historyPage.piecesValue', { count: n(row.pieceCount) }) : null,
     sheets: row.sheetsUsed,
+    halfPanel: row.halfPanel,
     waste: row.wastePercentage === null ? null : n(row.wastePercentage, WASTE_FORMAT),
   };
 }

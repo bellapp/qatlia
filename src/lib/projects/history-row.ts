@@ -24,6 +24,8 @@ export interface HistoryRow {
   pieceCount: number;
   sheetsUsed: number | null;
   wastePercentage: number | null;
+  /** Whether the plan ends with a half panel (`sheetsUsed` then counts it as a whole one). */
+  halfPanel: boolean;
   /** The thumbnail of the first sheet. */
   scanThumb: string | null;
   /** Whether the first sheet kept its full image. */
@@ -89,6 +91,7 @@ export function toHistoryRow(project: HistoryProject): HistoryRow {
     pieceCount: countPieces(options.pieces),
     sheetsUsed: finiteOrNull(result.sheetsUsed),
     wastePercentage: finiteOrNull(result.wastePercentage),
+    halfPanel: isRecord(result.halfPanel),
     scanThumb: scans[0]?.thumb ?? null,
     hasFullScan: !!scans[0]?.path,
     scanCount: scans.length,

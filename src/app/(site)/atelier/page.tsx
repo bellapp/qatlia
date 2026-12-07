@@ -124,7 +124,7 @@ import {
   readAtelierDraft,
   writeAtelierDraft,
 } from '@/lib/atelier-draft';
-import { pickRestorableResult, readRestoredProjectDate, restoredPlanKey } from '@/lib/projects/restore';
+import { pickRestorableResult, readRestoredProjectDate, restoredOptions, restoredPlanKey } from '@/lib/projects/restore';
 import { downscaleDataUrl } from '@/lib/image-downscale';
 import { createScanKeeper, saveProjectToCloud, settledWithin, type ScanKeeper } from '@/lib/projects/scan-upload';
 import { MAX_SCAN_SHEETS, appendSheetPieces, fitThumb, readScanSheets, removeScanSheet, thumbBudgetFor, type ScanSheet } from '@/lib/projects/scan-sheets';
@@ -959,7 +959,7 @@ const commitPanelName = () => {
         // A kept job comes back in the mode it was left in, plan or not.
         if (draft) setCutMode(draft.cutMode);
         setPdfGeneratedAt(typeof parsed.pdfGeneratedAt === 'string' ? parsed.pdfGeneratedAt : null);
-        if (parsed.options) setOptions((prev) => optionsWithoutStockOverride({ ...prev, ...parsed.options }));
+        if (parsed.options) setOptions((prev) => optionsWithoutStockOverride(restoredOptions(prev, parsed.options)));
         if (restoredProjectId) setLastSavedProjectId(restoredProjectId);
         else if (restoredLocalId) setLocalProjectId(restoredLocalId);
         // Legacy saved projects carry no unit metadata at all; they predate
@@ -1239,7 +1239,7 @@ const commitPanelName = () => {
     if (work.pieces.length > 0) setPieces(normalizePiecesWithColors(work.pieces as Piece[]));
     const legacyStockPrices = (work.options as Partial<OptimizationOptions> | undefined)?.stockPricingOverrides;
     if (work.sheets.length > 0) setSheets((work.sheets as Sheet[]).map((sheet) => withLegacyStockPrice(sheet, legacyStockPrices)));
-    if (work.options) setOptions((prev) => optionsWithoutStockOverride({ ...prev, ...(work.options as Partial<OptimizationOptions>) }));
+    if (work.options) setOptions((prev) => optionsWithoutStockOverride(restoredOptions(prev, work.options as Partial<OptimizationOptions>)));
     if (work.cutMode) setCutMode(work.cutMode);
     if (work.projectName) {
       commitName(work.projectName);
