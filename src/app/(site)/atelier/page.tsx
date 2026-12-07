@@ -3007,7 +3007,12 @@ const commitPanelName = () => {
                     <div aria-hidden="true" dir="ltr" className="pointer-events-none absolute bottom-3 start-3 z-10 flex items-center gap-2 rounded-lg border border-studio-border/70 bg-studio-panel/90 backdrop-blur px-2.5 py-1.5 font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400 shadow-sm">
                       <span className="flex items-center gap-1">
                         <Boxes className="w-3 h-3 text-sky-400" />
-                        {result.halfPanel?.sheetIndex === activeSheetIndex && `${t('atelier.plan.halfPanel')} `}
+                        {/* The half sheet: the word from 400px up, « ½ » below, so the
+                            readout stays clear of the zoom buttons on a phone. */}
+                        {result.halfPanel?.sheetIndex === activeSheetIndex && (<>
+                          <span className="xs:hidden">½ </span>
+                          <span className="hidden xs:inline">{t('atelier.plan.halfPanel')} </span>
+                        </>)}
                         {formatDisplayValue(planSheetSize.height, displayUnit)}×{formatDisplayValue(planSheetSize.width, displayUnit)} {displayUnit}
                       </span>
                       {/* Below 400px the kerf part gives way to the four zoom

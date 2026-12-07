@@ -180,8 +180,15 @@ test('the plan draws the sheet of the plan, not the panel card', () => {
   assert.match(plan, /viewBox=\{`0 0 \$\{planSheetSize\.width\} \$\{planSheetSize\.height\}`\}/);
   assert.match(plan, /aspectRatio: `\$\{planSheetSize\.width\} \/ \$\{planSheetSize\.height\}`/);
   assert.match(plan, /<mask id="locate-holes"[^>]*width=\{planSheetSize\.width\} height=\{planSheetSize\.height\}/);
-  // The corner readout names the half.
-  assert.match(plan, /result\.halfPanel\?\.sheetIndex === activeSheetIndex[\s\S]{0,120}t\('atelier\.plan\.halfPanel'\)/);
+  // The corner readout names the half: the word from xs (400px) up, « ½ » below,
+  // so it does not run under the zoom buttons on a phone.
+  const half = plan.indexOf('result.halfPanel?.sheetIndex === activeSheetIndex');
+  assert.ok(half > 0, 'the readout checks the half sheet');
+  const mention = plan.slice(half, half + 300);
+  assert.match(mention, /<span className="xs:hidden">½ <\/span>/);
+  assert.match(mention, /<span className="hidden xs:inline">\{t\('atelier\.plan\.halfPanel'\)\} <\/span>/);
+  const config = read('tailwind.config.ts');
+  assert.match(config, /xs: '400px'/);
 });
 
 test('page.tsx counts the half, names the unplaced reason, the hint and the half price line', () => {
