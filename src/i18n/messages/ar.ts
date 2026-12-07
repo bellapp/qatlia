@@ -978,7 +978,7 @@ export const ar: Catalog = {
     sheetSize: '{height} × {width} {unit}',
     piecesValue: '{count} قطعة',
     sheetsUsed: { one: '{count} لوح', many: '{count} ألواح' },
-    sheetsUsedHalf: { one: 'لوح ونص', many: '{count} ألواح ونص' },
+    sheetsUsedHalf: { one: '{count} لوح ونص', many: '{count} ألواح ونص' },
     sheetsUsedHalfOnly: 'نص لوح',
     scanSheetsBadge: { one: 'ورقة {count}', many: '{count} أوراق' },
     open: 'فتح',

@@ -169,6 +169,14 @@ test('toHistoryRow says whether the plan ends with a half panel', () => {
   assert.equal(toHistoryRow(project(null)).halfPanel, false);
 });
 
+test('toHistoryRow does not call a damaged halfPanel a half panel, as the restore does not', () => {
+  const { saved } = halfPlan();
+  const row = toHistoryRow(project({ pieces: PIECES, result: { ...saved, halfPanel: { ...saved.halfPanel, sheetIndex: 9 } } }));
+  assert.equal(row.halfPanel, false);
+  assert.equal(row.hasPlan, true);
+  assert.equal(row.sheetsUsed, 4);
+});
+
 test('a history row without a half panel is the row it always was', () => {
   const row = toHistoryRow(project({ result: { sheetsUsed: 2, wastePercentage: 4 } }));
   assert.equal(row.sheetsUsed, 2);
@@ -193,7 +201,7 @@ test('the history counts the half in words, in fr, en and ar', () => {
   assert.equal(label('en', 4, true), '3½ sheets');
   assert.equal(label('en', 1, true), 'half a sheet');
   assert.equal(label('en', 4, false), '4 sheets');
-  assert.equal(label('ar', 2, true), 'لوح ونص');
+  assert.equal(label('ar', 2, true), '1 لوح ونص');
   assert.equal(label('ar', 4, true), '3 ألواح ونص');
   assert.equal(label('ar', 1, true), 'نص لوح');
   assert.equal(label('ar', 4, false), '4 ألواح');
@@ -215,7 +223,7 @@ test('the history texts exist in the three catalogs', () => {
   assert.equal(catalogs.fr.historyPage.sheetsUsedHalf.one, '{count} feuille et demie');
   assert.equal(catalogs.fr.historyPage.sheetsUsedHalf.many, '{count} feuilles et demie');
   assert.equal(catalogs.en.historyPage.sheetsUsedHalf.one, '{count}½ sheets');
-  assert.equal(catalogs.ar.historyPage.sheetsUsedHalf.one, 'لوح ونص');
+  assert.equal(catalogs.ar.historyPage.sheetsUsedHalf.one, '{count} لوح ونص');
   assert.equal(catalogs.ar.historyPage.sheetsUsedHalf.many, '{count} ألواح ونص');
 });
 

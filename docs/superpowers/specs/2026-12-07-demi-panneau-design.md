@@ -146,7 +146,7 @@ Dans `optimizeCutting2D` : le calcul ordinaire (`runStrategySearch`, et par grou
 - **Plan sain** : sur une batterie de cas aléatoires, case cochée, pas plus de feuilles qu'avec la case décochée, les N − 1 premières identiques, chaque pièce soit placée soit listée non placée (aucune perdue), aucune pièce hors de sa feuille, aucun chevauchement ; et quand la dernière feuille du plan normal tient sur le demi, aucune pièce non placée.
 - **Prix** : demi = moitié exacte du panneau, avec le prix de l'artisan et avec le prix du catalogue, lame nulle et non nulle ; le détail du prix a ses deux lignes ; le PDF recalcule le même total.
 - **Taux de chute** : calculé sur N − 1 entiers et un demi.
-- **« Un seul panneau »** : tout tient dans un demi → une feuille, un demi ; sinon un panneau entier comme aujourd'hui.
+- **« Un seul panneau »** : tout tient dans un demi → une feuille, un demi ; si une partie seulement tient, le demi reste (règle 7) et ce qui ne tient pas est listé non placé avec le motif `half_panel` ; si rien ne tient, pas de demi (Calcul, point 4). Jamais un panneau entier à la place.
 - **Mode 1D** : l'option ne change rien au plan ; la case n'est pas affichée.
 - **Empreinte du calcul** : change quand on coche la case et quand on change de sens ; ne change pas pour un projet existant.
 - **Projet enregistré** : la case, le sens et le plan avec demi reviennent à l'ouverture.
