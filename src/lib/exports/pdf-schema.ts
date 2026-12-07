@@ -62,6 +62,7 @@ const SheetCostLineSchema = z.object({
   color: displayText(60),
   widthCm: geometryValue().optional(),
   heightCm: geometryValue().optional(),
+  half: z.boolean().optional().catch(undefined),
 });
 
 const MaterialCostInputSchema = z.object({
@@ -180,6 +181,20 @@ export const ExportSchema = z.object({
      * saved before it existed. Only a drawing: a damaged value reads as absent.
      */
     handleProfileWidth: z.number().finite().min(0.5).max(10).optional().catch(undefined),
+    /**
+     * The half panel the plan ends with (see OptimizationResult.halfPanel): its
+     * sheet and its size. Absent on a plan of whole panels. Only a drawing and a
+     * count: a damaged value reads as absent, never a 400.
+     */
+    halfPanel: z
+      .object({
+        sheetIndex: z.number().int().nonnegative().max(MAX_SHEETS_USED),
+        width: geometryValue(),
+        height: geometryValue(),
+        cut: z.enum(['horizontal', 'vertical']),
+      })
+      .optional()
+      .catch(undefined),
     /** Computed once by src/lib/costing.ts. Never rendered directly — see route.ts. */
     costBreakdown: CostBreakdownSchema.optional(),
     /** The exact input `costBreakdown` was computed from. Present iff `costBreakdown` is — see OptimizationResult.costingInput. */

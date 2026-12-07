@@ -332,6 +332,11 @@ export const ar: Catalog = {
       handleBadge: 'مقبض J',
       handleProfileWidth: 'عرض البروفيل ({unit})',
       handleProfileWidthError: 'من {min} حتى {max} {unit}، وأقل من نص عرض اللوح.',
+      halfToggle: 'التفصيل بنص لوح',
+      halfToggleAria: 'اللوح الأخير في المخطط نص لوح',
+      halfCutAria: 'اتجاه نص اللوح',
+      halfHorizontal: 'أفقي',
+      halfVertical: 'عمودي',
       heightLabel: 'الارتفاع (Y) — {unit}',
       widthLabel: 'العرض (X) — {unit}',
       lengthLabel: 'الطول ({unit})',
@@ -377,6 +382,10 @@ export const ar: Catalog = {
       amount: '{value} {currency}',
       bannerMeta: '{meters} م طولية من القطع · {sheets}',
       sheetsCount: { one: 'لوح {count}', many: '{count} ألواح' },
+      // The plan ends with a half panel: {count} is the whole panels before it.
+      // Every plural form shows {count} (tests/i18n-workshop-catalog.test.js).
+      sheetsCountHalf: { one: '{count} لوح ونص', many: '{count} ألواح ونص' },
+      sheetsCountHalfOnly: 'نص لوح',
       breakdownTitle: 'تقدير التكلفة',
       panels: 'الألواح',
       edges: 'الحواف',
@@ -385,6 +394,7 @@ export const ar: Catalog = {
       detail: {
         title: 'تفاصيل الثمن',
         panel: 'لوح',
+        halfPanel: 'نص لوح',
         edge: 'حافة',
         laborFixed: 'اليد العاملة (مبلغ جزافي)',
         laborPerMeter: 'اليد العاملة (بالمتر من القطع)',
@@ -411,6 +421,8 @@ export const ar: Catalog = {
       noStock: 'لا توجد ألواح كافية في المخزون',
       more: '+ {count} قطع أخرى غير موضوعة',
       handleBothSides: 'الارتفاع ديالها بحال عرض اللوحة ولا كثر: غادي تلمس جوج مقابض. إلا كان المقبض فالجنب الطويل، كتب داك القياس هو الثاني.',
+      halfPanel: 'ما كتدخلش فنص اللوح',
+      halfPanelHint: 'حيّد العلامة من « التفصيل بنص لوح » باش يتحطّو فلوح كامل.',
     },
     plan: {
       sheetTab: 'لوح {index}',
@@ -424,6 +436,7 @@ export const ar: Catalog = {
       edgeLegend: 'حافة للتلبيس',
       edgeToggle: 'إظهار الحواف وطباعتها',
       handlePanel: 'لوحة بمقبض J',
+      halfPanel: 'نص لوح',
     },
     locate: {
       barAria: 'القطعة اللي كتقلب عليها فالخطة',
@@ -967,6 +980,8 @@ export const ar: Catalog = {
     sheetSize: '{height} × {width} {unit}',
     piecesValue: '{count} قطعة',
     sheetsUsed: { one: '{count} لوح', many: '{count} ألواح' },
+    sheetsUsedHalf: { one: '{count} لوح ونص', many: '{count} ألواح ونص' },
+    sheetsUsedHalfOnly: 'نص لوح',
     scanSheetsBadge: { one: 'ورقة {count}', many: '{count} أوراق' },
     open: 'فتح',
     openAria: 'فتح {name}',

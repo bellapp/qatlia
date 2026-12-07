@@ -58,7 +58,7 @@ test('the zoom buttons and the sheet readout stay put while the plan scrolls', (
   const frame = source.indexOf('data-testid="cut-plan-frame"');
   const viewport = source.indexOf('data-testid="cut-plan-viewport"');
   const zoomOut = source.indexOf("aria-label={t('atelier.plan.zoomOut')}", frame);
-  const readout = source.indexOf('{formatDisplayValue(activeSheet.height, displayUnit)}×', frame);
+  const readout = source.indexOf('{formatDisplayValue(planSheetSize.height, displayUnit)}×', frame);
 
   assert.ok(frame > 0 && viewport > 0 && zoomOut > 0 && readout > 0);
   // An absolute child of a scrolling box scrolls with its content: once the

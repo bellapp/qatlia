@@ -51,7 +51,7 @@ test('atelier draws the sheet bands with planProfileWidth', () => {
   // The width is read from the plan once, then used by both bands.
   assert.equal((SOURCE.match(/planProfileWidth\(result\)/g) || []).length, 1);
   assert.match(SOURCE, /const planBandWidth = result \? planProfileWidth\(result\) : 0;/);
-  assert.match(block, /x=\{activeSheet\.width - planBandWidth\}/);
+  assert.match(block, /x=\{planSheetSize\.width - planBandWidth\}/);
   assert.equal((block.match(/width=\{planBandWidth\}/g) || []).length, 2);
   assert.doesNotMatch(block, /1\.2/);
   // The strip on a handle piece stays 1.2 cm, the constant the PDF uses too.

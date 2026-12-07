@@ -85,8 +85,27 @@ export async function POST(req: Request) {
       for (const placed of result.placedPieces) placed.edges = undefined;
     }
 
+    // The half panel the plan ends with (see OptimizationResult.halfPanel). One
+    // that is not a sheet of this plan reads as absent: a plan of whole panels.
+    const halfPanel =
+      result.halfPanel && result.halfPanel.sheetIndex < result.sheetsUsed && result.halfPanel.width > 0 && result.halfPanel.height > 0
+        ? result.halfPanel
+        : undefined;
+    /** Size of the panel sheet `index` is cut from: the half's own, or the stock panel's. */
+    const sizeOfSheet = (index: number): { width: number; height: number } =>
+      halfPanel && index === halfPanel.sheetIndex ? halfPanel : sheet;
+    /** Panels the plan takes: « 3,5 » with a half (a dot outside French), the whole count otherwise. */
+    const panelsCount: string | number = halfPanel
+      ? locale === 'fr'
+        ? fmtNumber(result.sheetsUsed - 0.5, 1)
+        : String(Number((result.sheetsUsed - 0.5).toFixed(1)))
+      : result.sheetsUsed;
+
     const sheetAreaM2 = toM2(sheet.width, sheet.height);
-    const totalSheetsAreaM2 = sheetAreaM2 * result.sheetsUsed;
+    // Each sheet at its own size: the half counts for its own area.
+    const totalSheetsAreaM2 = halfPanel
+      ? sheetAreaM2 * (result.sheetsUsed - 1) + toM2(halfPanel.width, halfPanel.height)
+      : sheetAreaM2 * result.sheetsUsed;
     const totalPiecesAreaM2 = result.placedPieces.reduce((sum, p) => sum + toM2(p.width, p.height), 0);
     const globalWasteRate = totalSheetsAreaM2 > 0 ? ((totalSheetsAreaM2 - totalPiecesAreaM2) / totalSheetsAreaM2) * 100 : 0;
 
@@ -117,16 +136,23 @@ export async function POST(req: Request) {
       pieces: typeof result.placedPieces;
       offcuts: typeof result.offcuts;
       wasteRate: number;
+      /** The size of the panel sheet this drawing is cut from. */
+      size: { width: number; height: number };
+      /** This drawing is the half panel's. */
+      half: boolean;
     }
 
     const patternsMap = new Map<string, SheetPattern>();
     for (let s = 0; s < result.sheetsUsed; s++) {
       const sPieces = result.placedPieces.filter((p) => p.sheetIndex === s);
       const sOffcuts = result.offcuts ? result.offcuts.filter((o) => o.sheetIndex === s) : [];
+      const isHalf = halfPanel?.sheetIndex === s;
+      const size = sizeOfSheet(s);
 
       // Signature precision only needs to distinguish patterns; rounding to
       // the nearest 0.1cm (an mm-equivalent step) is unrelated to `displayUnit`.
-      const signature = sPieces
+      // The half is a drawing of its own, even laid out like a whole sheet.
+      const signature = (isHalf ? 'half|' : '') + sPieces
         .map((p) => {
           // The chants count too: two panels cut alike but banded differently are two drawings.
           const sides = edgeSidesOnPlan(p);
@@ -139,7 +165,8 @@ export async function POST(req: Request) {
         .join('|');
 
       const sArea = sPieces.reduce((sum, p) => sum + toM2(p.width, p.height), 0);
-      const sWaste = sheetAreaM2 > 0 ? Math.max(0, ((sheetAreaM2 - sArea) / sheetAreaM2) * 100) : 0;
+      const ownAreaM2 = isHalf ? toM2(size.width, size.height) : sheetAreaM2;
+      const sWaste = ownAreaM2 > 0 ? Math.max(0, ((ownAreaM2 - sArea) / ownAreaM2) * 100) : 0;
 
       if (patternsMap.has(signature)) {
         const existing = patternsMap.get(signature)!;
@@ -153,6 +180,8 @@ export async function POST(req: Request) {
           pieces: sPieces,
           offcuts: sOffcuts,
           wasteRate: sWaste,
+          size,
+          half: isHalf,
         });
       }
     }
@@ -451,15 +480,37 @@ export async function POST(req: Request) {
           cat.panelsUsed.columnArea,
         ],
       ],
-      body: [
-        [
-          material.toUpperCase(),
-          cat.panelsUsed.stockRaw,
-          `${fmt(sheet.height)} × ${fmt(sheet.width)} ${displayUnit}`,
-          result.sheetsUsed,
-          `${totalSheetsAreaM2.toFixed(2)} m²`,
-        ],
-      ],
+      body: halfPanel
+        ? [
+            // The whole panels, then the half on a line of its own.
+            ...(result.sheetsUsed > 1
+              ? [
+                  [
+                    material.toUpperCase(),
+                    cat.panelsUsed.stockRaw,
+                    `${fmt(sheet.height)} × ${fmt(sheet.width)} ${displayUnit}`,
+                    result.sheetsUsed - 1,
+                    `${(sheetAreaM2 * (result.sheetsUsed - 1)).toFixed(2)} m²`,
+                  ],
+                ]
+              : []),
+            [
+              material.toUpperCase(),
+              cat.panelsUsed.halfPanelReference,
+              `${fmt(halfPanel.height)} × ${fmt(halfPanel.width)} ${displayUnit}`,
+              1,
+              `${toM2(halfPanel.width, halfPanel.height).toFixed(2)} m²`,
+            ],
+          ]
+        : [
+            [
+              material.toUpperCase(),
+              cat.panelsUsed.stockRaw,
+              `${fmt(sheet.height)} × ${fmt(sheet.width)} ${displayUnit}`,
+              result.sheetsUsed,
+              `${totalSheetsAreaM2.toFixed(2)} m²`,
+            ],
+          ],
       theme: 'plain',
       headStyles: {
         font: BASE_FONT,
@@ -476,13 +527,22 @@ export async function POST(req: Request) {
         cellPadding: 1.0,
         textColor: [0, 0, 0],
       },
-      columnStyles: {
-        0: { halign: 'left', cellWidth: 16 },
-        1: { halign: 'center', cellWidth: 16 },
-        2: { halign: 'center', cellWidth: 28 },
-        3: { halign: 'right', cellWidth: 12 },
-        4: { halign: 'right', cellWidth: 14 },
-      },
+      // With a half, the reference column is wider: « Demi-panneau » on one line.
+      columnStyles: halfPanel
+        ? {
+            0: { halign: 'left', cellWidth: 14 },
+            1: { halign: 'center', cellWidth: 20 },
+            2: { halign: 'center', cellWidth: 26 },
+            3: { halign: 'right', cellWidth: 12 },
+            4: { halign: 'right', cellWidth: 16 },
+          }
+        : {
+            0: { halign: 'left', cellWidth: 16 },
+            1: { halign: 'center', cellWidth: 16 },
+            2: { halign: 'center', cellWidth: 28 },
+            3: { halign: 'right', cellWidth: 12 },
+            4: { halign: 'right', cellWidth: 14 },
+          },
       ...cellHooks,
     });
 
@@ -497,12 +557,12 @@ export async function POST(req: Request) {
       idx + 1,
       material.toUpperCase(),
       cat.cutPlans.stockReference,
-      `${fmt(sheet.height)} × ${fmt(sheet.width)} ${displayUnit}`,
+      `${fmt(pat.size.height)} × ${fmt(pat.size.width)} ${displayUnit}`,
       pat.count,
       pat.pieces.length,
       `${pat.wasteRate.toFixed(2)} %`,
     ]);
-    planCutRows.push(['', cat.cutPlans.total, '', '', result.sheetsUsed, totalDebitQty, `${globalWasteRate.toFixed(2)} %`]);
+    planCutRows.push(['', cat.cutPlans.total, '', '', panelsCount, totalDebitQty, `${globalWasteRate.toFixed(2)} %`]);
 
     autoTable(doc, {
       startY: planCutStartY,
@@ -559,7 +619,7 @@ export async function POST(req: Request) {
     // from `result.costingInput` (see src/lib/costing.ts), never from
     // `result.costBreakdown` as submitted.
     const technicalRows: [string, string | number][] = [
-      [cat.recap.sheetsUsedLabel, result.sheetsUsed],
+      [cat.recap.sheetsUsedLabel, panelsCount],
       [cat.recap.cutPlansCountLabel, uniquePatterns.length],
       [cat.recap.totalSheetAreaLabel, `${totalSheetsAreaM2.toFixed(2)} m²`],
       [cat.recap.totalPiecesAreaLabel, `${totalPiecesAreaM2.toFixed(2)} m²`],
@@ -625,7 +685,7 @@ export async function POST(req: Request) {
         const widthCm = panel.widthCm ?? sheet.width;
         const heightCm = panel.heightCm ?? sheet.height;
         const name = [
-          cat.detail.panel,
+          panel.half ? cat.panelsUsed.halfPanelReference : cat.detail.panel,
           panel.label,
           panel.material ? translate(locale, materialLabelKey(panel.material)) : material.toUpperCase(),
           panel.color,
@@ -850,7 +910,7 @@ export async function POST(req: Request) {
           pIndex + 1,
           uniquePatterns.length,
           material.toUpperCase(),
-          `${fmt(sheet.width)} × ${fmt(sheet.height)} ${displayUnit}`,
+          `${fmt(pat.size.width)} × ${fmt(pat.size.height)} ${displayUnit}`,
           exemplairesText
         ),
         14,
@@ -874,15 +934,18 @@ export async function POST(req: Request) {
       // and ending before the chant legend's dash. The ramage label is beside or
       // under the drawing, never on this line. Read from the computed plan, never
       // from the panel card (see isHandlePlanSheet): the saw needs the plan.
+      // The half panel's drawing carries « Demi-panneau » in the same place (a
+      // half is never a handle panel).
       const handlePlanSheet = isHandlePlanSheet(result, pat.sheetIndices[0]);
-      if (handlePlanSheet) {
+      const sheetMention = handlePlanSheet ? cat.schema.handleProfileLabel : pat.half ? cat.schema.halfPanelLabel : null;
+      if (sheetMention) {
         doc.setFont(BASE_FONT, 'bold');
         doc.setFontSize(8);
         doc.setTextColor(0, 0, 0);
         const mentionEnd = hasEdgeLines(pat.pieces) ? pW - 52 : pW - 14;
         // The Arabic mention ends in the Latin « J »: each run is drawn on its own
         // (see latinTailSegments), laid out right to left. fr/en are one segment.
-        const logical = latinTailSegments(cat.schema.handleProfileLabel).flatMap((segment, index) => (index === 0 ? [segment] : [' ', segment]));
+        const logical = latinTailSegments(sheetMention).flatMap((segment, index) => (index === 0 ? [segment] : [' ', segment]));
         const visual = logical.length > 1 ? [...logical].reverse() : logical;
         const widths = visual.map((segment) => drawnTextWidth(segment));
         let mentionX = mentionEnd - widths.reduce((sum, width) => sum + width, 0);
@@ -901,9 +964,10 @@ export async function POST(req: Request) {
       const grainLabelBelow = sheet.hasGrain && sheet.grainOrientation !== 'vertical';
       const maxDrawH = business ? pH - 46 - (grainLabelBelow ? 12 : 6) : pH - 46;
 
-      const scale = Math.min(maxDrawW / sheet.width, maxDrawH / sheet.height);
-      const canvasW = sheet.width * scale;
-      const canvasH = sheet.height * scale;
+      // The sheet of this drawing at its own size: the half is drawn as a half.
+      const scale = Math.min(maxDrawW / pat.size.width, maxDrawH / pat.size.height);
+      const canvasW = pat.size.width * scale;
+      const canvasH = pat.size.height * scale;
 
       // 1. Fond Panneau Brut (Blanc avec Contour Noir Épais)
       doc.setFillColor(255, 255, 255);

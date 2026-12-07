@@ -78,6 +78,9 @@ const IDENTICAL_IN_ENGLISH = new Set([
   'pieces.counts',
   'pieces.edge.bottomShort',
   'pieces.quickAdd.heightLabel',
+  // The two directions of the half panel: the same word in French and English.
+  'atelier.stock.halfHorizontal',
+  'atelier.stock.halfVertical',
 ]);
 
 function loadI18n() {

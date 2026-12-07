@@ -24,6 +24,8 @@ export interface HistoryRow {
   pieceCount: number;
   sheetsUsed: number | null;
   wastePercentage: number | null;
+  /** Whether the plan ends with a half panel (`sheetsUsed` then counts it as a whole one). */
+  halfPanel: boolean;
   /** The thumbnail of the first sheet. */
   scanThumb: string | null;
   /** Whether the first sheet kept its full image. */
@@ -78,6 +80,8 @@ export function toHistoryRow(project: HistoryProject): HistoryRow {
   const options = isRecord(project.options_json) ? project.options_json : {};
   const result = isRecord(options.result) ? options.result : {};
   const scans = readScanSheets(options);
+  // The same check as the restore: a damaged half panel is not shown as one.
+  const restorable = pickRestorableResult(options.result);
 
   return {
     id: project.id,
@@ -89,12 +93,13 @@ export function toHistoryRow(project: HistoryProject): HistoryRow {
     pieceCount: countPieces(options.pieces),
     sheetsUsed: finiteOrNull(result.sheetsUsed),
     wastePercentage: finiteOrNull(result.wastePercentage),
+    halfPanel: !!restorable?.halfPanel,
     scanThumb: scans[0]?.thumb ?? null,
     hasFullScan: !!scans[0]?.path,
     scanCount: scans.length,
     scanSheets: scans.map((sheet) => ({ thumb: sheet.thumb ?? null, hasFullScan: !!sheet.path })),
     pdfGeneratedAt: sanitizePdfGeneratedAt(options.pdfGeneratedAt) ?? null,
-    hasPlan: pickRestorableResult(options.result) !== null,
+    hasPlan: restorable !== null,
     isCloud: UUID_PATTERN.test(project.id),
   };
 }

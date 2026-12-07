@@ -10,7 +10,8 @@
  * Pure module: no Supabase, no env, no network.
  */
 
-import type { OptimizationResult } from '@/lib/cutting/binpacking';
+import type { OptimizationOptions, OptimizationResult } from '@/lib/cutting/binpacking';
+import { isHalfCut } from '@/lib/cutting/half-panel';
 import { isOutdatedHandlePlan } from '@/lib/cutting/handle-panel';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -51,11 +52,55 @@ export function pickRestorableResult(value: unknown): OptimizationResult | null 
   if (!placedPieces.every((piece) => isPlacedPieceOnASheet(piece, sheetsUsed as number))) return null;
   if (!isFiniteNumber(wastePercentage)) return null;
 
-  return {
+  // A plan saved before the half panel, or without one, has no `halfPanel` key
+  // and gets none: the returned plan is the one it always was.
+  const restored: Record<string, unknown> = {
     ...value,
     offcuts: Array.isArray(value.offcuts) ? value.offcuts : [],
     unplacedPieces: Array.isArray(value.unplacedPieces) ? value.unplacedPieces : [],
-  } as unknown as OptimizationResult;
+  };
+  if ('halfPanel' in value) {
+    // Replaced in place, so the saved key order is kept.
+    const halfPanel = readHalfPanel(value.halfPanel, sheetsUsed as number);
+    if (halfPanel) restored.halfPanel = halfPanel;
+    else delete restored.halfPanel;
+  }
+  return restored as unknown as OptimizationResult;
+}
+
+/**
+ * The half panel a saved plan ends with, or `undefined` when there is none or
+ * what is saved cannot be drawn (a sheet outside the plan, a size that is not a
+ * positive number, an unknown cut). A damaged half is dropped, never an error:
+ * the plan still opens, as a plan of whole panels.
+ */
+function readHalfPanel(value: unknown, sheetsUsed: number): OptimizationResult['halfPanel'] {
+  if (!isRecord(value)) return undefined;
+  const { sheetIndex, width, height, cut } = value;
+  if (!Number.isInteger(sheetIndex) || (sheetIndex as number) < 0 || (sheetIndex as number) >= sheetsUsed) return undefined;
+  if (!isFiniteNumber(width) || width <= 0 || !isFiniteNumber(height) || height <= 0) return undefined;
+  if (!isHalfCut(cut)) return undefined;
+  return { sheetIndex: sheetIndex as number, width, height, cut };
+}
+
+/**
+ * The cut settings the atelier puts back with a saved project, a kept draft or
+ * a job kept across a sign-in: the saved ones laid over the current ones.
+ * The half panel box is not carried over from the current screen: a project
+ * saved before the option, or with an unusable direction, reopens with the box
+ * unticked (the key is absent, never `undefined` or `null`, which the API refuses).
+ */
+export function restoredOptions(
+  current: OptimizationOptions,
+  saved: Partial<OptimizationOptions> | Record<string, unknown>,
+): OptimizationOptions {
+  const { halfLastPanel: _currentHalf, ...kept } = current;
+  void _currentHalf;
+  const merged = { ...kept, ...saved } as OptimizationOptions;
+  if (isHalfCut(merged.halfLastPanel)) return merged;
+  const { halfLastPanel: _savedHalf, ...withoutHalf } = merged;
+  void _savedHalf;
+  return withoutHalf;
 }
 
 /**

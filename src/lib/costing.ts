@@ -76,6 +76,11 @@ export interface SheetCostLine {
   /** Canonical cm. Display only. */
   widthCm?: number;
   heightCm?: number;
+  /**
+   * True on the line of a half panel (present only then). Display and repricing
+   * only: the calculation reads `pricing`, already half the whole panel's price.
+   */
+  half?: boolean;
 }
 
 export interface MaterialCostInput {

@@ -65,6 +65,9 @@ import { usePanelPresets } from '@/lib/use-panel-presets';
 import { OptionsPanel } from '@/components/OptionsPanel';
 import { PiecesManager } from '@/components/PiecesManager';
 import { SheetTabs } from '@/components/SheetTabs';
+import { HalfPanelChoice } from '@/components/atelier/HalfPanelChoice';
+import { isHalfCut, panelCount } from '@/lib/cutting/half-panel';
+import { panelCountLabel } from '@/lib/panel-count-label';
 import { PlanFindBar } from '@/components/PlanFindBar';
 import { listPieceIdOfPlaced, locatablePieceIds, nextLocated, placedOf, sheetToShow, sheetsHolding, stepSheet, stripLocateLayer } from '@/lib/plan-locate';
 import { AuthModal } from '@/components/AuthModal';
@@ -121,7 +124,7 @@ import {
   readAtelierDraft,
   writeAtelierDraft,
 } from '@/lib/atelier-draft';
-import { pickRestorableResult, readRestoredProjectDate, restoredPlanKey } from '@/lib/projects/restore';
+import { pickRestorableResult, readRestoredProjectDate, restoredOptions, restoredPlanKey } from '@/lib/projects/restore';
 import { downscaleDataUrl } from '@/lib/image-downscale';
 import { createScanKeeper, saveProjectToCloud, settledWithin, type ScanKeeper } from '@/lib/projects/scan-upload';
 import { MAX_SCAN_SHEETS, appendSheetPieces, fitThumb, readScanSheets, removeScanSheet, thumbBudgetFor, type ScanSheet } from '@/lib/projects/scan-sheets';
@@ -194,11 +197,13 @@ const withoutLegacyPanelLabel = (sheet: Sheet): Sheet =>
 /**
  * The cut settings no longer carry a panel price: the panel has its own
  * (see withLegacyStockPrice, which moves an old one onto the panel).
+ * The half panel direction stays only when it is a real one: anything else
+ * read back from a draft would be refused by /api/optimize, so the key goes.
  */
 const optionsWithoutStockOverride = (options: OptimizationOptions): OptimizationOptions => {
-  const { stockPricingOverrides: _legacy, ...rest } = options;
+  const { stockPricingOverrides: _legacy, halfLastPanel, ...rest } = options;
   void _legacy;
-  return rest;
+  return isHalfCut(halfLastPanel) ? { ...rest, halfLastPanel } : rest;
 };
 
 
@@ -954,7 +959,7 @@ const commitPanelName = () => {
         // A kept job comes back in the mode it was left in, plan or not.
         if (draft) setCutMode(draft.cutMode);
         setPdfGeneratedAt(typeof parsed.pdfGeneratedAt === 'string' ? parsed.pdfGeneratedAt : null);
-        if (parsed.options) setOptions((prev) => optionsWithoutStockOverride({ ...prev, ...parsed.options }));
+        if (parsed.options) setOptions((prev) => optionsWithoutStockOverride(restoredOptions(prev, parsed.options)));
         if (restoredProjectId) setLastSavedProjectId(restoredProjectId);
         else if (restoredLocalId) setLocalProjectId(restoredLocalId);
         // Legacy saved projects carry no unit metadata at all; they predate
@@ -1234,7 +1239,7 @@ const commitPanelName = () => {
     if (work.pieces.length > 0) setPieces(normalizePiecesWithColors(work.pieces as Piece[]));
     const legacyStockPrices = (work.options as Partial<OptimizationOptions> | undefined)?.stockPricingOverrides;
     if (work.sheets.length > 0) setSheets((work.sheets as Sheet[]).map((sheet) => withLegacyStockPrice(sheet, legacyStockPrices)));
-    if (work.options) setOptions((prev) => optionsWithoutStockOverride({ ...prev, ...(work.options as Partial<OptimizationOptions>) }));
+    if (work.options) setOptions((prev) => optionsWithoutStockOverride(restoredOptions(prev, work.options as Partial<OptimizationOptions>)));
     if (work.cutMode) setCutMode(work.cutMode);
     if (work.projectName) {
       commitName(work.projectName);
@@ -1915,6 +1920,11 @@ const commitPanelName = () => {
     usedArea: result.totalAreaUsed,
   } : null);
   const currentSheetPieces = currentSheet ? [...currentSheet.pieces].sort((a, b) => a.pieceNumber - b.pieceNumber) : [];
+  // The half panel is drawn at its own size, smaller than the card's panel.
+  // Every other sheet keeps the card's size, as before: a 1D bar result says
+  // `height: 1`, which would squash the drawing to a line.
+  const halfPlanSheet = result?.halfPanel?.sheetIndex === activeSheetIndex ? currentSheet : null;
+  const planSheetSize = { width: halfPlanSheet?.width ?? activeSheet.width, height: halfPlanSheet?.height ?? activeSheet.height };
 
   // What each cost total is made of, regrouped from the input the optimizer
   // priced (src/lib/cost-detail.ts) — the same detail the PDF report prints.
@@ -2576,6 +2586,22 @@ const commitPanelName = () => {
               </div>
               )}
 
+              {/* « Débitage avec demi-panneau »: the last panel of the plan is
+                  half a panel, cut the chosen way. Not for bars, and not yet
+                  for a J handle panel (the engine ignores it there anyway). */}
+              {cutMode !== '1d' && !activeSheet.hasHandleProfile && (
+                <HalfPanelChoice
+                  sheet={activeSheet}
+                  value={options.halfLastPanel}
+                  // Unticked, the key is taken out of the options (never null).
+                  onChange={(halfLastPanel) => setOptions(({ halfLastPanel: _previousHalf, ...prev }) => {
+                    void _previousHalf;
+                    return halfLastPanel ? { ...prev, halfLastPanel } : prev;
+                  })}
+                  displayUnit={displayUnit}
+                />
+              )}
+
               {/* The panel's name (on the plan, the PDF and in the list when
                   saved), its colour and its price. */}
               <div className="flex flex-wrap items-center gap-2 px-4 pb-2">
@@ -2851,7 +2877,7 @@ const commitPanelName = () => {
                       <p className="text-[11px] text-slate-400 mt-1">
                         {t('atelier.cost.bannerMeta', {
                           meters: n(result.totalLinearCutMeters || 0),
-                          sheets: tn('atelier.cost.sheetsCount', result.sheetsUsed),
+                          sheets: panelCountLabel(t, tn, 'atelier.cost.sheetsCount', result.sheetsUsed, !!result.halfPanel),
                         })}
                       </p>
                     </div>
@@ -2898,11 +2924,15 @@ const commitPanelName = () => {
                         {tn('atelier.unplaced.count', result.unplacedPieces.length)}
                       </p>
                     </div>
+                    {/* Pieces left off the half panel: say how to place them. */}
+                    {result.unplacedPieces.some((u) => u.unplacedReasonCode === 'half_panel') && (
+                      <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">{t('atelier.unplaced.halfPanelHint')}</p>
+                    )}
                     <ul className="space-y-1">
                       {result.unplacedPieces.slice(0, 8).map((u, i) => (
                         <li key={u.id || i} className="text-[11px] text-slate-600 dark:text-slate-300 flex items-start gap-1.5">
                           <span className="font-mono font-bold text-slate-500 shrink-0">{formatDisplayValue(u.height, displayUnit)}×{formatDisplayValue(u.width, displayUnit)}{displayUnit}</span>
-                          <span className="truncate">{u.baseName || t('atelier.unplaced.fallbackName', { index: u.originalIndex + 1 })} — {u.unplacedReasonCode === 'handle_both_sides' ? t('atelier.unplaced.handleBothSides') : u.unplacedReason || t('atelier.unplaced.noStock')}</span>
+                          <span className="truncate">{u.baseName || t('atelier.unplaced.fallbackName', { index: u.originalIndex + 1 })} — {u.unplacedReasonCode === 'handle_both_sides' ? t('atelier.unplaced.handleBothSides') : u.unplacedReasonCode === 'half_panel' ? t('atelier.unplaced.halfPanel') : u.unplacedReason || t('atelier.unplaced.noStock')}</span>
                         </li>
                       ))}
                       {result.unplacedPieces.length > 8 && (
@@ -2977,7 +3007,13 @@ const commitPanelName = () => {
                     <div aria-hidden="true" dir="ltr" className="pointer-events-none absolute bottom-3 start-3 z-10 flex items-center gap-2 rounded-lg border border-studio-border/70 bg-studio-panel/90 backdrop-blur px-2.5 py-1.5 font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400 shadow-sm">
                       <span className="flex items-center gap-1">
                         <Boxes className="w-3 h-3 text-sky-400" />
-                        {formatDisplayValue(activeSheet.height, displayUnit)}×{formatDisplayValue(activeSheet.width, displayUnit)} {displayUnit}
+                        {/* The half sheet: the word from 400px up, « ½ » below, so the
+                            readout stays clear of the zoom buttons on a phone. */}
+                        {result.halfPanel?.sheetIndex === activeSheetIndex && (<>
+                          <span className="xs:hidden">½ </span>
+                          <span className="hidden xs:inline">{t('atelier.plan.halfPanel')} </span>
+                        </>)}
+                        {formatDisplayValue(planSheetSize.height, displayUnit)}×{formatDisplayValue(planSheetSize.width, displayUnit)} {displayUnit}
                       </span>
                       {/* Below 400px the kerf part gives way to the four zoom
                           buttons: "2780.0×2060.0 mm | 10 mm" ran under them
@@ -3007,10 +3043,10 @@ const commitPanelName = () => {
                     >
                       <svg
                         data-testid="cut-plan-svg"
-                        viewBox={`0 0 ${activeSheet.width} ${activeSheet.height}`}
+                        viewBox={`0 0 ${planSheetSize.width} ${planSheetSize.height}`}
                         className="block w-full"
                         style={{
-                          aspectRatio: `${activeSheet.width} / ${activeSheet.height}`,
+                          aspectRatio: `${planSheetSize.width} / ${planSheetSize.height}`,
                           filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.4))',
                         }}
                       >
@@ -3040,7 +3076,7 @@ const commitPanelName = () => {
                           </pattern>
                         </defs>
 
-                        <rect x="0" y="0" width={activeSheet.width} height={activeSheet.height}
+                        <rect x="0" y="0" width={planSheetSize.width} height={planSheetSize.height}
                           fill={isDark ? 'url(#sheetBgD)' : 'url(#sheetBgL)'}
                           stroke={isDark ? '#4A5568' : '#94A3B8'} strokeWidth={isDark ? 1 : 1.5} />
 
@@ -3051,7 +3087,7 @@ const commitPanelName = () => {
                         {activeSheet.hasGrain && (
                           <rect
                             data-testid="sheet-grain-overlay"
-                            x="0" y="0" width={activeSheet.width} height={activeSheet.height}
+                            x="0" y="0" width={planSheetSize.width} height={planSheetSize.height}
                             fill={activeSheet.grainOrientation === 'horizontal' ? 'url(#grainH)' : 'url(#grainV)'}
                             pointerEvents="none"
                           />
@@ -3063,8 +3099,8 @@ const commitPanelName = () => {
                             from the computed plan, not the panel card (see isHandlePlanSheet). */}
                         {isHandlePlanSheet(result, activeSheetIndex) && (
                           <g data-testid="sheet-handle-profile" pointerEvents="none" fill={isDark ? '#94A3B8' : '#334155'} fillOpacity={isDark ? 0.6 : 0.45}>
-                            <rect x="0" y="0" width={planBandWidth} height={activeSheet.height} />
-                            <rect x={activeSheet.width - planBandWidth} y="0" width={planBandWidth} height={activeSheet.height} />
+                            <rect x="0" y="0" width={planBandWidth} height={planSheetSize.height} />
+                            <rect x={planSheetSize.width - planBandWidth} y="0" width={planBandWidth} height={planSheetSize.height} />
                           </g>
                         )}
 
@@ -3141,14 +3177,14 @@ const commitPanelName = () => {
                         {locatedHere.length > 0 && (
                           <g data-locate-layer="" pointerEvents="none">
                             <defs>
-                              <mask id="locate-holes" maskUnits="userSpaceOnUse" x="0" y="0" width={activeSheet.width} height={activeSheet.height}>
-                                <rect x="0" y="0" width={activeSheet.width} height={activeSheet.height} fill="white" />
+                              <mask id="locate-holes" maskUnits="userSpaceOnUse" x="0" y="0" width={planSheetSize.width} height={planSheetSize.height}>
+                                <rect x="0" y="0" width={planSheetSize.width} height={planSheetSize.height} fill="white" />
                                 {locatedHere.map((p) => (
                                   <rect key={p.pieceId} x={p.x} y={p.y} width={p.width} height={p.height} fill="black" />
                                 ))}
                               </mask>
                             </defs>
-                            <rect x="0" y="0" width={activeSheet.width} height={activeSheet.height}
+                            <rect x="0" y="0" width={planSheetSize.width} height={planSheetSize.height}
                               fill={isDark ? '#07101F' : '#F8FAFC'} fillOpacity="0.75" mask="url(#locate-holes)" />
                             {locatedHere.map((p) => {
                               const frame = Math.min(2, Math.min(p.width, p.height) / 4);
@@ -3329,7 +3365,7 @@ const commitPanelName = () => {
                             <li key={`panel-${i}`} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
                               <span className="text-slate-700 dark:text-slate-200 min-w-0">
                                 {[
-                                  t('atelier.cost.detail.panel'),
+                                  panel.half ? t('atelier.cost.detail.halfPanel') : t('atelier.cost.detail.panel'),
                                   panel.label,
                                   t(materialLabelKey(panel.material ?? activeSheet.material)),
                                   panel.color,
@@ -3410,6 +3446,9 @@ const commitPanelName = () => {
               const wastePct = Math.max(0, Math.min(100, Math.round(result.wastePercentage)));
               const ringCircumference = 2 * Math.PI * 20;
               const totalCuts = result.sheets.reduce((sum, s) => sum + (s.cuts?.length || 0), 0);
+              // A plan ending with a half panel: « 3½ », or « ½ » alone.
+              const panels = panelCount(result.sheetsUsed, !!result.halfPanel);
+              const sheetsTile = panels.half ? (panels.whole === 0 ? '½' : `${panels.whole}½`) : String(result.sheetsUsed);
               return (
                 <>
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -3464,7 +3503,7 @@ const commitPanelName = () => {
                         <p className="text-[10px] font-mono text-brand-500 dark:text-brand-400 font-semibold mt-1.5">
                           {t('atelier.cost.bannerMeta', {
                             meters: n(result.totalLinearCutMeters || 0),
-                            sheets: tn('atelier.cost.sheetsCount', result.sheetsUsed),
+                            sheets: panelCountLabel(t, tn, 'atelier.cost.sheetsCount', result.sheetsUsed, !!result.halfPanel),
                           })}
                         </p>
                       </div>
@@ -3477,7 +3516,7 @@ const commitPanelName = () => {
                         <PackageOpen className="w-4 h-4" />
                       </div>
                       <div>
-                        <p className="text-3xl font-black font-mono text-slate-900 dark:text-white tabular-nums tracking-tight" dir="ltr">{result.sheetsUsed}</p>
+                        <p className="text-3xl font-black font-mono text-slate-900 dark:text-white tabular-nums tracking-tight" dir="ltr">{sheetsTile}</p>
                         <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-1.5">
                           <span className="sr-only">{t('atelier.metrics.pieces')} — </span>
                           {result.placedPieces.length} {t('atelier.metrics.piecesSub')}

@@ -31,6 +31,8 @@ export interface PanelCostDetail {
   color?: string;
   widthCm?: number;
   heightCm?: number;
+  /** True when these lines are the half panel (present only then). */
+  half?: boolean;
   /** Area of one panel, m². */
   areaM2: number;
   /** Panels of this kind used by the plan. */
@@ -75,6 +77,7 @@ function panelKey(line: SheetCostLine): string {
     line.color ?? null,
     line.widthCm ?? null,
     line.heightCm ?? null,
+    line.half ?? null,
     line.areaM2,
     line.pricing.mode,
     line.pricing.value,
@@ -98,6 +101,7 @@ export function buildCostDetail(input: CostBreakdownInput): CostDetail {
       ...(first.color !== undefined ? { color: first.color } : {}),
       ...(first.widthCm !== undefined ? { widthCm: first.widthCm } : {}),
       ...(first.heightCm !== undefined ? { heightCm: first.heightCm } : {}),
+      ...(first.half ? { half: true } : {}),
       areaM2: first.areaM2,
       count: lines.reduce((sum, line) => sum + line.quantity, 0),
       pricing: first.pricing,
