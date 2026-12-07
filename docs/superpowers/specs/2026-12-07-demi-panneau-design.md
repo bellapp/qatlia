@@ -17,7 +17,7 @@ Aujourd'hui l'atelier n'a qu'une taille de panneau, sans quantité. Le moteur ou
 5. **L'atelier choisit le sens du demi : horizontal ou vertical** (propriétaire, 07/12). Pour un panneau de 278 × 208, debout (grand côté en hauteur) :
    - **demi vertical** : trait de scie dans la longueur, le demi garde la longueur, **278 × 104** (l'ancienne règle 4) ;
    - **demi horizontal** : trait de scie en travers, le demi garde la largeur, **139 × 208**.
-6. **Le panneau à poignée intégrée (J) a aussi le demi-panneau** (propriétaire, 07/12), avec le même choix. Ses deux profils courent le long des grands côtés (`src/lib/cutting/handle-panel.ts`), donc :
+6. **Le panneau à poignée intégrée (J) a aussi le demi-panneau** (propriétaire, 07/12), avec le même choix. Ses deux profils courent le long de la **hauteur saisie** (`Sheet.hasHandleProfile`, `src/lib/cutting/handle-panel.ts` : les côtés `x = 0` et `x = width`), qu'elle soit le grand côté ou non. Sur un panneau J, le sens se lit donc **par rapport aux profils**, pas au grand côté. Pour un panneau J de 278 de haut et 208 de large :
    - **demi horizontal** (139 × 208) : le demi garde **ses deux poignées**. C'est le sens que les ateliers préfèrent pour un panneau J, d'après le propriétaire ;
    - **demi vertical** (278 × 104) : le demi n'a **qu'une poignée**, sur le côté gardé.
 
@@ -79,16 +79,18 @@ Les noms de champs ci-dessous sont des propositions *(choix de l'assistant)* ; l
 
 ### Le demi-panneau
 
-- **Taille**, le panneau étant pris debout (grand côté en hauteur, quel que soit le sens de saisie) :
+- **Taille d'un panneau simple**, le panneau étant pris debout (grand côté en hauteur, quel que soit le sens de saisie) :
   - **vertical** : le grand côté est gardé ; le petit côté vaut `(petit côté − épaisseur de lame) / 2`. 278 × 208 → 278 × 104 ;
   - **horizontal** : le petit côté est gardé ; le grand côté vaut `(grand côté − épaisseur de lame) / 2`. 278 × 208 → 139 × 208 ;
   - panneau carré : « vertical » coupe la largeur, « horizontal » la hauteur.
 - **Marge de bord** : elle s'applique sur les quatre côtés du demi, comme sur un panneau entier *(choix de l'assistant : plus simple, au prix d'une marge sur le côté scié)*.
 - **Matériau, couleur, nom, ramage** : ceux du panneau. Le sens du ramage ne change pas : le trait de scie coupe le panneau sans le tourner, dans un sens comme dans l'autre.
-- **Panneau J** (règle 6) : la largeur du profil (`handleProfileWidth`) est celle du panneau.
-  - **horizontal** : le demi garde ses deux profils, sur ses côtés de 139. C'est un panneau J ordinaire, plus court : le calcul J actuel (`runHandlePanelPlan`) s'applique tel quel.
-  - **vertical** : le demi n'a qu'un profil, sur un seul grand côté. Le profil gardé est dessiné à gauche *(choix de l'assistant : les deux moitiés sont symétriques)*. Les pièces à poignée se rangent toutes en une bande contre ce profil ; les pièces sans poignée vont dans le reste, comme aujourd'hui. C'est le seul calcul nouveau du côté J.
+- **Panneau J** (règle 6) : le sens se lit par rapport aux profils, jamais au grand côté. La largeur du profil (`handleProfileWidth`) est celle du panneau.
+  - **horizontal** : trait de scie **en travers des profils**. La hauteur saisie vaut `(hauteur − épaisseur de lame) / 2`, la largeur est gardée, et le demi garde ses deux profils. 278 de haut × 208 → 139 × 208 ; saisi 208 de haut × 278 → 104 × 278, toujours deux profils.
+    - **Calcul** : les N − 1 premières feuilles sont celles du plan J normal P. Les pièces de la dernière feuille de P sont reposées par `layoutHandleSheets` sur une feuille de la taille du demi. Si toutes y tiennent, le demi remplace la dernière feuille ; sinon on garde P. `layoutHandleSheets` ne reçoit qu'une taille de feuille : il n'a pas besoin d'une liste de tailles.
+  - **vertical** : trait de scie **parallèle aux profils**. La largeur saisie vaut `(largeur − épaisseur de lame) / 2`, la hauteur est gardée, et le demi n'a qu'un profil, sur un seul côté de la hauteur. Le profil gardé est dessiné à gauche *(choix de l'assistant : les deux moitiés sont symétriques)*. Les pièces à poignée se rangent toutes en une bande contre ce profil ; les pièces sans poignée vont dans le reste, comme aujourd'hui. C'est le seul calcul nouveau du côté J.
   - Une pièce à poignée qui ne tient pas sur le demi (trop longue pour 139 en horizontal) empêche le demi, comme toute pièce : le dernier panneau reste entier.
+  - **Icône** du choix du sens sur un panneau J : dessinée à la proportion du panneau tel qu'il est saisi, les profils sur ses côtés de hauteur. Le trait « horizontal » coupe donc toujours en travers des profils dessinés.
 - **Prix** : exactement la moitié du prix du panneau entier, que ce prix vienne de l'artisan (`pricePerSheet`) ou du catalogue au m² (`sheetPricing`). On ne le recalcule pas à la surface : avec une lame non nulle, la surface du demi est un peu inférieure à la moitié, et le propriétaire a demandé « la moitié du prix ».
 
 ### Calcul
@@ -132,7 +134,8 @@ Dans `optimizeCutting2D` : le calcul ordinaire (`runStrategySearch`, et par grou
 - **Sens horizontal** : une pièce de 120 × 120 tient dans le demi (139 × 208) ; une pièce de 230 de long sur le dernier panneau empêche le demi.
 - **Même débitage, deux sens** : le sens choisi est celui du demi dessiné, jamais l'autre.
 - **Panneau saisi « à l'envers »** (208 × 278) : « vertical » garde toujours le grand côté, « horizontal » le petit.
-- **Panneau J, horizontal** : le demi (139 × 208) a ses deux profils ; les pièces à poignée touchent un des deux ; le plan des N − 1 premiers panneaux est celui du calcul J actuel.
+- **Panneau J, horizontal** : le demi (139 × 208) a ses deux profils ; les pièces à poignée touchent un des deux ; le plan des N − 1 premiers panneaux est celui du calcul J actuel, et seules les pièces de la dernière feuille sont reposées sur le demi.
+- **Panneau J saisi à l'envers** (208 de haut × 278 de large, profils sur les côtés de 208) : « horizontal » donne 104 × 278 avec ses deux profils, jamais un demi qui coupe les profils ; « vertical » donne 208 × 139 avec un profil.
 - **Panneau J, vertical** : le demi (278 × 104) a un profil ; toutes ses pièces à poignée le touchent ; aucune pièce sur l'emplacement du profil retiré n'est comptée comme posée contre une poignée.
 - **Panneau J, demi impossible** : une pièce à poignée trop longue pour le demi → dernier panneau entier, plan identique à la case décochée.
 - **Jamais pire** : sur une batterie de cas aléatoires, case cochée, autant de pièces placées et pas plus de feuilles qu'avec la case décochée ; aucune pièce hors de sa feuille, aucun chevauchement.
