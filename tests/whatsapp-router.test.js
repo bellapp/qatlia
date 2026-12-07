@@ -393,12 +393,12 @@ test('the pricing reply lists every pack, the signup gift and the cost of an ana
   const { SIGNUP_FREE_CREDITS, VISION_CREDIT_COST } = load('src/lib/billing/policy.ts');
   for (const pack of Object.values(CREDIT_PACKS)) {
     assert.ok(COPY.pricing.fr.includes(`${pack.credits} crédits : ${formatMAD(pack.priceMAD)}`), pack.id);
-    assert.ok(COPY.pricing.ar.includes(`${pack.credits} كريدي بـ ${pack.priceMAD} درهم`), pack.id);
+    assert.ok(COPY.pricing.ar.includes(`${pack.credits} رصيد بـ ${pack.priceMAD} درهم`), pack.id);
   }
   assert.ok(COPY.pricing.fr.includes(`${SIGNUP_FREE_CREDITS} crédits gratuits`));
-  assert.ok(COPY.pricing.ar.includes(`${SIGNUP_FREE_CREDITS} كريدي مجانا`));
+  assert.ok(COPY.pricing.ar.includes(`${SIGNUP_FREE_CREDITS} رصيد مجانا`));
   assert.ok(COPY.pricing.fr.includes(`${VISION_CREDIT_COST} crédit = 1 fiche lue`));
-  assert.ok(COPY.pricing.ar.includes(`${VISION_CREDIT_COST} كريدي = ورقة وحدة كتقرا`));
+  assert.ok(COPY.pricing.ar.includes(`${VISION_CREDIT_COST} رصيد = 1 ديبتاج`));
 });
 
 test('the menu buttons are the three menu choices, with titles WhatsApp accepts', () => {
