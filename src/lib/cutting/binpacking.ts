@@ -11,6 +11,7 @@ import {
 } from '@/lib/costing';
 import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
 import { clipToProfileZone, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleSide } from '@/lib/cutting/handle-panel';
+import { halfPanelSize, isHalfCut, type HalfCut } from '@/lib/cutting/half-panel';
 
 // Single source of truth for supported material types, shared by the API
 // schema (enum validation) and the material library below, so neither can
@@ -189,6 +190,8 @@ export interface Sheet {
   color?: string;
   /** What the artisan pays for one such panel, MAD. Absent: the catalog price per m² applies. */
   pricePerSheet?: number;
+  /** Set by the optimizer only: this sheet is half of the stock panel, cut this way (see `withHalfLastPanel`). */
+  half?: HalfCut;
 }
 // Single source of truth for supported optimization goals, shared by the API
 // schema (enum validation) and the options UI (rendered choices), so neither
@@ -226,6 +229,12 @@ export interface OptimizationOptions {
    * override, never a required input, so existing callers see no change.
    */
   stockPricingOverrides?: Partial<Record<MaterialType, StockPricing>>;
+  /**
+   * « Débitage avec demi-panneau »: the last sheet of the plan is half a
+   * panel, cut this way. Ignored on a handle panel and with more than one
+   * stock entry. Absent: every sheet is a whole panel, as before.
+   */
+  halfLastPanel?: HalfCut;
 }
 const DEFAULT_LABOR_PRICING: LaborPricing = { mode: 'fixed', value: 0 };
 // The saw kerf and the edge margin both start at zero (user request,
@@ -305,6 +314,8 @@ export interface SheetResult {
   /** Colour and price of that stock panel, carried for the price (see `sheetPricing`). */
   color?: string;
   pricePerSheet?: number;
+  /** Present when this sheet is a half panel: the way the stock panel was cut. */
+  half?: HalfCut;
 }
 export interface MaterialStats { material: MaterialType; sheetsUsed: number; totalPieces: number; usedArea: number; wasteRate: number; }
 
@@ -339,6 +350,8 @@ export interface OptimizationResult {
   explanation?: OptimizationExplanation;
   /** Width (cm) of the handle profiles this plan was laid out with. Present on a handle-panel plan only. */
   handleProfileWidth?: number;
+  /** The half panel the plan ends with (see `OptimizationOptions.halfLastPanel`). Absent when every sheet is whole. */
+  halfPanel?: { sheetIndex: number; width: number; height: number; cut: HalfCut };
 }
 
 /**
@@ -397,7 +410,7 @@ export function repriceCostingInput(
 }
 
 /** Reason code for a piece left unplaced for a structural (non-geometric) reason. */
-export type UnplacedReasonCode = 'no_matching_stock' | 'single_sheet_material_limit' | 'oversize' | 'handle_both_sides';
+export type UnplacedReasonCode = 'no_matching_stock' | 'single_sheet_material_limit' | 'oversize' | 'handle_both_sides' | 'half_panel';
 
 // Fixed, translated-safe sentences for each `UnplacedReasonCode`. These are
 // deliberately static strings — never built by interpolating the piece's raw
@@ -410,6 +423,7 @@ const UNPLACED_REASON_TEXT: Record<UnplacedReasonCode, string> = {
   single_sheet_material_limit: 'Cette pièce n\'a pas pu être incluse car une seule plaque est utilisée pour l\'ensemble de la commande, réservée à un autre matériau.',
   oversize: 'Cette pièce est plus grande que le panneau en stock, même pivotée. Augmentez les dimensions du panneau.',
   handle_both_sides: 'Sa hauteur est aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées. Si la poignée est sur le grand côté, écrivez cette mesure en second.',
+  half_panel: 'Cette pièce ne tient pas sur le demi-panneau. Décochez « Débitage avec demi-panneau » pour un dernier panneau entier.',
 };
 
 // Oversize on a handle panel: a piece with a handle lies one way only, its
@@ -1548,6 +1562,7 @@ function buildSheetResult(sheet: Sheet, sheetIndex: number, defaultMaterial: Mat
     ...(sheet.label ? { label: sheet.label } : {}),
     ...(sheet.color ? { color: sheet.color } : {}),
     ...(isPrice(sheet.pricePerSheet) ? { pricePerSheet: sheet.pricePerSheet } : {}),
+    ...(sheet.half ? { half: sheet.half } : {}),
     pieces,
     offcuts: buildOffcutsForSheet(freeRects, sheet, sheetIndex, options),
     cuts,
@@ -2168,6 +2183,80 @@ function renumberPlan(plan: PlanCandidate, sheetIndexOffset: number, pieceNumber
   };
 }
 
+// « Débitage avec demi-panneau » (spec 2026-12-07): the pieces of the plan's
+// last sheet are laid again on half the panel. The other sheets do not move,
+// and the whole search is not run again (time budget). The half always stays
+// once it holds a piece; what does not fit it is listed unplaced, never lost.
+function withHalfLastPanel(
+  plan: PlanCandidate,
+  items: ExpandedPiece[],
+  fullSheet: Sheet,
+  cut: HalfCut,
+  options: OptimizationOptions,
+  defaultMaterial: MaterialType,
+): PlanCandidate {
+  if (plan.sheets.length === 0) return plan;
+  const sheetIndex = plan.sheets.length - 1;
+  const lastSheet = plan.sheets[sheetIndex];
+  const halfSheet: Sheet = { ...fullSheet, ...halfPanelSize(fullSheet, cut), half: cut };
+
+  // The last sheet's pieces, each found once among the expanded items: two
+  // rows may share an id, their original index tells them apart.
+  const taken = new Set<ExpandedPiece>();
+  const toLay: ExpandedPiece[] = [];
+  for (const placed of lastSheet.pieces) {
+    const item = items.find((candidate) => !taken.has(candidate)
+      && candidate.id === placed.pieceId && candidate.originalIndex === placed.originalIndex);
+    if (!item) return plan; // never expected: keep the whole panel rather than lose a piece
+    taken.add(item);
+    toLay.push(item);
+  }
+  const firstNumber = lastSheet.pieces.length > 0
+    ? Math.min(...lastSheet.pieces.map((piece) => piece.pieceNumber))
+    : plan.placedPieces.length + 1;
+
+  let best: SheetPackingCandidate | null = null;
+  for (const strategy of [...PACKING_STRATEGIES, ...FILLED_BAND_STRATEGIES]) {
+    const candidate = packSheetWithStrategy(toLay, halfSheet, strategy, sheetIndex, firstNumber);
+    if (!best
+      || candidate.remaining.length < best.remaining.length
+      || (candidate.remaining.length === best.remaining.length && candidate.usedArea > best.usedArea)) {
+      best = candidate;
+    }
+  }
+  if (!best) return plan;
+
+  const lastPieces = new Set(lastSheet.pieces);
+  const keptPlaced = plan.placedPieces.filter((piece) => !lastPieces.has(piece));
+  const leftOver = best.remaining.map((item) => ({
+    ...item,
+    unplacedReasonCode: 'half_panel' as const,
+    unplacedReason: UNPLACED_REASON_TEXT.half_panel,
+  }));
+  const unplacedPieces = [...plan.unplacedPieces, ...leftOver];
+  const areaUsedBefore = plan.totalAreaUsed - lastSheet.usedArea;
+  const areaAvailableBefore = plan.totalAreaAvailable - (lastSheet.width * lastSheet.height);
+
+  if (best.pieces.length === 0) {
+    return {
+      sheets: plan.sheets.slice(0, sheetIndex),
+      placedPieces: keptPlaced,
+      unplacedPieces,
+      totalAreaUsed: areaUsedBefore,
+      totalAreaAvailable: areaAvailableBefore,
+    };
+  }
+
+  const halfResult = buildSheetResult(halfSheet, sheetIndex, defaultMaterial, best.pieces, best.usedArea, best.freeRects, options, best.cuts);
+  return {
+    sheets: [...plan.sheets.slice(0, sheetIndex), halfResult],
+    placedPieces: [...keptPlaced, ...best.pieces],
+    unplacedPieces,
+    totalAreaUsed: areaUsedBefore + best.usedArea,
+    totalAreaAvailable: areaAvailableBefore + (halfSheet.width * halfSheet.height),
+  };
+}
+
 interface EvaluatedMaterialGroup {
   materialKey: string;
   groupItems: ExpandedPiece[];
@@ -2577,11 +2666,20 @@ export function optimizeCutting2D(
   const handleSheet = sheets.find((s) => s.hasHandleProfile);
   const allExpanded = expandPieces(pieces, defaultMat, mergedOptions.grainDirection, panelGrainFor, handleSheet);
 
-  const { plan: finalPlan, candidatesEvaluated } = handleSheet
+  const { plan: searchedPlan, candidatesEvaluated } = handleSheet
     ? { plan: runHandlePanelWithMaterials(allExpanded, handleSheet, mergedOptions, defaultMat), candidatesEvaluated: 1 }
     : mergedOptions.considerMaterial
       ? runMaterialGroupedSearch(allExpanded, sheets, mergedOptions, defaultMat)
       : runStrategySearch(allExpanded, sheets, mergedOptions, defaultMat);
+  // A plain panel, one stock entry: the last sheet may be a half panel.
+  const halfCut = mergedOptions.halfLastPanel;
+  const finalPlan = isHalfCut(halfCut) && !handleSheet && sheets.length === 1
+    ? withHalfLastPanel(searchedPlan, allExpanded, sheets[0], halfCut, mergedOptions, defaultMat)
+    : searchedPlan;
+  const lastSheet = finalPlan.sheets[finalPlan.sheets.length - 1];
+  const halfPanel = lastSheet?.half
+    ? { sheetIndex: lastSheet.index, width: lastSheet.width, height: lastSheet.height, cut: lastSheet.half }
+    : undefined;
 
   const totalAvail = finalPlan.totalAreaAvailable;
   const totalUsed = finalPlan.totalAreaUsed;
@@ -2652,6 +2750,7 @@ export function optimizeCutting2D(
     // Every sheet of a handle-panel plan is a handle sheet, one with pieces
     // without a handle only included: the screen and the PDF draw its profiles.
     ...(handleSheet ? { handleProfileWidth: handleProfileWidthOf(handleSheet) } : {}),
+    ...(halfPanel ? { halfPanel } : {}),
   };
 }
 
