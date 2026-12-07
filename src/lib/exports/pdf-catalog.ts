@@ -49,6 +49,7 @@ const fr = {
     columnQuantity: 'Quantité',
     columnArea: 'Surface',
     stockRaw: 'Stock Brut',
+    halfPanelReference: 'Demi-panneau',
   },
   cutPlans: {
     title: 'Liste des plans de coupe (Passes Linéaires Traversantes)',
@@ -108,6 +109,7 @@ const fr = {
   schema: {
     grainDirectionLabel: 'Sens du ramage',
     handleProfileLabel: 'Panneau à poignée J',
+    halfPanelLabel: 'Demi-panneau',
     edgeLegend: 'Chant',
     uniqueSample: 'Exemplaire unique',
     multipleSamples: (count: number) => `À fabriquer en ${count} exemplaires`,
@@ -141,6 +143,7 @@ const en: PdfCatalog = {
     columnQuantity: 'Quantity',
     columnArea: 'Area',
     stockRaw: 'Raw stock',
+    halfPanelReference: 'Half panel',
   },
   cutPlans: {
     title: 'Cutting plans list (Edge-to-Edge Linear Passes)',
@@ -200,6 +203,7 @@ const en: PdfCatalog = {
   schema: {
     grainDirectionLabel: 'Grain direction',
     handleProfileLabel: 'J-handle panel',
+    halfPanelLabel: 'Half panel',
     edgeLegend: 'Edge band',
     uniqueSample: 'Single copy',
     multipleSamples: (count) => `To be produced in ${count} copies`,
@@ -230,6 +234,7 @@ const ar: PdfCatalog = {
     columnQuantity: 'الكمية',
     columnArea: 'المساحة',
     stockRaw: 'مخزون خام',
+    halfPanelReference: 'نص لوح',
   },
   cutPlans: {
     title: 'قائمة مخططات القطع (تمريرات خطية من طرف إلى طرف)',
@@ -289,6 +294,7 @@ const ar: PdfCatalog = {
   schema: {
     grainDirectionLabel: 'اتجاه العروق',
     handleProfileLabel: 'لوحة بمقبض J',
+    halfPanelLabel: 'نص لوح',
     edgeLegend: 'السنتة',
     uniqueSample: 'نسخة واحدة',
     multipleSamples: (count) => `للتصنيع في ${count} نسخ`,
