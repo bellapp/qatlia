@@ -108,7 +108,14 @@ Dans `optimizeCutting2D` : le calcul ordinaire (`runStrategySearch`, et par grou
 ### Affichage
 
 - **Case** dans le bloc du panneau de l'atelier, avec les cases « Panneau avec ramage » et « Poignée intégrée (J) ». Cachée en mode 1D seulement : elle est proposée aussi sur un panneau J.
-- **Choix du sens**, sous la case quand elle est cochée : deux boutons « Horizontal » et « Vertical », chacun avec la taille du demi calculée sur le panneau de l'atelier (« Horizontal · 139 × 208 », « Vertical · 278 × 104 », dans l'unité choisie). Sur un panneau J, chaque bouton dit en plus le nombre de poignées gardées (« 2 poignées », « 1 poignée ») *(choix de l'assistant : la taille et les poignées évitent de deviner ce que veut dire « horizontal »)*.
+- **Choix du sens**, sous la case quand elle est cochée : deux boutons, **chacun avec une icône** qui montre le sens d'un coup d'œil (propriétaire, 07/12 : « c'est plus clair pour l'utilisateur »).
+  - **L'icône** : le panneau debout (rectangle plus haut que large), coupé par le trait de scie, **horizontal** sur un bouton, **vertical** sur l'autre. La moitié gardée est remplie, l'autre reste vide, en pointillé *(choix de l'assistant)*.
+  - **Panneau J** : les deux profils de poignée sont dessinés sur les grands côtés de l'icône. On voit ainsi que le demi horizontal les garde tous les deux, et que le demi vertical n'en garde qu'un.
+  - **Sous l'icône** : la taille du demi calculée sur le panneau de l'atelier, dans l'unité choisie (« 139 × 208 », « 278 × 104 »). Sur un panneau J, en plus : « 2 poignées » ou « 1 poignée ».
+  - **Le mot** « Horizontal » ou « Vertical » reste dans le nom accessible du bouton (`aria-label`) et dans la bulle d'aide. À l'écran, l'icône et la taille suffisent *(choix de l'assistant : sur un téléphone, deux boutons avec icône, mot et taille seraient trop serrés)*.
+  - **Bouton choisi** : bordure et fond de la couleur de la marque, comme les autres choix de l'atelier (`aria-pressed`).
+  - **Icônes** dessinées en SVG dans le composant, à la proportion du panneau de l'atelier. Elles ne viennent pas d'une bibliothèque, qui n'a ni le trait de scie ni les poignées J.
+  - **Sens d'écriture** : l'icône n'est pas inversée en arabe. Un trait vertical reste vertical.
 - **Dessin** : la dernière feuille est dessinée à la taille du demi, avec la mention « Demi-panneau 278 × 104 » dans l'unité choisie. Sur un panneau J, seuls les profils que le demi garde sont dessinés.
 - **Nombre de panneaux** : « 3 panneaux et demi » ; pour un demi seul, « un demi-panneau ». En anglais « 3½ panels », « half a panel » ; en arabe « 3 ألواح ونص », « نص لوح ». Partout où le plan de ce projet affiche un nombre de panneaux au client : atelier, PDF, historique.
 - **Détail du prix** (`src/lib/cost-detail.ts`) : une ligne pour les panneaux entiers, une ligne « Demi-panneau » à la moitié du prix.
@@ -135,6 +142,7 @@ Dans `optimizeCutting2D` : le calcul ordinaire (`runStrategySearch`, et par grou
 - **Mode 1D** : l'option ne change rien au plan ; la case n'est pas affichée.
 - **Empreinte du calcul** : change quand on coche la case et quand on change de sens ; ne change pas pour un projet existant.
 - **Projet enregistré** : la case, le sens et le plan avec demi reviennent à l'ouverture.
+- **Choix du sens** : deux boutons à icône, chacun avec son `aria-label` (« Horizontal », « Vertical » dans les trois langues) et `aria-pressed` ; la taille sous chaque icône est celle du demi calculé ; sur un panneau J, l'icône dessine les profils et le bouton dit « 2 poignées » ou « 1 poignée ».
 - **Affichage** : « 3 panneaux et demi » et « un demi-panneau » dans les trois langues ; la mention sur la dernière feuille, à l'écran et dans le PDF ; la ligne « demi impossible ».
 - **Deuxième passe** : sur un plan avec demi, le demi reste la dernière feuille.
 
