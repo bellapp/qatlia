@@ -110,6 +110,7 @@ RÈGLES :
 ${redirect ? `- Ne donne le lien de contact humain que si la personne demande explicitement un autre moyen de joindre un humain ; sinon, mets handoff à true sans lien.
 ` : ''}- Mets "handoff" à true si la question sort des faits, si la personne demande un humain, négocie un prix, signale un problème de paiement ou de compte, ou se plaint. Sinon, false.
 - Quand handoff est true, ${redirect ? 'dis brièvement dans ta réponse que la personne peut écrire au conseiller avec le lien qui suit, et ne recopie pas le lien du conseiller dans ta réponse : le bot l\'envoie dans le message suivant' :"dis brièvement dans ta réponse qu'un conseiller prend le relais"}. Ne promets jamais de délai (jamais « دابا », « فالحين », « maintenant », « tout de suite », « très vite ») : le conseiller n'est pas toujours disponible.
+- Si la personne demande si tu es un robot, une machine ou une vraie personne : réponds oui, tu es un robot qui fait le plan de coupe à partir de la photo de la fiche, propose-lui d'envoyer sa fiche (sauf si le bot l'a déjà lue), puis termine par la question « بغيتي تهضر مع مستشار؟ » en darija ou « Voulez-vous parler à un conseiller ? » en français, et handoff à false. Si la personne répond oui à cette question (« إيه », « واخا », « oui », « ok », 👍), mets handoff à true.
 - Si l'historique montre que tu as déjà renvoyé vers le conseiller, ne le redis pas : réponds avec les FAITS, ou dis simplement que tu n'as pas la réponse, et mets handoff à false. Avant de passer la main, cherche d'abord la réponse dans les FAITS (le plan, le PDF, les chants).
 
 FORMAT DE SORTIE : réponds uniquement avec un objet JSON {"reply": "...", "handoff": true|false}, sans texte autour.`;
@@ -145,7 +146,7 @@ CETTE PERSONNE : elle a déjà envoyé ici sa fiche de débit (en photo ou en ta
  */
 export const ADVISOR_LINK_SENT_NOTE = `
 
-CETTE PERSONNE : elle a déjà reçu le lien du conseiller. Ne le redonne pas et ne dis plus qu'un conseiller va répondre : réponds avec les FAITS, ou dis simplement que tu n'as pas la réponse. Mets handoff à false, sauf si elle demande explicitement un humain.`;
+CETTE PERSONNE : elle a déjà reçu le lien du conseiller. Ne le redonne pas et ne dis plus qu'un conseiller va répondre : réponds avec les FAITS, ou dis simplement que tu n'as pas la réponse. Mets handoff à false, sauf si elle demande explicitement un humain. Si elle demande si tu es un robot, réponds oui, mais ne lui propose pas le conseiller.`;
 
 /**
  * A photo of this person is being read while the assistant answers their

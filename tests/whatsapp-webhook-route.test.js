@@ -579,6 +579,40 @@ test('free text answered by the assistant is sent and recorded as an assistant r
   });
 });
 
+// hassanbaaniz8, 07/12/2026: « 👍 » after his plan got a reply with 2 links.
+test('a bare thumbs up or ok after the plan gets no answer at all', async () => {
+  for (const body of ['👍', 'Ok merci']) {
+    resetState();
+    state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+    state.history = [
+      { direction: 'user', body: '📷 photo' },
+      { direction: 'bot', body: '✅ القطع اللي تقرات: 31 · اللوحات: 2\n📐 اللوحة ديالك فيها قياس آخر؟ كتبو ليا هنا\n👆 شوف المخطط كامل (صالح 24 ساعة).' },
+    ];
+    state.assistantResult = () => ({ reply: 'العفو خويا', handoff: false });
+    await withEnv(CONFIGURED, async () => {
+      await POST(signedPost(messagesPayload([textMessage('wamid.ACK', WA_ID, body)])));
+      assert.equal(state.assistantCalls.length, 0, body);
+      assert.equal(state.sent.length, 0, body);
+      assert.equal(state.typedCalls.length, 0, body);
+    });
+  }
+});
+
+test('an ok that answers the bot question goes to the assistant', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  state.history = [
+    { direction: 'user', body: 'نتا روبوت؟' },
+    { direction: 'bot', body: 'نعم خويا، أنا روبوت كنحسب مخطط التقطيع. بغيتي تهضر مع مستشار؟' },
+  ];
+  state.assistantResult = () => ({ reply: 'مرحبا، كتب للمستشار فهاد الرابط.', handoff: true });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.YES', WA_ID, 'واخا')])));
+    assert.equal(state.assistantCalls.length, 1);
+    assert.equal(state.assistantCalls[0].message, 'واخا');
+  });
+});
+
 // anas, 21/11/2026: the assistant asked again for a sheet the bot had read.
 test('the assistant is told of the sheet this number sent, and gets nothing when none was read', async () => {
   resetState();
@@ -586,7 +620,7 @@ test('the assistant is told of the sheet this number sent, and gets nothing when
   state.assistantResult = () => ({ reply: 'ok', handoff: false });
   state.latestRead = () => ({ pieceCount: 44, code: 'k7m2qx9dab' });
   await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
-    await POST(signedPost(messagesPayload([textMessage('wamid.r1', WA_ID, '👍')])));
+    await POST(signedPost(messagesPayload([textMessage('wamid.r1', WA_ID, 'فين المخطط؟')])));
     assert.deepEqual(state.assistantCalls[0].photoRead, { pieceCount: 44, link: 'https://qatlia.ma/w/k7m2qx9dab' });
   });
 
@@ -595,7 +629,7 @@ test('the assistant is told of the sheet this number sent, and gets nothing when
   state.assistantResult = () => ({ reply: 'ok', handoff: false });
   state.latestRead = () => ({ pieceCount: 44, code: null });
   await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
-    await POST(signedPost(messagesPayload([textMessage('wamid.r2', WA_ID, '👍')])));
+    await POST(signedPost(messagesPayload([textMessage('wamid.r2', WA_ID, 'فين المخطط؟')])));
     assert.deepEqual(state.assistantCalls[0].photoRead, { pieceCount: 44, link: null });
   });
 
@@ -608,7 +642,7 @@ test('the assistant is told of the sheet this number sent, and gets nothing when
   };
   const errors = test.mock.method(console, 'error', () => {});
   await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
-    await POST(signedPost(messagesPayload([textMessage('wamid.r3', WA_ID, '👍')])));
+    await POST(signedPost(messagesPayload([textMessage('wamid.r3', WA_ID, 'فين المخطط؟')])));
     assert.equal(state.assistantCalls[0].photoRead, null);
     assert.equal(state.sent[0].body, 'ok');
   });
