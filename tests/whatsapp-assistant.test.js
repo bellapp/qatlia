@@ -156,6 +156,24 @@ test('typed measurements are never sent back onto paper', () => {
   assert.ok(prompt.includes('le bot les lit comme une photo'));
 });
 
+// 😎😎😎, 07/12/2026: « are you a robot? » got the advisor's link at once.
+// The owner's go: say yes, then ask whether they want an advisor; the link only on a yes.
+test('asked if it is a robot, the assistant says yes and asks before handing over', () => {
+  for (const mode of ['redirect', 'coexistence']) {
+    const prompt = buildSystemPrompt(mode);
+    assert.ok(prompt.includes('si tu es un robot'), mode);
+    assert.ok(prompt.includes('« بغيتي تهضر مع مستشار؟ »'), mode);
+    assert.ok(prompt.includes('« Voulez-vous parler à un conseiller ? »'), mode);
+    assert.ok(prompt.includes('et handoff à false'), mode);
+    assert.ok(prompt.includes('Si la personne répond oui à cette question'), mode);
+  }
+});
+
+test('once the advisor link went out, the robot answer no longer offers the advisor', () => {
+  const { ADVISOR_LINK_SENT_NOTE } = load('src/lib/whatsapp/assistant.ts');
+  assert.ok(ADVISOR_LINK_SENT_NOTE.includes('ne lui propose pas le conseiller'));
+});
+
 test('darija in Latin letters says kridi, never Arabic letters in the middle', () => {
   assert.ok(buildSystemPrompt('coexistence').includes('« kridi »'));
 });

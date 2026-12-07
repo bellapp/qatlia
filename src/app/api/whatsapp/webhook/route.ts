@@ -32,6 +32,7 @@ import {
 import { withSiteReferral } from '@/lib/whatsapp/site-contact';
 import { assistantBudgetMs, hearVoice } from '@/lib/whatsapp/voice';
 import { waitForPhotoRead } from '@/lib/whatsapp/read-wait';
+import { acknowledgesOnly } from '@/lib/whatsapp/acknowledgement';
 import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } from '@/lib/whatsapp/assistant';
 import { handleTypedList } from '@/lib/whatsapp/typed-list';
 import { handlePanelChange } from '@/lib/whatsapp/panel-change';
@@ -557,6 +558,10 @@ async function answerWithAssistant(
   if (readWait !== 'none' && (await overtaken(db, waId, input.wamid))) return;
 
   const history = await recentHistory(db, waId, HISTORY_MESSAGES, input.wamid);
+
+  // A bare « Ok » or « 👍 » that answers no question: nothing to say back
+  // (hassanbaaniz8, 07/12/2026: « 👍 » after his plan got a reply with 2 links).
+  if (acknowledgesOnly(history, input.message)) return;
 
   // A panel size typed after the plan: the same pieces planned on it (A,
   // 07/12/2026: « Paneau 130/280 », then « بدليه نتا »). Not while a photo is
