@@ -71,6 +71,8 @@ function resetState() {
     history: null,
     typedCalls: [],
     typedOutcome: 'fallback',
+    panelCalls: [],
+    panelOutcome: 'fallback',
     order: [],
     readWait: 'none',
     readWaitCalls: [],
@@ -214,6 +216,12 @@ stubModule('@/lib/whatsapp/typed-list', {
     state.order.push('typed');
     state.typedCalls.push(input);
     return state.typedOutcome;
+  },
+});
+stubModule('@/lib/whatsapp/panel-change', {
+  handlePanelChange: async (input) => {
+    state.panelCalls.push(input);
+    return state.panelOutcome;
   },
 });
 stubModule('@/lib/whatsapp/assistant', {
@@ -1814,6 +1822,67 @@ test('a first contact only saying hello gets the greeting and the example, no as
     await POST(signedPost(messagesPayload([textMessage('wamid.q2', WA_ID, 'Slm')])));
     assert.equal(state.assistantCalls.length, 0);
     assert.equal(state.images.length, 1);
+  });
+});
+
+// A panel size typed after the plan (A, 07/12/2026: « Paneau 130/280 », then
+// « بدليه نتا »): the plan is made again on it, before any other reading.
+test('a text goes first to the panel change; when it re-plans, neither the typed list nor the assistant answers', async () => {
+  resetState();
+  greetedFr();
+  state.contacts.get(WA_ID).lang = 'ar';
+  state.panelOutcome = 'handled';
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.p1', WA_ID, 'الوحات ديال 280 على122')])));
+    assert.equal(state.panelCalls.length, 1);
+    const call = state.panelCalls[0];
+    assert.equal(call.waId, WA_ID);
+    assert.equal(call.text, 'الوحات ديال 280 على122');
+    assert.equal(call.lang, 'ar');
+    assert.equal(typeof call.deliver, 'function');
+    assert.equal(typeof call.deliverImage, 'function');
+    assert.equal(state.typedCalls.length, 0);
+    assert.equal(state.assistantCalls.length, 0);
+    assert.equal(state.sent.length, 0);
+  });
+});
+
+test('the panel change stays silent (another one on the way): nothing else answers', async () => {
+  resetState();
+  greetedFr();
+  state.panelOutcome = 'silent';
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.p2', WA_ID, '305*185')])));
+    assert.equal(state.typedCalls.length, 0);
+    assert.equal(state.assistantCalls.length, 0);
+    assert.equal(state.sent.length, 0);
+  });
+});
+
+test('no plan changed: the message goes on to the typed list and the assistant as before', async () => {
+  resetState();
+  greetedFr();
+  state.panelOutcome = 'fallback';
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.p3', WA_ID, '244*122')])));
+    assert.equal(state.panelCalls.length, 1);
+    assert.equal(state.typedCalls.length, 1);
+    assert.deepEqual(state.sent.map((m) => m.body), ['ok']);
+  });
+});
+
+test('a photo still being read: its plan is not changed under it', async () => {
+  resetState();
+  greetedFr();
+  state.readWait = 'running';
+  state.panelOutcome = 'handled';
+  state.assistantResult = () => ({ reply: '', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.p4', WA_ID, '305*185')])));
+    assert.equal(state.panelCalls.length, 0);
   });
 });
 

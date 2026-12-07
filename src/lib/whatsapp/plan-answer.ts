@@ -8,7 +8,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
-import { completePhotoRead, newPhotoCode } from '@/lib/whatsapp/photo-store';
+import { completePhotoRead, newPhotoCode, type PhotoSummary } from '@/lib/whatsapp/photo-store';
 import type { ReadPiece, ReadSheet } from '@/lib/vision/read-cut-list';
 import {
   BOT_PLAN_MAX_PIECES,
@@ -50,7 +50,7 @@ export async function planAndAnswer<Failed>(input: {
 }): Promise<Failed | 'handled'> {
   const { db, readId, read, lang, now, deliver, deliverImage, fail } = input;
 
-  let result: { text: string; caption: string; card: PlanCard; image: string | null };
+  let result: PlanMessages;
   try {
     // The reader's numbers are not trusted blindly: no line without a usable
     // size, no panel outside a plausible range, no plan too big for the budget.
@@ -68,22 +68,46 @@ export async function planAndAnswer<Failed>(input: {
     if (planned && summary.sheetsUsed === 0) return await fail('nothing fits the panel');
     const code = newPhotoCode();
     await completePhotoRead(db, readId, { code, pieces, sheet, summary, now });
-    result = {
-      text: planned ? photoResultText(lang, summary, pieces, photoLink(code)) : bigListText(lang, summary, photoLink(code)),
-      // No picture for a list the bot does not plan (over BOT_PLAN_MAX_PIECES).
-      caption: photoResultCaption(lang, summary, photoLink(code)),
-      card: photoResultCard(lang, summary, photoLink(code)),
-      image: planned ? planImageUrl(code) : null,
-    };
+    result = planMessages(lang, summary, pieces, code, planned);
   } catch (error) {
     console.error('[whatsapp] plan answer threw', describe(error));
     return await fail('plan threw', PHOTO_COPY.ourFault[lang]);
   }
 
   // The read is stored and the number served: a failing send is logged, never undone.
-  // The plan picture first (owner, 21/11/2026); the text answer if it cannot go out.
+  await sendPlan(result, deliver, deliverImage);
+  return 'handled';
+}
+
+export interface PlanMessages {
+  text: string;
+  caption: string;
+  card: PlanCard;
+  image: string | null;
+}
+
+/** The answer for a stored read: the text, and the card with its picture when the list was planned. */
+export function planMessages(lang: Lang, summary: PhotoSummary, pieces: ReadPiece[], code: string, planned = true): PlanMessages {
+  return {
+    text: planned ? photoResultText(lang, summary, pieces, photoLink(code)) : bigListText(lang, summary, photoLink(code)),
+    // No picture for a list the bot does not plan (over BOT_PLAN_MAX_PIECES).
+    caption: photoResultCaption(lang, summary, photoLink(code)),
+    card: photoResultCard(lang, summary, photoLink(code)),
+    image: planned ? planImageUrl(code) : null,
+  };
+}
+
+/**
+ * The plan picture first (owner, 21/11/2026); the text answer if it cannot go
+ * out. A failing send is logged, never thrown.
+ */
+export async function sendPlan(
+  result: PlanMessages,
+  deliver: (text: string, kind: PhotoMessageKind) => Promise<boolean>,
+  deliverImage?: (link: string, caption: string, kind: PhotoMessageKind, card: PlanCard) => Promise<boolean>,
+): Promise<void> {
   try {
-    if (deliverImage && result.image && (await deliverImage(result.image, result.caption, 'photo_result', result.card))) return 'handled';
+    if (deliverImage && result.image && (await deliverImage(result.image, result.caption, 'photo_result', result.card))) return;
   } catch (error) {
     console.error('[whatsapp] could not send the plan picture', describe(error));
   }
@@ -92,5 +116,4 @@ export async function planAndAnswer<Failed>(input: {
   } catch (error) {
     console.error('[whatsapp] could not send the photo result', describe(error));
   }
-  return 'handled';
 }

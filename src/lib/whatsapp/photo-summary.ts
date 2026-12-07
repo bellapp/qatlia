@@ -216,6 +216,17 @@ function resultLines(lang: Lang, summary: PhotoSummary): { head: string; panelNo
   return mostlyTooBig(summary) ? { ...lines, warning: [...lines.warning, MM_HINT[lang]] } : lines;
 }
 
+/**
+ * 05–07/12/2026: 6 prospects of 61 typed their own panel after a plan on the
+ * default one, and were sent to the atelier. A plan on a panel the person did
+ * not give asks for theirs; typed back, it gets its plan here
+ * (src/lib/whatsapp/panel-change.ts). One line, one thing to do.
+ */
+const ASK_PANEL: Record<Lang, string> = {
+  ar: `📐 اللوحة ديالك فيها قياس آخر؟ كتبو ليا هنا، بحال ${ltr('ar', '280x122')}`,
+  fr: '📐 Votre panneau a une autre taille ? Écrivez-la ici, par ex. 280x122',
+};
+
 function resultLinesWithoutHint(lang: Lang, summary: PhotoSummary): { head: string; panelNote: string[]; warning: string[] } {
   const panel = `${number(summary.sheet.height, lang)}×${number(summary.sheet.width, lang)}`;
   const standard = isDefaultPanel(summary.sheet);
@@ -226,8 +237,8 @@ function resultLinesWithoutHint(lang: Lang, summary: PhotoSummary): { head: stri
       // No waste figure (owner, 27/11/2026): the reusable offcuts line says what is left.
       head: `✅ القطع اللي تقرات: ${ltr(lang, String(summary.pieceCount))} · اللوحات: ${ltr(lang, String(summary.sheetsUsed))} (${ltr(lang, panel)})`,
       panelNote: summary.fitted
-        ? [`(لوحة ${ltr(lang, panel)} حيت القطع طوال، تقدر تبدلها فالورشة)`]
-        : standard ? ['(لوحة عادية، تقدر تبدلها فالورشة)'] : [],
+        ? [`(لوحة ${ltr(lang, panel)} حيت القطع طوال)`, ASK_PANEL.ar]
+        : standard ? ['(لوحة عادية)', ASK_PANEL.ar] : [],
       warning: summary.unplaced > 0 ? [`⚠️ قطع كبر من اللوحة: ${ltr(lang, String(summary.unplaced))}`] : [],
     };
   }
@@ -238,8 +249,8 @@ function resultLinesWithoutHint(lang: Lang, summary: PhotoSummary): { head: stri
   return {
     head: `✅ ${summary.pieceCount} ${pieceWord} · ${summary.sheetsUsed} ${panelWord} ${panel}`,
     panelNote: summary.fitted
-      ? [`(panneau ${panel} choisi pour la longueur des pièces, modifiable dans l'atelier)`]
-      : standard ? ['(panneau standard, modifiable dans l\'atelier)'] : [],
+      ? [`(panneau ${panel} choisi pour la longueur des pièces)`, ASK_PANEL.fr]
+      : standard ? ['(panneau standard)', ASK_PANEL.fr] : [],
     warning: summary.unplaced > 0 ? [`⚠️ ${summary.unplaced} ${unplacedWord} que le panneau`] : [],
   };
 }
