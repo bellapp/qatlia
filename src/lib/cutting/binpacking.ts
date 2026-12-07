@@ -11,7 +11,7 @@ import {
 } from '@/lib/costing';
 import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
 import { clipToProfileZone, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleSide } from '@/lib/cutting/handle-panel';
-import { halfPanelPrice, halfPanelSize, isHalfCut, type HalfCut } from '@/lib/cutting/half-panel';
+import { HALF_CUTS, halfPanelPrice, halfPanelSize, isHalfCut, type HalfCut } from '@/lib/cutting/half-panel';
 
 // Single source of truth for supported material types, shared by the API
 // schema (enum validation) and the material library below, so neither can
@@ -369,7 +369,7 @@ export function repriceCostingInput(
   input: CostBreakdownInput,
   prices: {
     edgeBandPricePerM?: number;
-    sheet?: Pick<Sheet, 'material' | 'width' | 'height' | 'color' | 'pricePerSheet'>;
+    sheet?: Pick<Sheet, 'material' | 'width' | 'height' | 'color' | 'pricePerSheet'> & { kerf?: number };
     /** The account currency, for the catalog prices (see `catalogPriceIn`). */
     currency?: AppCurrency;
     /** The pieces of the plan. */
@@ -377,12 +377,19 @@ export function repriceCostingInput(
   }
 ): CostBreakdownInput {
   const { sheet } = prices;
-  // A half panel line has the half's size, not the panel's: it is that
-  // panel's half by its material alone (a half needs exactly one stock entry).
+  // A half panel line has the half's size, not the panel's: it is half of this
+  // panel when its size is what halving this panel gives, whichever way it was
+  // cut. Another panel of the same material leaves it alone, like the whole lines.
+  const isHalfOfThisSheet = (line: SheetCostLine) =>
+    !!sheet &&
+    HALF_CUTS.some((cut) => {
+      const size = halfPanelSize(sheet, cut);
+      return line.widthCm === size.width && line.heightCm === size.height;
+    });
   const isThisSheet = (line: SheetCostLine) =>
     !!sheet &&
     line.material === (sheet.material || 'mdf') &&
-    (line.half === true || (line.widthCm === sheet.width && line.heightCm === sheet.height));
+    (line.half === true ? isHalfOfThisSheet(line) : line.widthCm === sheet.width && line.heightCm === sheet.height);
   // An older save may not say a piece's own size, or which colour a segment is.
   const recount = prices.placedPieces
     && input.edge.segments.every((segment) => segment.edgeId !== undefined)

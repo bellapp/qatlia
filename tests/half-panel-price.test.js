@@ -57,6 +57,31 @@ test('a new panel price reprices the half at half of it, without a new run', () 
   assert.deepEqual(repriced.material.sheets.map((l) => l.half), [undefined, undefined, undefined, true]);
 });
 
+test('another panel of the same material, of another size, leaves the half alone like the whole lines', () => {
+  const sheet = { ...SHEET, pricePerSheet: 450 };
+  const result = optimizeCutting2D(pieces, [sheet], { halfLastPanel: 'vertical' });
+  const preset = { material: 'mdf', width: 122, height: 244, pricePerSheet: 300, color: 'Noyer' };
+  const repriced = repriceCostingInput(result.costingInput, { sheet: preset });
+  assert.deepEqual(repriced.material.sheets.map((l) => l.pricing.value), [450, 450, 450, 225]);
+  assert.deepEqual(repriced.material.sheets.map((l) => l.color), [undefined, undefined, undefined, undefined]);
+});
+
+test('the half is found again on its panel whichever way it was cut, with a blade', () => {
+  for (const cut of ['vertical', 'horizontal']) {
+    const sheet = { ...SHEET, kerf: 0.3, pricePerSheet: 450 };
+    const result = optimizeCutting2D(
+      [{ id: 'full', height: 278, width: 208, quantity: 3 }, { id: 'a', height: 100, width: 50, quantity: 2 }],
+      [sheet],
+      { halfLastPanel: cut },
+    );
+    const lines = result.costingInput.material.sheets;
+    assert.equal(lines.length, 4);
+    assert.equal(lines[3].half, true);
+    const repriced = repriceCostingInput(result.costingInput, { sheet: { ...sheet, pricePerSheet: 500 } });
+    assert.deepEqual(repriced.material.sheets.map((l) => l.pricing.value), [500, 500, 500, 250], cut);
+  }
+});
+
 test('a new panel colour reaches the half line too', () => {
   const sheet = { ...SHEET, pricePerSheet: 450 };
   const result = optimizeCutting2D(pieces, [sheet], { halfLastPanel: 'vertical' });
