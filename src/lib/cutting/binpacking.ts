@@ -335,9 +335,10 @@ export interface SheetResult {
   /** Limited stock only: this sheet is an extra stock row (see `Sheet.stockRow`). */
   stockRow?: boolean;
   /**
-   * Limited stock on a handle panel (J) only: the handle profiles this sheet keeps,
-   * both on a main panel (see `Sheet.handleProfiles`). Absent on a sheet laid
-   * without its profiles (a stock entry opened for pieces without a handle).
+   * Limited stock on a handle panel (J) only: the handle profiles of the stock
+   * entry this sheet was cut from, both on a main panel (see
+   * `Sheet.handleProfiles`), also when the entry was opened for pieces without
+   * a handle only (they lie clear of its profiles).
    */
   handleProfiles?: 'both' | 'left';
 }
@@ -1619,12 +1620,12 @@ function buildSheetResult(sheet: Sheet, sheetIndex: number, defaultMaterial: Mat
 }
 
 /** A sheet of a limited stock plan says which stock entry it came from (see `reorderByStock`). */
-function withStockEntry(result: SheetResult, panel: FiniteStockPanel, keepsProfiles = true): SheetResult {
+function withStockEntry(result: SheetResult, panel: FiniteStockPanel): SheetResult {
   return {
     ...result,
     stockIndex: panel.stockIndex,
     ...(panel.sheet.stockRow ? { stockRow: true } : {}),
-    ...(keepsProfiles && panel.sheet.hasHandleProfile ? { handleProfiles: profilesOf(panel.sheet) } : {}),
+    ...(panel.sheet.hasHandleProfile ? { handleProfiles: profilesOf(panel.sheet) } : {}),
   };
 }
 
@@ -2588,9 +2589,11 @@ function runMaterialGroupedSearch(
 // opened at most that many times, one without (the main panel left empty) as
 // often as there are pieces. The engine chooses which panel to open: the plan
 // search runs over a few orders of the stock (rows smallest first, rows
-// largest first, the main panel first), a panel that takes no piece is
-// skipped, and the best plan wins by `limitedStockScoreTuple`. A handle panel
-// (J) walks the same orders with its own layout (`runLimitedHandleSearch`).
+// largest first, the main panel first, then the main panel a few times less
+// than that last plan opened it, the rows, and the main panel again), a panel
+// that takes no piece is skipped, and the best plan wins by
+// `limitedStockScoreTuple`. A handle panel (J) walks the same orders with its
+// own layout (`runLimitedHandleSearch`); both go through `searchLimitedStock`.
 
 /** How many times a stock entry may be opened: its quantity, or one per piece when it has none. */
 function stockCopies(sheet: Sheet, itemCount: number): number {
@@ -2598,31 +2601,87 @@ function stockCopies(sheet: Sheet, itemCount: number): number {
   return typeof quantity === 'number' && Number.isFinite(quantity) && quantity >= 1 ? Math.floor(quantity) : Math.max(1, itemCount);
 }
 
+/** At most this many orders that open the main panel fewer times than the main-first plan (see `limitedStockOrders`). */
+const MAX_FEWER_MAIN_ORDERS = 3;
+
 /**
- * The stock sequences a limited plan search tries, each entry copied as often
- * as it may be opened: the rows smallest first, then largest first, each
- * before the main panel, and the main panel before the rows. With one panel in
- * all (`singleSheetOnly`), each entry alone. The same sequence is tried once.
+ * The stock sequences of a limited plan search, each entry copied as often as
+ * it may be opened. `base`: the rows smallest first, then largest first, each
+ * before the main panel, and the main panel before the rows (`mainFirst`, the
+ * last). With one panel in all (`singleSheetOnly`), each entry alone, and no
+ * main-first order. `fewerMains(m)`, given how many main panels the best
+ * main-first plan opened: for k = 1 … min(m − 1, 3), the main panel m − k
+ * times, the rows smallest first, then the main panel's other copies, so a
+ * job a bit bigger than a few main panels can end on a row (« main + one
+ * chute ») and still complete on the main panel when the rows are not enough.
  */
-function limitedStockOrders(sheets: Sheet[], itemCount: number, singleSheetOnly: boolean): FiniteStockPanel[][] {
+function limitedStockOrders(sheets: Sheet[], itemCount: number, singleSheetOnly: boolean): {
+  base: FiniteStockPanel[][];
+  mainFirst: FiniteStockPanel[] | null;
+  fewerMains: (mainsUsed: number) => FiniteStockPanel[][];
+} {
   const entries: FiniteStockPanel[] = sheets.map((sheet, stockIndex) => ({ sheet, stockIndex }));
   const [main, ...rows] = entries;
   const area = (entry: FiniteStockPanel) => entry.sheet.width * entry.sheet.height;
   const ascending = [...rows].sort((a, b) => area(a) - area(b) || a.stockIndex - b.stockIndex);
   const descending = [...rows].sort((a, b) => area(b) - area(a) || a.stockIndex - b.stockIndex);
-  const expand = (order: FiniteStockPanel[], oneCopy: boolean): FiniteStockPanel[] =>
-    order.flatMap((entry) => Array.from({ length: oneCopy ? 1 : stockCopies(entry.sheet, itemCount) }, () => entry));
+  const copies = (entry: FiniteStockPanel, count: number): FiniteStockPanel[] => Array.from({ length: count }, () => entry);
+  const expand = (order: FiniteStockPanel[]): FiniteStockPanel[] =>
+    order.flatMap((entry) => copies(entry, stockCopies(entry.sheet, itemCount)));
   // One panel in all: each entry alone, the one that does best wins.
-  const orders = singleSheetOnly
-    ? entries.map((entry) => expand([entry], true))
-    : [[...ascending, main], [...descending, main], [main, ...ascending]].map((order) => expand(order, false));
-  const seen = new Set<string>();
-  return orders.filter((order) => {
+  if (singleSheetOnly) return { base: entries.map((entry) => [entry]), mainFirst: null, fewerMains: () => [] };
+
+  const mainFirst = expand([main, ...ascending]);
+  const mainCopies = stockCopies(main.sheet, itemCount);
+  const fewerMains = (mainsUsed: number): FiniteStockPanel[][] => {
+    if (rows.length === 0) return [];
+    const orders: FiniteStockPanel[][] = [];
+    for (let k = 1; k <= Math.min(mainsUsed - 1, MAX_FEWER_MAIN_ORDERS); k += 1) {
+      const before = Math.min(mainsUsed - k, mainCopies);
+      orders.push([...copies(main, before), ...expand(ascending), ...copies(main, mainCopies - before)]);
+    }
+    return orders;
+  };
+  return { base: [expand([...ascending, main]), expand([...descending, main]), mainFirst], mainFirst, fewerMains };
+}
+
+/**
+ * The limited plan search over the stock orders of `limitedStockOrders`, plain
+ * or J: `planFor` gives the best plan of one sequence and how many candidates
+ * it weighed. The base orders first; then, from how many main panels the
+ * main-first plan opened, the orders opening it fewer times. The same
+ * sequence is tried once; the best plan wins by `chooseBetterLimitedPlan`, the
+ * earlier one on a tie.
+ */
+function searchLimitedStock(
+  items: ExpandedPiece[],
+  sheets: Sheet[],
+  options: OptimizationOptions,
+  planFor: (order: FiniteStockPanel[]) => { plan: PlanCandidate; evaluated: number },
+): StrategySearchOutcome {
+  const empty: PlanCandidate = { sheets: [], placedPieces: [], unplacedPieces: items, totalAreaUsed: 0, totalAreaAvailable: 0 };
+  if (items.length === 0 || sheets.length === 0) return { plan: empty, candidatesEvaluated: 0 };
+
+  const { base, mainFirst, fewerMains } = limitedStockOrders(sheets, items.length, options.singleSheetOnly);
+  const seen = new Map<string, PlanCandidate>();
+  let best: PlanCandidate | null = null;
+  let candidatesEvaluated = 0;
+  const tryOrder = (order: FiniteStockPanel[]): PlanCandidate => {
     const key = order.map((panel) => panel.stockIndex).join(',');
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+    const known = seen.get(key);
+    if (known) return known;
+    const { plan, evaluated } = planFor(order);
+    seen.set(key, plan);
+    candidatesEvaluated += evaluated;
+    best = chooseBetterLimitedPlan(best, plan, options);
+    return plan;
+  };
+  for (const order of base) tryOrder(order);
+  if (mainFirst) {
+    const mainsUsed = tryOrder(mainFirst).sheets.filter((sheet) => sheet.stockIndex === 0).length;
+    for (const order of fewerMains(mainsUsed)) tryOrder(order);
+  }
+  return { plan: best ?? empty, candidatesEvaluated };
 }
 
 function runLimitedStockSearch(
@@ -2631,19 +2690,14 @@ function runLimitedStockSearch(
   mergedOptions: OptimizationOptions,
   defaultMaterial: MaterialType
 ): StrategySearchOutcome {
-  const empty: PlanCandidate = { sheets: [], placedPieces: [], unplacedPieces: items, totalAreaUsed: 0, totalAreaAvailable: 0 };
-  if (items.length === 0 || sheets.length === 0) return { plan: empty, candidatesEvaluated: 0 };
-
-  let best: PlanCandidate | null = null;
-  let candidatesEvaluated = 0;
-  for (const finiteStock of limitedStockOrders(sheets, items.length, mergedOptions.singleSheetOnly)) {
+  return searchLimitedStock(items, sheets, mergedOptions, (finiteStock) => {
+    let best: PlanCandidate | null = null;
     for (const strategy of PACKING_STRATEGIES) {
       const candidate = simulatePlanForStrategy(items, sheets, strategy, mergedOptions, defaultMaterial, { finiteStock });
       best = chooseBetterLimitedPlan(best, candidate, mergedOptions);
-      candidatesEvaluated += 1;
     }
-  }
-  return { plan: best ?? empty, candidatesEvaluated };
+    return { plan: best!, evaluated: PACKING_STRATEGIES.length };
+  });
 }
 
 /**
@@ -2986,29 +3040,25 @@ function runHandlePanelWithMaterials(items: ExpandedPiece[], sheet: Sheet, optio
 // Limited stock on a handle panel (J), spec 2026-12-08 « Panneau J »: each
 // stock entry is a J panel with its own size, limit and profiles (a row keeps
 // both, or the left one only: `profilesOf`). The orders of the plain search
-// (`limitedStockOrders`) are walked one panel at a time: the pieces with a
+// (`searchLimitedStock`) are walked one panel at a time: the pieces with a
 // handle first, each panel taking what its J layout holds of those left (one
 // that takes none stays unused); then the pieces without a handle, in the free
 // zones of the sheets already laid, then on the unused panels in order, their
-// profiles ripped off. The best walk wins by `chooseBetterLimitedPlan`. With
-// one panel in all, each entry alone.
+// profiles ripped off (the sheet still says its entry's profiles: they are
+// drawn, and the pieces lie clear of them). The best walk wins by
+// `chooseBetterLimitedPlan`. With one panel in all, each entry alone.
 function runLimitedHandleSearch(
   items: ExpandedPiece[],
   sheets: Sheet[],
   options: OptimizationOptions,
   defaultMaterial: MaterialType,
 ): StrategySearchOutcome {
-  const empty: PlanCandidate = { sheets: [], placedPieces: [], unplacedPieces: items, totalAreaUsed: 0, totalAreaAvailable: 0 };
-  if (items.length === 0 || sheets.length === 0) return { plan: empty, candidatesEvaluated: 0 };
-  // Every J sheet keeps the main panel's profile width, as a half does.
-  const profileWidth = handleProfileWidthOf(sheets[0]);
-  let best: PlanCandidate | null = null;
-  let candidatesEvaluated = 0;
-  for (const order of limitedStockOrders(sheets, items.length, options.singleSheetOnly)) {
-    best = chooseBetterLimitedPlan(best, walkLimitedHandleStock(items, order, profileWidth, options, defaultMaterial), options);
-    candidatesEvaluated += 1;
-  }
-  return { plan: best ?? empty, candidatesEvaluated };
+  // Every J sheet keeps the main panel's profile width, as a half does (read
+  // only once there is stock to walk).
+  return searchLimitedStock(items, sheets, options, (order) => ({
+    plan: walkLimitedHandleStock(items, order, handleProfileWidthOf(sheets[0]), options, defaultMaterial),
+    evaluated: 1,
+  }));
 }
 
 /** One stock sequence of `runLimitedHandleSearch`. Sheets in the order laid; `reorderByStock` numbers them. */
@@ -3061,8 +3111,9 @@ function walkLimitedHandleStock(
       continue;
     }
     noHandle = extra.unplacedPieces;
-    // Laid without its profiles (they are ripped off): no handle band on this sheet.
-    sheets.push(withStockEntry(extra.sheets[0], panel, false));
+    // Laid clear of its profiles (they are ripped off), which it still shows: a
+    // one-handle row its left band only, a whole panel both.
+    sheets.push(withStockEntry(extra.sheets[0], panel));
     position += 1;
   }
 

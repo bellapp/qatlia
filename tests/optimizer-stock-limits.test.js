@@ -88,6 +88,25 @@ test('rows are priced from the main panel by area', () => {
   assert.deepEqual([line.pricing, line.stockRow, line.widthCm], [{ mode: 'per_sheet', value: 288.46 }, true, 75]);
 });
 
+/** What the stock lines of a plan cost. */
+function stockCost(r) {
+  return r.costingInput.material.sheets.reduce((sum, line) => sum + line.pricing.value * (line.quantity ?? 1), 0);
+}
+
+test('a job a bit bigger than the main panel takes the main panel and one row, not two main panels', () => {
+  // Four 130 x 100 to a main panel, two to a half-width row: one main (800)
+  // and one row (400) hold the five; two main panels would cost 1600.
+  const pieces = [{ id: 'c', name: 'C', height: 130, width: 100, quantity: 5 }];
+  const halfRow = (id) => ({ ...MAIN, id, width: 104, height: 278, quantity: 1, stockRow: true, pricePerSheet: undefined });
+  for (const main of [MAIN, { ...MAIN, quantity: 2 }]) {
+    const r = optimizeCutting2D(pieces, [main, halfRow('h1'), halfRow('h2')], { stockLimits: true });
+    const label = `main quantity ${main.quantity ?? 'none'}`;
+    assert.equal(r.unplacedPieces.length, 0, label);
+    assert.deepEqual(r.sheets.map((s) => s.stockIndex), [0, 1], label);
+    assert.equal(stockCost(r), 1200, label);
+  }
+});
+
 test('plan order: main sheets first, then rows in list order, pieces numbered 1..n', () => {
   const r = optimizeCutting2D(mixedJob(), [MAIN, ROW_A, ROW_B], { stockLimits: true });
   const order = r.sheets.map((s) => s.stockIndex);
@@ -134,12 +153,14 @@ test('the half option is ignored in limited mode', () => {
 });
 
 test('deterministic, and within time on a big job', () => {
-  const t = Date.now();
+  // CPU time of the engine calls, not wall clock: the suite runs many files at once.
+  const start = process.cpuUsage();
   const a = optimizeCutting2D(bigJob(80), [MAIN, ...twentyRows()], { stockLimits: true });
-  const elapsed = Date.now() - t;
-  console.log(`big job (80 pieces, main + 20 rows): ${elapsed} ms, ${a.sheetsUsed} sheets, ${a.unplacedPieces.length} unplaced`);
-  assert.ok(elapsed < 20000);
-  assert.deepEqual(optimizeCutting2D(bigJob(80), [MAIN, ...twentyRows()], { stockLimits: true }).placedPieces, a.placedPieces);
+  const b = optimizeCutting2D(bigJob(80), [MAIN, ...twentyRows()], { stockLimits: true });
+  const { user, system } = process.cpuUsage(start);
+  // Two runs, each well within 10 s of CPU.
+  assert.ok((user + system) / 1000 < 20000, `engine CPU ${Math.round((user + system) / 1000)} ms`);
+  assert.deepEqual(b.placedPieces, a.placedPieces);
 });
 
 // ─── API schema ───────────────────────────────────────────────────

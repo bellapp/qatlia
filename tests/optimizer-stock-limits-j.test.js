@@ -11,6 +11,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 // width along the profile.
 
 const { optimizeCutting2D } = loadTsModule('src/lib/cutting/binpacking.ts');
+const { planHandleSides } = loadTsModule('src/lib/cutting/handle-panel.ts');
 
 const J_MAIN = {
   id: 'main', height: 278, width: 208, kerf: 0.4, margin: 0, material: 'mdf', pricePerSheet: 800,
@@ -99,16 +100,42 @@ test('pieces without a handle fill the J sheets, then unused stock entries, neve
   assert.ok(r.unplacedPieces.every((u) => u.unplacedReasonCode === 'no_stock_left'));
 });
 
-test('J limits: a stock entry opened for pieces without a handle keeps no handle profiles', () => {
+test('J limits: a stock entry opened for pieces without a handle keeps its entry\'s profiles', () => {
   const r = optimizeCutting2D([...handlePieces(1), ...noHandlePieces(30)], [{ ...J_MAIN, quantity: 2 }, J_ROW_LEFT], { stockLimits: true });
   const bare = r.sheets.filter((s) => !s.pieces.some((p) => p.handleSide));
   assert.ok(bare.length > 0, 'not vacuous: a sheet holds no handle piece');
   for (const sheet of bare) {
     assert.equal(typeof sheet.stockIndex, 'number');
-    assert.equal(sheet.handleProfiles, undefined);
+    assert.equal(sheet.handleProfiles, ['both', J_ROW_LEFT.handleProfiles][sheet.stockIndex]);
   }
   const withHandle = r.sheets.filter((s) => s.pieces.some((p) => p.handleSide));
   assert.ok(withHandle.length > 0 && withHandle.every((s) => s.handleProfiles !== undefined), 'a sheet with handle pieces keeps its profiles');
+});
+
+test('J limits: a one-handle row opened for pieces without a handle shows its left band only, no piece under it', () => {
+  const r = optimizeCutting2D([{ id: 's', name: 'S', height: 90, width: 100, quantity: 2, material: 'mdf', noHandle: true }], [{ ...J_MAIN, quantity: 1 }, J_ROW_LEFT], { stockLimits: true });
+  const index = r.sheets.findIndex((s) => s.stockIndex === 1);
+  assert.ok(index >= 0, 'not vacuous: the left row is opened');
+  const sheet = r.sheets[index];
+  assert.deepEqual(planHandleSides(r, index), ['left']);
+  const band = J_MAIN.handleProfileWidth;
+  const eps = 1e-6;
+  for (const side of planHandleSides(r, index)) {
+    for (const p of sheet.pieces) {
+      if (side === 'left') assert.ok(p.x >= band - eps, `piece at x ${p.x} under the left band`);
+      else assert.ok(p.x + p.width <= sheet.width - band + eps, `piece to x ${p.x + p.width} under the right band`);
+    }
+  }
+});
+
+test('J limits: a job a bit bigger than the main panel takes the main panel and one row, not two main panels', () => {
+  // Six handle pieces to a J panel, three to a one-handle row (400): one main
+  // and one row hold the seven; two main panels, or two rows and a main, 1600.
+  const leftRow = (id) => ({ ...J_ROW_LEFT, id });
+  const r = optimizeCutting2D(handlePieces(7), [J_MAIN, leftRow('b1'), leftRow('b2')], { stockLimits: true });
+  assert.equal(r.unplacedPieces.length, 0);
+  assert.deepEqual(r.sheets.map((s) => s.stockIndex), [0, 1]);
+  assert.equal(r.costingInput.material.sheets.reduce((sum, line) => sum + line.pricing.value * (line.quantity ?? 1), 0), 1200);
 });
 
 test('J limited plan order and numbering follow the stock list', () => {
