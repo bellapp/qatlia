@@ -2592,7 +2592,8 @@ function runMaterialGroupedSearch(
 // largest first, the main panel first, then the main panel a few times less
 // than that last plan opened it, the rows, and the main panel again), a panel
 // that takes no piece is skipped, and the best plan wins by
-// `limitedStockScoreTuple`. A handle panel (J) walks the same orders with its
+// `limitedStockScoreTuple`. A big job tries fewer orders
+// (`limitedSearchBreadth`). A handle panel (J) walks the same orders with its
 // own layout (`runLimitedHandleSearch`); both go through `searchLimitedStock`.
 
 /** How many times a stock entry may be opened: its quantity, or one per piece when it has none. */
@@ -2604,21 +2605,43 @@ function stockCopies(sheet: Sheet, itemCount: number): number {
 /** At most this many orders that open the main panel fewer times than the main-first plan (see `limitedStockOrders`). */
 const MAX_FEWER_MAIN_ORDERS = 3;
 
+// The optimize route has 60 s (maxDuration) and debits before computing: past
+// these piece counts the limited search tries fewer stock orders, by count,
+// never by clock, so a plan does not depend on the machine's speed.
+const LIMITED_FULL_SEARCH_MAX_PIECES = 300;
+const LIMITED_THREE_ORDERS_MAX_PIECES = 600;
+
+/** A base order of the limited search (see `limitedStockOrders`). */
+export type LimitedOrderKind = 'rowsAscending' | 'rowsDescending' | 'mainFirst';
+
+/**
+ * Which stock orders the limited search tries for this many expanded pieces,
+ * in this order, and at most how many fewer-mains orders: all of them up to
+ * 300 pieces; up to 600, rows smallest first, main first and one fewer-mains
+ * order; beyond, rows smallest first only. Not for `singleSheetOnly`, which
+ * tries each entry alone.
+ */
+export function limitedSearchBreadth(pieceCount: number): { orders: LimitedOrderKind[]; fewerMains: number } {
+  if (pieceCount <= LIMITED_FULL_SEARCH_MAX_PIECES) return { orders: ['rowsAscending', 'rowsDescending', 'mainFirst'], fewerMains: MAX_FEWER_MAIN_ORDERS };
+  if (pieceCount <= LIMITED_THREE_ORDERS_MAX_PIECES) return { orders: ['rowsAscending', 'mainFirst'], fewerMains: 1 };
+  return { orders: ['rowsAscending'], fewerMains: 0 };
+}
+
 /**
  * The stock sequences of a limited plan search, each entry copied as often as
  * it may be opened. `base`: the rows smallest first, then largest first, each
- * before the main panel, and the main panel before the rows (`mainFirst`, the
- * last). With one panel in all (`singleSheetOnly`), each entry alone, and no
- * main-first order. `fewerMains(m)`, given how many main panels the best
- * main-first plan opened: for k = 1 … min(m − 1, 3), the main panel m − k
- * times, the rows smallest first, then the main panel's other copies, so a
- * job a bit bigger than a few main panels can end on a row (« main + one
- * chute ») and still complete on the main panel when the rows are not enough.
+ * before the main panel, and the main panel before the rows (`mainFirst`).
+ * With one panel in all (`singleSheetOnly`), `single`: each entry alone.
+ * `fewerMains(m, max)`, given how many main panels the best main-first plan
+ * opened: for k = 1 … min(m − 1, max), the main panel m − k times, the rows
+ * smallest first, then the main panel's other copies, so a job a bit bigger
+ * than a few main panels can end on a row (« main + one chute ») and still
+ * complete on the main panel when the rows are not enough.
  */
 function limitedStockOrders(sheets: Sheet[], itemCount: number, singleSheetOnly: boolean): {
-  base: FiniteStockPanel[][];
-  mainFirst: FiniteStockPanel[] | null;
-  fewerMains: (mainsUsed: number) => FiniteStockPanel[][];
+  single: FiniteStockPanel[][] | null;
+  base: Record<LimitedOrderKind, FiniteStockPanel[]>;
+  fewerMains: (mainsUsed: number, max: number) => FiniteStockPanel[][];
 } {
   const entries: FiniteStockPanel[] = sheets.map((sheet, stockIndex) => ({ sheet, stockIndex }));
   const [main, ...rows] = entries;
@@ -2628,30 +2651,36 @@ function limitedStockOrders(sheets: Sheet[], itemCount: number, singleSheetOnly:
   const copies = (entry: FiniteStockPanel, count: number): FiniteStockPanel[] => Array.from({ length: count }, () => entry);
   const expand = (order: FiniteStockPanel[]): FiniteStockPanel[] =>
     order.flatMap((entry) => copies(entry, stockCopies(entry.sheet, itemCount)));
-  // One panel in all: each entry alone, the one that does best wins.
-  if (singleSheetOnly) return { base: entries.map((entry) => [entry]), mainFirst: null, fewerMains: () => [] };
-
-  const mainFirst = expand([main, ...ascending]);
   const mainCopies = stockCopies(main.sheet, itemCount);
-  const fewerMains = (mainsUsed: number): FiniteStockPanel[][] => {
+  const fewerMains = (mainsUsed: number, max: number): FiniteStockPanel[][] => {
     if (rows.length === 0) return [];
     const orders: FiniteStockPanel[][] = [];
-    for (let k = 1; k <= Math.min(mainsUsed - 1, MAX_FEWER_MAIN_ORDERS); k += 1) {
+    for (let k = 1; k <= Math.min(mainsUsed - 1, max); k += 1) {
       const before = Math.min(mainsUsed - k, mainCopies);
       orders.push([...copies(main, before), ...expand(ascending), ...copies(main, mainCopies - before)]);
     }
     return orders;
   };
-  return { base: [expand([...ascending, main]), expand([...descending, main]), mainFirst], mainFirst, fewerMains };
+  return {
+    // One panel in all: each entry alone, the one that does best wins.
+    single: singleSheetOnly ? entries.map((entry) => [entry]) : null,
+    base: {
+      rowsAscending: expand([...ascending, main]),
+      rowsDescending: expand([...descending, main]),
+      mainFirst: expand([main, ...ascending]),
+    },
+    fewerMains,
+  };
 }
 
 /**
  * The limited plan search over the stock orders of `limitedStockOrders`, plain
  * or J: `planFor` gives the best plan of one sequence and how many candidates
  * it weighed. The base orders first; then, from how many main panels the
- * main-first plan opened, the orders opening it fewer times. The same
- * sequence is tried once; the best plan wins by `chooseBetterLimitedPlan`, the
- * earlier one on a tie.
+ * main-first plan opened, the orders opening it fewer times; as many as
+ * `limitedSearchBreadth` allows for the piece count. The same sequence is
+ * tried once; the best plan wins by `chooseBetterLimitedPlan`, the earlier one
+ * on a tie.
  */
 function searchLimitedStock(
   items: ExpandedPiece[],
@@ -2662,7 +2691,8 @@ function searchLimitedStock(
   const empty: PlanCandidate = { sheets: [], placedPieces: [], unplacedPieces: items, totalAreaUsed: 0, totalAreaAvailable: 0 };
   if (items.length === 0 || sheets.length === 0) return { plan: empty, candidatesEvaluated: 0 };
 
-  const { base, mainFirst, fewerMains } = limitedStockOrders(sheets, items.length, options.singleSheetOnly);
+  const { single, base, fewerMains } = limitedStockOrders(sheets, items.length, options.singleSheetOnly);
+  const breadth = limitedSearchBreadth(items.length);
   const seen = new Map<string, PlanCandidate>();
   let best: PlanCandidate | null = null;
   let candidatesEvaluated = 0;
@@ -2676,10 +2706,15 @@ function searchLimitedStock(
     best = chooseBetterLimitedPlan(best, plan, options);
     return plan;
   };
-  for (const order of base) tryOrder(order);
-  if (mainFirst) {
-    const mainsUsed = tryOrder(mainFirst).sheets.filter((sheet) => sheet.stockIndex === 0).length;
-    for (const order of fewerMains(mainsUsed)) tryOrder(order);
+  if (single) {
+    for (const order of single) tryOrder(order);
+  } else {
+    for (const kind of breadth.orders) {
+      const plan = tryOrder(base[kind]);
+      if (kind !== 'mainFirst' || breadth.fewerMains === 0) continue;
+      const mainsUsed = plan.sheets.filter((sheet) => sheet.stockIndex === 0).length;
+      for (const order of fewerMains(mainsUsed, breadth.fewerMains)) tryOrder(order);
+    }
   }
   return { plan: best ?? empty, candidatesEvaluated };
 }

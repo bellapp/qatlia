@@ -8,7 +8,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 // cannot hold is unplaced `no_stock_left`. Rows are priced from the main panel
 // by area. Without the option, nothing changes.
 
-const { optimizeCutting2D } = loadTsModule('src/lib/cutting/binpacking.ts');
+const { optimizeCutting2D, limitedSearchBreadth } = loadTsModule('src/lib/cutting/binpacking.ts');
 const { OptimizeSchema } = loadTsModule('src/lib/cutting/optimize-schema.ts');
 
 const MAIN = { id: 'main', height: 278, width: 208, kerf: 0.4, margin: 0, material: 'mdf', pricePerSheet: 800 };
@@ -161,6 +161,28 @@ test('deterministic, and within time on a big job', () => {
   // Two runs, each well within 10 s of CPU.
   assert.ok((user + system) / 1000 < 20000, `engine CPU ${Math.round((user + system) / 1000)} ms`);
   assert.deepEqual(b.placedPieces, a.placedPieces);
+});
+
+test('the search breadth follows the piece count: all orders up to 300, three up to 600, one beyond', () => {
+  const all = { orders: ['rowsAscending', 'rowsDescending', 'mainFirst'], fewerMains: 3 };
+  const three = { orders: ['rowsAscending', 'mainFirst'], fewerMains: 1 };
+  const one = { orders: ['rowsAscending'], fewerMains: 0 };
+  assert.deepEqual([1, 300, 301, 600, 601, 5000].map(limitedSearchBreadth), [all, all, three, three, one, one]);
+});
+
+test('beyond 600 pieces: one order, rows still used, quantities kept', () => {
+  // Low-cost shape: four to a main panel, two to a row, the rest out of stock.
+  const pieces = [{ id: 'q', name: 'Q', height: 100, width: 100, quantity: 601 }];
+  const row = { ...MAIN, id: 'h', width: 104, height: 278, quantity: 2, stockRow: true };
+  const r = optimizeCutting2D(pieces, [{ ...MAIN, quantity: 2 }, row], { stockLimits: true });
+  // A main panel alone gives one stock order: what one order weighs.
+  const oneOrder = optimizeCutting2D([{ ...pieces[0], quantity: 1 }], [{ ...MAIN, quantity: 1 }], { stockLimits: true }).explanation.candidatesEvaluated;
+  assert.ok(oneOrder > 0);
+  assert.equal(r.explanation.candidatesEvaluated, oneOrder, 'one stock order searched');
+  assert.equal(r.sheets.filter((s) => s.stockIndex === 0).length, 2);
+  assert.equal(r.sheets.filter((s) => s.stockIndex === 1).length, 2);
+  assert.equal(r.placedPieces.length, 12);
+  assert.ok(r.unplacedPieces.every((u) => u.unplacedReasonCode === 'no_stock_left'));
 });
 
 // ─── API schema ───────────────────────────────────────────────────
