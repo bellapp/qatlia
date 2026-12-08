@@ -33,6 +33,19 @@ test('an old job is refused: a captured request cannot be replayed later', () =>
   assert.ok(RETRY_MAX_AGE_MS <= 5 * 60 * 1000);
 });
 
+// abdellah, 08/12/2026: a second photo came during the first read, the read
+// started again, and the plan never said the other photo was not read. The
+// job carries when the photo came, so the read again finds the photos sent with it.
+test('the photo time rides with the job; a missing or odd one is left out, never refused', () => {
+  const withPhoto = { ...JOB, photoAt: NOW - 45_000 };
+  const body = JSON.stringify(withPhoto);
+  assert.deepEqual(readRetryJob(body, signRetry(body, SECRET), SECRET, NOW), withPhoto);
+  for (const photoAt of ['x', NOW + 1000, NOW - RETRY_MAX_AGE_MS - 1]) {
+    const odd = JSON.stringify({ ...JOB, photoAt });
+    assert.deepEqual(readRetryJob(odd, signRetry(odd, SECRET), SECRET, NOW), JOB);
+  }
+});
+
 test('a job missing a field, or not JSON: refused', () => {
   for (const job of [{ ...JOB, mediaId: '' }, { ...JOB, lang: 'en' }, { ...JOB, waId: undefined }, { ...JOB, at: 'x' }]) {
     const body = JSON.stringify(job);

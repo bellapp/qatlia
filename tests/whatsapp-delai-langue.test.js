@@ -28,8 +28,14 @@ test('no bot text promises seconds or "right away": under a minute at most', () 
   }
   assert.match(greeting({ lang: 'ar', bilingual: false, voice: true }).text, /فأقل من دقيقة/);
   assert.match(greeting({ lang: 'fr', bilingual: false, voice: true }).text, /en moins d'une minute/);
-  assert.equal(PHOTO_COPY.reading.ar, '📸 كنقرا الورقة ديالك… (أقل من دقيقة)');
-  assert.equal(PHOTO_COPY.reading.fr, "📸 Je lis votre fiche… (moins d'une minute)");
+});
+
+// Relecture YCloud du 08/12/2026 : rachid 1 min 42, عمر 1 min 41 puis un
+// échec, احمدالله 1 min 30, alors que « je lis » disait « moins d'une minute ».
+// Une lecture relancée dépasse la minute : « je lis » ne donne plus de durée.
+test('"je lis" gives no time: a read started again takes over a minute', () => {
+  assert.equal(PHOTO_COPY.reading.ar, '📸 كنقرا الورقة ديالك…');
+  assert.equal(PHOTO_COPY.reading.fr, '📸 Je lis votre fiche…');
 });
 
 test('the assistant never promises the plan "right away": under a minute when asked how long', () => {

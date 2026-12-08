@@ -15,7 +15,7 @@ import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig, lateCheckMs, type WhatsAppConfig } from '@/lib/whatsapp/config';
 import { verifySignature } from '@/lib/whatsapp/signature';
 import { parseWebhook, type EchoEvent, type InboundEvent } from '@/lib/whatsapp/payload';
-import { COPY, EXAMPLE_FICHE_URL, PRICING_TRY, carriesAdvisorLink, type Lang } from '@/lib/whatsapp/copy';
+import { COPY, EXAMPLE_FICHE_URL, PRICING_TRY, carriesAdvisorLink, panelNoted, type Lang } from '@/lib/whatsapp/copy';
 import {
   HANDOFF_HOURS,
   decide,
@@ -35,7 +35,7 @@ import { waitForPhotoRead } from '@/lib/whatsapp/read-wait';
 import { acknowledgesOnly } from '@/lib/whatsapp/acknowledgement';
 import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } from '@/lib/whatsapp/assistant';
 import { handleTypedList } from '@/lib/whatsapp/typed-list';
-import { handlePanelChange } from '@/lib/whatsapp/panel-change';
+import { handlePanelChange, panelSizeInMessage } from '@/lib/whatsapp/panel-change';
 import { latestPhotoRead, photoReadRunning } from '@/lib/whatsapp/photo-store';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { sendImage } from '@/lib/whatsapp/send';
@@ -246,7 +246,14 @@ async function handlePhotoMessage(
     ...(origin && mediaId
       ? {
           scheduleRetry: () =>
-            startPhotoRetry(origin, config.appSecret, { waId, wamid: event.wamid, mediaId, lang, at: Date.now() }),
+            startPhotoRetry(origin, config.appSecret, {
+              waId,
+              wamid: event.wamid,
+              mediaId,
+              lang,
+              at: Date.now(),
+              photoAt: now.getTime(),
+            }),
         }
       : {}),
   });
@@ -563,6 +570,15 @@ async function answerWithAssistant(
   // (hassanbaaniz8, 07/12/2026: « 👍 » after his plan got a reply with 2 links).
   if (acknowledgesOnly(history, input.message)) return;
 
+  // A panel size typed while a photo is read: its plan takes it (photo.ts),
+  // the prospect is told so (عمر, 08/12/2026: his panel went unanswered, the
+  // plan came on 278 × 208).
+  const panel = panelSizeInMessage(input.message);
+  if (readWait === 'running' && panel) {
+    await deliver(db, config, waId, panelNoted(lang, panel), 'fixed');
+    return;
+  }
+
   // A panel size typed after the plan: the same pieces planned on it (A,
   // 07/12/2026: « Paneau 130/280 », then « بدليه نتا »). Not while a photo is
   // still being read: its plan would change under it.
@@ -576,7 +592,9 @@ async function answerWithAssistant(
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
     });
-    if (changed !== 'fallback') return;
+    if (changed === 'handled' || changed === 'silent') return;
+    // The photo just read was planned on this panel: its card shows it.
+    if (changed === 'unchanged' && readWait === 'done') return;
   }
 
   // Measurements typed (or said) instead of a photo: read like a sheet, the

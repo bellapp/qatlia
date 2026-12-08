@@ -61,6 +61,8 @@ export async function POST(request: Request): Promise<Response> {
       lang: job.lang,
       now,
       retry: true,
+      // The photos sent with this one were marked during the first read, before this one began.
+      ...(job.photoAt !== undefined ? { photosSince: new Date(job.photoAt) } : {}),
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
     });

@@ -32,7 +32,9 @@ import { classifyPhoto, readCutList, type ReadPiece, type ReadSheet } from '@/li
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { MAX_BOT_PIECES, planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
 import type { PlanCard } from '@/lib/whatsapp/send';
-import { countBotMessages, recordOutbound } from '@/lib/whatsapp/store';
+import { countBotMessages, inboundTextsSince, recordOutbound } from '@/lib/whatsapp/store';
+import { panelSizeInMessage } from '@/lib/whatsapp/panel-change';
+import { panelSizeAlone } from '@/lib/whatsapp/router';
 
 export type PhotoOutcome = 'handled' | 'hint' | 'silent';
 export { MAX_BOT_PIECES };
@@ -72,6 +74,8 @@ const CLOCK_SKEW_MS = 5_000;
  * answer got nothing at all (🤲, 28/11/2026).
  */
 const ALREADY_COOLDOWN_MS = 60 * 1000;
+/** A panel typed alone this long before the photo, or given since, is the one planned on (typedPanel). */
+const TYPED_PANEL_WINDOW_MS = 30 * 60 * 1000;
 
 const describe = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error');
 
@@ -119,10 +123,12 @@ async function sayOthersWaiting(
   waId: string,
   lang: Lang,
   now: Date,
+  /** From when photos marked waiting belong to this read: when its photo came. */
+  photosSince: Date,
   deliver: (text: string, kind: PhotoMessageKind) => Promise<boolean>,
 ): Promise<void> {
   try {
-    const since = new Date(now.getTime() - CLOCK_SKEW_MS);
+    const since = new Date(photosSince.getTime() - CLOCK_SKEW_MS);
     if ((await countBotMessages(db, waId, WAITING_KIND, since)) === 0) return;
     if (!(await claimAlready(db, waId, now))) return;
     await deliver(PHOTO_COPY.others[lang], 'photo_already');
@@ -161,6 +167,12 @@ export async function handlePhoto(input: {
    * time, and a failure on our side asks for the pieces typed.
    */
   retry?: boolean;
+  /**
+   * The read again: when its photo came. Photos marked waiting since then
+   * are mentioned after the plan (abdellah, 08/12/2026: marked during the
+   * first read, before the read again began). Absent: `now`.
+   */
+  photosSince?: Date;
   /** Milliseconds now; tests move it. */
   clock?: () => number;
 }): Promise<PhotoOutcome> {
@@ -197,7 +209,7 @@ export async function handlePhoto(input: {
   if (reservation.status === 'already') {
     if (!(await claimAlready(db, event.waId, now))) return 'silent';
     const link = reservation.code ? photoLink(reservation.code) : null;
-    await deliver(PHOTO_COPY.already(lang, link), 'photo_already');
+    await deliver(PHOTO_COPY.already(lang, link, reservation.typed === true), 'photo_already');
     return 'handled';
   }
   if (reservation.status !== 'reserved') return 'hint';
@@ -309,9 +321,35 @@ export async function handlePhoto(input: {
     return await failOurs('threw');
   }
 
+  // A panel the prospect typed or said around the photo outranks the one read on the sheet.
+  const typed = await typedPanel(db, event.waId, input.photosSince ?? now);
+  if (typed) read = { ...read, sheet: typed };
+
   const outcome = await planAndAnswer({ db, readId, read, lang, now, deliver, deliverImage, fail });
-  if (!failed) await sayOthersWaiting(db, event.waId, lang, now, deliver);
+  if (!failed) await sayOthersWaiting(db, event.waId, lang, now, input.photosSince ?? now, deliver);
   return outcome;
+}
+
+/**
+ * The last panel size the prospect typed or said from TYPED_PANEL_WINDOW_MS
+ * before the photo until now; null when none, or when the lookup fails.
+ * عمر, 08/12/2026: « اللوحة 280 على 122 » typed while his photo was read, and
+ * the plan came on 278 × 208. Before the photo only a size typed alone counts
+ * (ismailamhih96, 05/12/2026: « 120x244 »): « عندي دولاب 250 على 180 » is a
+ * piece of furniture, never the panel.
+ */
+async function typedPanel(db: SupabaseClient, waId: string, photoAt: Date): Promise<ReadSheet | null> {
+  try {
+    const texts = await inboundTextsSince(db, waId, new Date(photoAt.getTime() - TYPED_PANEL_WINDOW_MS));
+    const sinceThePhoto = photoAt.getTime() - CLOCK_SKEW_MS;
+    for (const { text, at } of [...texts].reverse()) {
+      const panel = at.getTime() >= sinceThePhoto ? panelSizeInMessage(text) : panelSizeAlone(text);
+      if (panel) return panel;
+    }
+  } catch (error) {
+    console.error('[whatsapp] typed panel lookup failed', describe(error));
+  }
+  return null;
 }
 
 /** A failure text: always tried, never throws. */

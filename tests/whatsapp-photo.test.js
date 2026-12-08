@@ -29,6 +29,9 @@ function reset() {
     claims: new Set(),
     claimCalls: [],
     delivered: [],
+    texts: [],
+    textsError: null,
+    textsCalls: [],
   });
 }
 reset();
@@ -77,6 +80,11 @@ stubModule('@/lib/whatsapp/store', {
     if (state.claims.has(row.wamid)) return false;
     state.claims.add(row.wamid);
     return true;
+  },
+  inboundTextsSince: async (db, waId, since) => {
+    state.textsCalls.push({ waId, since });
+    if (state.textsError) throw state.textsError;
+    return state.texts;
   },
 });
 
@@ -161,6 +169,33 @@ for (const lang of ['ar', 'fr']) {
     assert.equal(NOW.getTime() - waiting.since.getTime(), 5000);
   });
 }
+
+// abdellah, 08/12/2026: two photos 10 s apart, the first read stopped and
+// started again; the plan never mentioned the second photo, marked waiting
+// before the read again began.
+test('the read again counts the waiting photos from when the photo came', async () => {
+  reset();
+  state.waiting = 1;
+  const photoCameAt = new Date(NOW.getTime() - 50_000);
+  const outcome = await handlePhoto({
+    clock: () => 0,
+    db: {},
+    config: CONFIG,
+    event: event(),
+    lang: 'ar',
+    now: NOW,
+    retry: true,
+    photosSince: photoCameAt,
+    deliver: async (text, kind) => {
+      state.delivered.push({ text, kind });
+      return true;
+    },
+  });
+  assert.equal(outcome, 'handled');
+  const waiting = state.countCalls.find((c) => c.kind === 'photo_waiting');
+  assert.equal(photoCameAt.getTime() - waiting.since.getTime(), 5000);
+  assert.equal(state.delivered.at(-1).text, PHOTO_COPY.others.ar);
+});
 
 test('one photo alone : nothing after the plan', async () => {
   reset();
@@ -254,6 +289,19 @@ test('photos arriving together get one "already read" answer, not one each', asy
   assert.equal(claim.direction, 'bot');
   assert.equal(claim.kind, 'photo_already_claim');
   assert.match(claim.wamid, new RegExp(`^claim:photo_already:${WA}:\\d+$`));
+});
+
+// رضوان, 08/12/2026: « عندي 18 باب بانو 77/65 » typed, his plan, then a photo
+// answered « الورقة الأولى ديالك تقرات »: he had sent no sheet.
+test('a number served from typed measurements: told its measurements were computed, not its sheet read', async () => {
+  for (const lang of ['ar', 'fr']) {
+    reset();
+    state.reservation = { status: 'already', code: 'k7m2qx9dab', typed: true };
+    await run({}, lang);
+    assert.equal(state.delivered[0].text, PHOTO_COPY.already(lang, photoLink('k7m2qx9dab'), true));
+  }
+  // A photo first read keeps its text, and the two differ.
+  assert.notEqual(PHOTO_COPY.already('ar', 'L', true), PHOTO_COPY.already('ar', 'L'));
 });
 
 test('an expired first read : the atelier only', async () => {
@@ -371,6 +419,16 @@ test('the our-fault texts never ask for the photo again', () => {
   }
   assert.match(PHOTO_COPY.retrying.ar, /غادي نعاود نقراها/);
   assert.match(PHOTO_COPY.retrying.fr, /je la relis/);
+});
+
+// عمر, 08/12/2026: « التصويرة ديالك ما فيها حتى مشكل » at 06:52, then « ما
+// قدرتش نقرا هاد الورقة، عاود صوّرها » at 06:53. The read again can still fail:
+// the text says nothing about the photo, and promises an answer, not a plan.
+test('the read-again text never says the photo is fine, nor that the plan will come', () => {
+  assert.doesNotMatch(PHOTO_COPY.retrying.ar, /ما فيها حتى مشكل|المخطط/);
+  assert.doesNotMatch(PHOTO_COPY.retrying.fr, /pas en cause|le plan/i);
+  assert.match(PHOTO_COPY.retrying.ar, /الجواب يوصلك هنا/);
+  assert.match(PHOTO_COPY.retrying.fr, /la réponse arrive ici/);
 });
 
 // حمدالله and D-EBRAHIM, 28/11/2026: « الفريق ديالنا غادي يصيفط ليك المخطط », and
@@ -589,6 +647,80 @@ test('a panel read in mm or out of range falls back to the default panel', async
   await run();
   assert.deepEqual(state.completed[0].summary.sheet, { height: 278, width: 208 });
   assert.equal(state.completed[0].sheet, null);
+});
+
+/** A message of the prospect, `seconds` after the photo came (before it when negative). */
+const said = (text, seconds) => ({ text, at: new Date(NOW.getTime() + seconds * 1000) });
+
+// عمر, 08/12/2026: « اللوحة 280 على 122 » typed while his photo was read, then a plan on 278 × 208.
+test('a panel typed or said while the photo is read is the one planned on, over the panel read on the sheet', async () => {
+  reset();
+  state.read = { status: 'ok', pieces: [{ name: '', height: 50, width: 40, quantity: 2 }], sheet: { height: 250, width: 183 } };
+  state.texts = [said('السلام', 10), said('اللوحة ديالي 280 على 122', 20)];
+  await run();
+  assert.deepEqual(state.textsCalls, [{ waId: WA, since: new Date(NOW.getTime() - 30 * 60_000) }]);
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 280, width: 122 });
+  assert.deepEqual(state.completed[0].sheet, { height: 280, width: 122 });
+});
+
+test('of several panels typed, the last one is planned on', async () => {
+  reset();
+  state.texts = [said('280 على 210', 5), said('سمح ليا، 244x122', 15)];
+  await run();
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 244, width: 122 });
+});
+
+// ismailamhih96, 05/12/2026: « 120x244 » alone, his panel, before his pieces.
+test('before the photo, only a panel size typed alone counts: a piece of furniture in a sentence never does', async () => {
+  reset();
+  state.read = { status: 'ok', pieces: [{ name: '', height: 50, width: 40, quantity: 2 }], sheet: { height: 280, width: 210 } };
+  state.texts = [said('عندي دولاب 250 على 180', -600)];
+  await run();
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 280, width: 210 });
+
+  reset();
+  state.texts = [said('120x244', -600), said('عندي دولاب 250 على 180', -300)];
+  await run();
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 244, width: 120 });
+});
+
+test('no panel typed, or a lookup that fails: the panel read on the sheet, else the default', async () => {
+  reset();
+  state.texts = [said('عندي 210* 140', 5), said('شحال الثمن؟', 10)];
+  await run();
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 278, width: 208 });
+
+  reset();
+  state.read = { status: 'ok', pieces: [{ name: '', height: 50, width: 40, quantity: 2 }], sheet: { height: 250, width: 183 } };
+  state.textsError = new Error('db down');
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await run();
+  } finally {
+    console.error = original;
+  }
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 250, width: 183 });
+});
+
+test('the read again looks for a typed panel from when the photo came', async () => {
+  reset();
+  const photoAt = new Date(NOW.getTime() - 3 * 60_000);
+  await handlePhoto({
+    clock: () => 0,
+    db: {},
+    config: CONFIG,
+    event: event(),
+    lang: 'ar',
+    now: NOW,
+    retry: true,
+    photosSince: photoAt,
+    deliver: async (text, kind) => {
+      state.delivered.push({ text, kind });
+      return true;
+    },
+  });
+  assert.deepEqual(state.textsCalls[0].since, new Date(photoAt.getTime() - 30 * 60_000));
 });
 
 test('once the read is stored, a failing result message never turns it into a failure', async () => {

@@ -11,6 +11,8 @@
  * Outcomes for the webhook:
  * - 'handled': the new plan went out;
  * - 'silent': another panel typed at once changed the read first, its plan is on the way;
+ * - 'unchanged': the plan is on this panel already (typed while the photo was
+ *   read, src/lib/whatsapp/photo.ts), nothing sent;
  * - 'fallback': not a panel size, or no plan to change: the message goes on as before.
  */
 
@@ -22,7 +24,7 @@ import { BOT_PLAN_MAX_PIECES, summarizeCutList } from '@/lib/whatsapp/photo-summ
 import { planMessages, sendPlan, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
 import type { PlanCard } from '@/lib/whatsapp/send';
 
-export type PanelChangeOutcome = 'handled' | 'silent' | 'fallback';
+export type PanelChangeOutcome = 'handled' | 'silent' | 'unchanged' | 'fallback';
 
 /** A size, with its decimals: « 280 », « 2440 », « 2,80 ». */
 const SIZE = String.raw`\d+(?:[.,]\d+)?`;
@@ -90,7 +92,8 @@ export async function handlePanelChange(input: {
     console.error('[whatsapp] panel change: read lookup failed', describe(error));
     return 'fallback';
   }
-  if (!read || samePanel(read.panel, panel)) return 'fallback';
+  if (!read) return 'fallback';
+  if (samePanel(read.panel, panel)) return 'unchanged';
   // Over this the bot never planned the list: the atelier does.
   if (read.pieces.reduce((sum, p) => sum + p.quantity, 0) > BOT_PLAN_MAX_PIECES) return 'fallback';
 
