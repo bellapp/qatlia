@@ -2445,7 +2445,7 @@ function profilesOf(sheet: Sheet): HandleProfiles {
 
 // Handle panel (panneau à poignée intégrée J): every piece with a handle lies
 // against one of the two profiled edges, in two bands per sheet (see
-// handle-panel.ts). The plan search and the priority options do not apply to
+// handle-panel.ts); a half cut lengthwise keeps the left profile only, one band. The plan search and the priority options do not apply to
 // them. Each comes in turned (`expandPieces`: its width along the profile) and
 // is placed turned; of its two width sides, the one against the profile is the
 // handle and never banded, the other is banded when either was marked.
