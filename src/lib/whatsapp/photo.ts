@@ -119,10 +119,12 @@ async function sayOthersWaiting(
   waId: string,
   lang: Lang,
   now: Date,
+  /** From when photos marked waiting belong to this read: when its photo came. */
+  photosSince: Date,
   deliver: (text: string, kind: PhotoMessageKind) => Promise<boolean>,
 ): Promise<void> {
   try {
-    const since = new Date(now.getTime() - CLOCK_SKEW_MS);
+    const since = new Date(photosSince.getTime() - CLOCK_SKEW_MS);
     if ((await countBotMessages(db, waId, WAITING_KIND, since)) === 0) return;
     if (!(await claimAlready(db, waId, now))) return;
     await deliver(PHOTO_COPY.others[lang], 'photo_already');
@@ -161,6 +163,12 @@ export async function handlePhoto(input: {
    * time, and a failure on our side asks for the pieces typed.
    */
   retry?: boolean;
+  /**
+   * The read again: when its photo came. Photos marked waiting since then
+   * are mentioned after the plan (abdellah, 08/12/2026: marked during the
+   * first read, before the read again began). Absent: `now`.
+   */
+  photosSince?: Date;
   /** Milliseconds now; tests move it. */
   clock?: () => number;
 }): Promise<PhotoOutcome> {
@@ -310,7 +318,7 @@ export async function handlePhoto(input: {
   }
 
   const outcome = await planAndAnswer({ db, readId, read, lang, now, deliver, deliverImage, fail });
-  if (!failed) await sayOthersWaiting(db, event.waId, lang, now, deliver);
+  if (!failed) await sayOthersWaiting(db, event.waId, lang, now, input.photosSince ?? now, deliver);
   return outcome;
 }
 

@@ -33,6 +33,12 @@ export interface PhotoRetryJob {
   lang: Lang;
   /** When the job was posted, in ms: an old one is refused. */
   at: number;
+  /**
+   * When the photo came, in ms: the read again says, after its plan, that
+   * photos sent with it from then were not read (abdellah, 08/12/2026: marked
+   * during the first read, before the read again began, never mentioned).
+   */
+  photoAt?: number;
 }
 
 export function signRetry(body: string, secret: string): string {
@@ -58,7 +64,13 @@ export function readRetryJob(body: string, signature: string | null, secret: str
   if (job.lang !== 'fr' && job.lang !== 'ar') return null;
   if (typeof job.at !== 'number' || !Number.isFinite(job.at)) return null;
   if (now - job.at > RETRY_MAX_AGE_MS || job.at - now > RETRY_MAX_AGE_MS) return null;
-  return { waId: job.waId, wamid: job.wamid, mediaId: job.mediaId, lang: job.lang, at: job.at };
+  const read: PhotoRetryJob = { waId: job.waId, wamid: job.wamid, mediaId: job.mediaId, lang: job.lang, at: job.at };
+  // The photo came before the job, and not long before: anything else is left out, never refused.
+  const { photoAt } = job;
+  if (typeof photoAt === 'number' && Number.isFinite(photoAt) && photoAt <= job.at && job.at - photoAt <= RETRY_MAX_AGE_MS) {
+    read.photoAt = photoAt;
+  }
+  return read;
 }
 
 /**

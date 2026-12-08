@@ -2230,7 +2230,13 @@ test('a photo: the read can start again in its own request, signed, on this depl
     }
     assert.equal(posted[0].url, 'https://qatlia.example/api/whatsapp/photo-retry');
     const job = readRetryJob(posted[0].init.body, posted[0].init.headers['x-qatlia-photo-retry'], APP_SECRET, Date.now());
-    assert.deepEqual({ ...job, at: 0 }, { waId: WA_ID, wamid: 'wamid.rt1', mediaId: 'media-wamid.rt1', lang: 'ar', at: 0 });
+    assert.deepEqual(
+      { ...job, at: 0, photoAt: 0 },
+      { waId: WA_ID, wamid: 'wamid.rt1', mediaId: 'media-wamid.rt1', lang: 'ar', at: 0, photoAt: 0 },
+    );
+    // When the photo came: the read again counts the photos sent with it from then (abdellah, 08/12/2026).
+    assert.equal(job.photoAt, call.now.getTime());
+    assert.ok(job.photoAt <= job.at);
   });
 });
 

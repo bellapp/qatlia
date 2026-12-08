@@ -162,6 +162,33 @@ for (const lang of ['ar', 'fr']) {
   });
 }
 
+// abdellah, 08/12/2026: two photos 10 s apart, the first read stopped and
+// started again; the plan never mentioned the second photo, marked waiting
+// before the read again began.
+test('the read again counts the waiting photos from when the photo came', async () => {
+  reset();
+  state.waiting = 1;
+  const photoCameAt = new Date(NOW.getTime() - 50_000);
+  const outcome = await handlePhoto({
+    clock: () => 0,
+    db: {},
+    config: CONFIG,
+    event: event(),
+    lang: 'ar',
+    now: NOW,
+    retry: true,
+    photosSince: photoCameAt,
+    deliver: async (text, kind) => {
+      state.delivered.push({ text, kind });
+      return true;
+    },
+  });
+  assert.equal(outcome, 'handled');
+  const waiting = state.countCalls.find((c) => c.kind === 'photo_waiting');
+  assert.equal(photoCameAt.getTime() - waiting.since.getTime(), 5000);
+  assert.equal(state.delivered.at(-1).text, PHOTO_COPY.others.ar);
+});
+
 test('one photo alone : nothing after the plan', async () => {
   reset();
   await run();

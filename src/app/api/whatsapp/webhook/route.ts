@@ -246,7 +246,14 @@ async function handlePhotoMessage(
     ...(origin && mediaId
       ? {
           scheduleRetry: () =>
-            startPhotoRetry(origin, config.appSecret, { waId, wamid: event.wamid, mediaId, lang, at: Date.now() }),
+            startPhotoRetry(origin, config.appSecret, {
+              waId,
+              wamid: event.wamid,
+              mediaId,
+              lang,
+              at: Date.now(),
+              photoAt: now.getTime(),
+            }),
         }
       : {}),
   });
