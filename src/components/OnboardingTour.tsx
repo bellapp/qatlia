@@ -143,7 +143,9 @@ export function OnboardingTour() {
         title={t('tour.buttonTitle')}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        {t('tour.button')}
+        {/* Icon only on a phone, where the atelier toolbar has ~91px; the
+            name stays for screen readers. */}
+        <span className="max-sm:sr-only">{t('tour.button')}</span>
       </button>
 
       {/* In a portal: the sticky header is blurred, and a blurred ancestor
