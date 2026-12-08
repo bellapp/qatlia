@@ -39,6 +39,7 @@ test('each piece name wraps instead of being cut', () => {
     assert.equal(kind, 'textarea', `row ${i + 1}: a field that can wrap`);
     assert.equal(text, PIECES[i].name, `row ${i + 1}: shows the name`);
     assert.match(tag, /\srows="1"/, 'one line when the name is short');
+    assert.match(tag, /\senterkeyhint="done"/i, 'the phone keyboard shows « done », not a new line');
     const classes = (tag.match(/class="([^"]*)"/) || [])[1].split(/\s+/);
     assert.ok(classes.includes('[field-sizing:content]'), 'grows with the name');
     assert.ok(classes.includes('resize-none'), 'no resize handle');

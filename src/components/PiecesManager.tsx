@@ -1294,6 +1294,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                     <textarea
                       rows={1}
                       dir="auto"
+                      enterKeyHint="done"
                       value={piece.name}
                       onChange={(event) => handleUpdate(piece.id || '', 'name', oneLineName(event.target.value))}
                       onKeyDown={(event) => {
