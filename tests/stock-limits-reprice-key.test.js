@@ -6,9 +6,10 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 // main panel's price by area when it is repriced, a one-handle sheet shows its
 // left band only, and the plan key counts the limits (and only them).
 
-const { repriceCostingInput } = loadTsModule('src/lib/cutting/binpacking.ts');
+const { repriceCostingInput, sheetPricing } = loadTsModule('src/lib/cutting/binpacking.ts');
 const { planHandleSides } = loadTsModule('src/lib/cutting/handle-panel.ts');
 const { planInputsKey } = loadTsModule('src/lib/plan-inputs.ts');
+const { roundCurrency } = loadTsModule('src/lib/costing.ts');
 
 function costingWith(sheets) {
   return {
@@ -43,6 +44,17 @@ test('the main panel line and its rows are repriced together', () => {
   const out = repriceCostingInput(costingWith([main, row]), { sheet: { material: 'mdf', width: 208, height: 278, pricePerSheet: 1040 } });
   assert.deepEqual(out.material.sheets.map((line) => line.pricing.value), [1040, 375]);
   assert.deepEqual(out.material.sheets.map((line) => line.stockRow), [undefined, true]);
+});
+
+test('a main panel without a typed price reprices its rows from its catalog price by area', () => {
+  const main = { material: 'mdf', width: 208, height: 278 };
+  // A stale price on the line: only a reprice gives the expected value.
+  const row = { widthCm: 75, heightCm: 278, material: 'mdf', stockRow: true, pricing: { mode: 'per_sheet', value: 1 }, areaM2: 2.085, quantity: 1 };
+  const out = repriceCostingInput(costingWith([row]), { sheet: main });
+  const catalogMain = sheetPricing(main).value;
+  assert.ok(catalogMain > 0, 'not vacuous: the catalog prices the main panel');
+  const expected = roundCurrency((catalogMain * (75 * 278)) / (208 * 278));
+  assert.deepEqual(out.material.sheets[0].pricing, { mode: 'per_sheet', value: expected });
 });
 
 test('planHandleSides: a one-handle sheet shows its left band only', () => {
