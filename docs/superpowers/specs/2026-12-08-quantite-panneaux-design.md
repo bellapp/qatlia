@@ -20,6 +20,8 @@ Aujourd'hui l'atelier ne connaît qu'**un** panneau, utilisé autant de fois que
 1. **Une section « Quantité panneaux » sous le panneau actuel** (option 1 de trois). Le formulaire du panneau ne change pas (matériau, couleur, prix, ramage, J, préréglages). La section liste les autres tailles, chacune avec ses mesures et sa quantité ; elles reprennent tout le reste du panneau principal. Le nom « Quantité panneaux » vient du propriétaire (pas « Chutes »).
 2. **Le stock saisi est une limite stricte.** Ce qui ne rentre pas dans le stock est déclaré **non placé**, comme dans CutList Optimizer.
 3. **Prix d'un panneau de la liste = prix du panneau principal × (sa surface / surface du panneau principal).** Exemple : 278 × 75 coûte 75/208 du prix du 278 × 208.
+4. **La case « Débitage avec demi-panneau » disparaît de l'atelier, partout, J compris** (2026-12-08 : « la solution est plus générale… pour ne pas perturber l'utilisateur »). Un demi devient une ligne de la liste (278 × 104, quantité 1).
+5. **« Quantité panneaux » existe aussi sur le panneau J** (« un grand morceau du panneau J » se garde comme un morceau de panneau simple). **Le nombre de poignées de chaque ligne est déduit de sa taille**, sans choix à faire (voir « Panneau J »).
 
 Les autres approches écartées : un tableau où chaque ligne est un panneau complet (matériau, couleur, prix par ligne : trop lourd à saisir au téléphone, formulaire à refaire) ; une copie exacte du tableau de CutList Optimizer (perd « quantité vide = autant que nécessaire » et le prix à la surface).
 
@@ -41,12 +43,39 @@ Quantité panneaux
 - **Mesures** dans l'unité d'affichage de l'atelier (cm ou mm), comme le panneau.
 - **Une ligne plus grande que le panneau principal** est acceptée (un artisan peut avoir un grand panneau d'une autre taille). Son prix suit la même règle de surface.
 
+### Panneau J
+
+Sur un panneau à poignée intégrée, le champ Quantité et la section « Quantité panneaux » sont là, comme sur un panneau simple. Chaque ligne affiche le nombre de poignées que le calcul en déduit :
+
+```
+Quantité panneaux
+  139 × 208   Qté 1   2 poignées   ✕
+  278 × 104   Qté 1   1 poignée    ✕
+```
+
+**Règle** (lue par rapport aux poignées, jamais par rapport au grand côté, comme pour le demi-panneau J : un J saisi couché, 208 de haut × 278 de large, se lit de la même façon) :
+
+- la mesure **en travers des poignées** de la ligne est **égale** à celle du panneau principal (208) : le morceau a été coupé en travers, il garde **2 poignées** ;
+- elle est **plus petite** : il a été coupé le long des poignées, il garde **1 poignée**, d'un côté — le même cas que le demi vertical de la PR #209, que le calcul sait déjà traiter (`profiles: 'left'`) ;
+- elle est **plus grande** : impossible pour un morceau de ce panneau ; la ligne est refusée à la saisie avec un message *(choix du développeur de la conception)*.
+
+Une bande coupée au milieu du panneau n'a aucune poignée et a la même taille qu'un morceau à 1 poignée : **non gérée** (rare ; l'artisan n'a pas de raison de la garder comme panneau J).
+
+Les mesures **le long des poignées** (278 ou moins) sont libres.
+
+Le calcul J actuel n'utilise qu'**une** taille de panneau, illimitée : il doit apprendre, en mode stock limité, à utiliser plusieurs tailles, chacune avec sa limite et son nombre de poignées, avec les mêmes règles qu'un panneau simple (choix du panneau à ouvrir, critère, ordre dans le plan).
+
 ### Quand la section n'existe pas *(choix du développeur de la conception, après relecture)*
 
-- **Panneau à poignée J** : la section **et** le champ Quantité du panneau principal sont cachés ; rien de tout ça n'est envoyé au calcul (le calcul J n'utilise qu'un panneau, illimité, et un morceau de J n'a pas forcément ses profils). Les lignes restent saisies : décocher J les fait réapparaître.
 - **Mode 1D (barres)** : section et champ Quantité cachés, non envoyés.
-- **Demi-panneau** : il ne marche qu'avec **un seul panneau, autant que nécessaire**. La case « Débitage avec demi-panneau » se cache donc dès qu'il y a une ligne ajoutée **ou** une quantité saisie sur le panneau principal, et revient quand les deux sont vides. Le demi n'entre jamais dans une limite.
-- **Lignes cachées et enregistrement** : les lignes ajoutées sont enregistrées avec le projet, le brouillon et le travail en attente de connexion même quand elles sont cachées (rien de ce que l'artisan a tapé ne se perd). Elles sont enregistrées **à part** de la liste `sheets`, qui reste exactement ce qui a été envoyé au calcul : un panneau J n'a ainsi jamais de lignes à côté de lui dans `sheets`.
+- **Lignes cachées et enregistrement** : les lignes ajoutées sont enregistrées avec le projet, le brouillon et le travail en attente de connexion même quand elles sont cachées (rien de ce que l'artisan a tapé ne se perd). Elles sont enregistrées **à part** de la liste `sheets`, qui reste exactement ce qui a été envoyé au calcul.
+
+### La case demi-panneau disparaît
+
+- L'atelier ne montre plus la case et n'envoie plus `halfLastPanel`.
+- **Anciens projets et brouillons** qui l'avaient cochée : le plan enregistré reste affiché tel quel (demi compris, à l'écran, au PDF, au prix) ; l'option est retirée à la restauration, donc le **prochain calcul** se fait sans demi.
+- **Le moteur garde** son code du demi-panneau (l'API l'accepte toujours ; un plan enregistré avec un demi reste lisible). Ce n'est plus qu'un chemin que l'atelier n'emprunte pas *(choix du développeur de la conception : retirer le code moteur est un autre chantier, sans gain pour l'artisan)*.
+- Les textes de l'atelier propres à la case (libellés, icônes, « ne tient pas sur le demi-panneau » et son conseil) ne sont plus montrés par l'atelier ; leur retrait des catalogues est laissé au développeur.
 
 ## Le calcul
 
@@ -95,6 +124,8 @@ Aujourd'hui, plusieurs écrans dessinent ou comptent chaque panneau à la taille
 - **Onglets** : inchangés (numéro et rendement), le rendement de chaque panneau étant calculé sur sa propre surface.
 - **PDF** : taille de chaque page de plan ; surface totale et chute globale ; chute par motif ; deux motifs identiques sur des tailles différentes ne sont **pas** fusionnés ; le tableau « panneaux utilisés » a **une ligne par taille** (taille, nombre, surface, prix). Le PDF a besoin pour cela des tailles par panneau dans ce qu'il reçoit (aujourd'hui il ne reçoit que le panneau principal).
 - **DXF** : le contour de chaque panneau à sa taille.
+- **Poignées J** (écran, PNG, PDF) : chaque panneau du plan dessine **ses** poignées, deux ou une, comme le demi vertical le fait déjà.
+- **Repère « ½ »** (onglet et bandeau de la PR #210) : ne s'affiche plus que pour un ancien plan enregistré avec un demi.
 - **Compteurs** (« 4 panneaux », tuile du résumé, PDF) : chaque panneau du plan compte pour un.
 - **Devis** : déjà groupé par taille, à vérifier seulement.
 - **JSON** et **fiche projet de l'admin** : déjà justes.
@@ -120,7 +151,7 @@ Aujourd'hui, plusieurs écrans dessinent ou comptent chaque panneau à la taille
 ## Hors champ
 
 - Lignes avec leur propre matériau, couleur ou prix.
-- Morceaux de panneau J, demi-panneau combiné avec la liste, mode 1D.
+- Morceau de J sans aucune poignée (bande du milieu), mode 1D.
 - Mémoriser le stock de l'atelier d'un projet à l'autre, ou retirer du stock les morceaux utilisés.
 - Le bot WhatsApp.
 
