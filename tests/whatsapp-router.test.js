@@ -485,6 +485,25 @@ test('an ad message from a greeted contact gets the menu again, unless it is the
   );
 });
 
+// Hmdolilh, 08/12/2026: his photo, his plan, then a voice note giving his
+// panel size, two minutes after. The note carried the ad's referral, was
+// taken for the tail of the ad's first burst, and never got an answer.
+test('a voice note carrying the ad referral is heard, even right after the greeting', () => {
+  const referral = { source_type: 'ad' };
+  const justGreeted = { greetedAt: new Date(NOW.getTime() - 2 * 60 * 1000) };
+  assert.deepEqual(run({ event: { kind: 'audio', text: null, referral }, contact: justGreeted, voiceEnabled: true }), {
+    action: 'voice',
+  });
+  // Back much later through the ad with a voice note: heard too, never the menu instead.
+  const longAgo = { greetedAt: new Date(NOW.getTime() - 60 * 60 * 1000) };
+  assert.deepEqual(run({ event: { kind: 'audio', text: null, referral }, contact: longAgo, voiceEnabled: true }), {
+    action: 'voice',
+  });
+  // Another media with the referral is still answered (the advisor hand-off), never left silent.
+  const video = run({ event: { kind: 'video', text: null, referral }, contact: justGreeted });
+  assert.equal(video.action, 'send');
+});
+
 test('the bot links are short WhatsApp links (tagged by their redirect), and the darija texts open the Arabic site', () => {
   const { SITE_LINKS, ATELIER_LINK } = load('src/lib/whatsapp/copy.ts');
   assert.equal(SITE_LINKS.fr, 'https://qatlia.ma/wa');

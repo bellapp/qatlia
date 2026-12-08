@@ -375,8 +375,11 @@ export function decide(input: {
 
   // 5. Back through the ad: the menu again rather than a presentation written by the assistant,
   // unless a question was typed with it (then the assistant answers it, step 9).
-  // The site button gets its own question instead of the menu.
-  if (isAdPrefill(event) && !(event.kind === 'text' && event.text !== null && asksSomething(event.text))) {
+  // The site button gets its own question instead of the menu. Only a text:
+  // a voice note or another media carries the referral too, and is answered
+  // for what it is (Hmdolilh, 08/12/2026: his panel size said 2 minutes after
+  // his plan was taken for the ad's first burst, and left silent).
+  if (event.kind === 'text' && isAdPrefill(event) && !(event.text !== null && asksSomething(event.text))) {
     const quietUntil = contact.greetedAt.getTime() + REGREET_QUIET_MINUTES * 60 * 1000;
     if (now.getTime() < quietUntil) return { action: 'silent' };
     return {
