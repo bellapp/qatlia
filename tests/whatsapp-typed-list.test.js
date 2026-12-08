@@ -96,6 +96,8 @@ test('typed measurements are read, planned, stored and answered with the plan ca
   assert.equal(state.images[0].kind, 'photo_result');
   assert.equal(state.images[0].card.url, photoLink('k7m2qx9dab'));
   assert.equal(state.delivered.length, 0, 'no « je lis » for a typed list');
+  // Stored as typed: a photo sent later is not told « your first sheet » (رضوان, 08/12/2026).
+  assert.equal(state.completed[0].summary.typed, true);
 });
 
 test('a card that cannot go out leaves the text answer, with the link', async () => {

@@ -28,10 +28,11 @@ test.describe('Atelier Dashboard (/atelier)', () => {
   });
 
   test('initial pieces are rendered in the list', async ({ page }) => {
-    // Pieces are rendered as input values or table cells
-    const pieceInputs = page.locator('input[value*="Panneau"]');
-    const count = await pieceInputs.count();
-    expect(count).toBeGreaterThanOrEqual(1);
+    // Each row's name is a one-row textarea that wraps (tests/piece-name-wraps.test.js).
+    const names = await page.locator('textarea[placeholder="Nom"]').evaluateAll((fields) =>
+      fields.map((field) => (field as HTMLTextAreaElement).value)
+    );
+    expect(names.filter((name) => name.includes('Panneau')).length).toBeGreaterThanOrEqual(1);
   });
 
   test('"Optimiser" button is visible', async ({ page }) => {
@@ -177,8 +178,8 @@ test.describe('Atelier Dashboard (/atelier)', () => {
     await page.getByRole('button', { name: /^importer$/i }).click();
 
     await expect(page.getByText(/2 pièces importées · 0 ligne ignorée/i)).toBeVisible();
-    const importedNames = await page.locator('input[placeholder="Nom"]').evaluateAll((inputs) =>
-      inputs.map((input) => (input as HTMLInputElement).value)
+    const importedNames = await page.locator('textarea[placeholder="Nom"]').evaluateAll((fields) =>
+      fields.map((field) => (field as HTMLTextAreaElement).value)
     );
     expect(importedNames).toContain('Façade test');
     expect(importedNames).toContain('Tablette test');
@@ -194,8 +195,8 @@ test.describe('Atelier Dashboard (/atelier)', () => {
 
     await expect(page.getByText(/6 pièces ajoutées depuis Bibliothèque/i)).toBeVisible();
     expect(await page.getByLabel('Quantité').count()).toBeGreaterThan(initialRows);
-    const templateNames = await page.locator('input[placeholder="Nom"]').evaluateAll((inputs) =>
-      inputs.map((input) => (input as HTMLInputElement).value)
+    const templateNames = await page.locator('textarea[placeholder="Nom"]').evaluateAll((fields) =>
+      fields.map((field) => (field as HTMLTextAreaElement).value)
     );
     expect(templateNames).toContain('Tablette réglable');
   });

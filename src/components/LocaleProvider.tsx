@@ -199,7 +199,12 @@ type ListPosition = { top: number; minWidth: number; left?: number; right?: numb
  *  button; the highlighted option is exposed through aria-activedescendant.
  *  The list is portalled to <body> with fixed positioning: headers host the
  *  switcher inside overflow-x-auto rows, which would clip an absolute popup. */
-export function LocaleSwitcher({ className = '' }: { className?: string }) {
+/**
+ * `compact`: on a phone (below `sm`) only the flag shows, the language name
+ * stays for screen readers. Asked for by the atelier header, where the toolbar
+ * has ~91px at 360px wide; every other screen keeps the name.
+ */
+export function LocaleSwitcher({ className = '', compact = false }: { className?: string; compact?: boolean }) {
   const { locale, setLocale, t, dir } = useLocale();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -314,7 +319,7 @@ export function LocaleSwitcher({ className = '' }: { className?: string }) {
         className="flex items-center gap-2 border border-slate-300 dark:border-studio-border hover:border-slate-400 dark:hover:border-studio-border-hover rounded-lg py-1 ps-2 pe-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500/50 cursor-pointer transition-colors"
       >
         <LocaleFlag locale={locale} className="w-5 h-3.5 rounded-[2px] shadow-sm shrink-0" />
-        <span lang={locale}>{t(`language.${locale}`)}</span>
+        <span lang={locale} className={compact ? 'max-sm:sr-only' : undefined}>{t(`language.${locale}`)}</span>
         <ChevronDown
           className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"

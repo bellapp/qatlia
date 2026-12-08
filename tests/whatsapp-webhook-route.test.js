@@ -73,6 +73,7 @@ function resetState() {
     typedOutcome: 'fallback',
     panelCalls: [],
     panelOutcome: 'fallback',
+    panelSize: null,
     order: [],
     readWait: 'none',
     readWaitCalls: [],
@@ -223,6 +224,7 @@ stubModule('@/lib/whatsapp/panel-change', {
     state.panelCalls.push(input);
     return state.panelOutcome;
   },
+  panelSizeInMessage: () => state.panelSize,
 });
 stubModule('@/lib/whatsapp/assistant', {
   HISTORY_MESSAGES: 10,
@@ -232,7 +234,7 @@ stubModule('@/lib/whatsapp/assistant', {
   },
 });
 
-const { COPY, MENU_BUTTONS, PRICING_TRY, greeting, siteQuestion, exampleCaption, EXAMPLE_FICHE_URL } = loadTsModule('src/lib/whatsapp/copy.ts');
+const { COPY, MENU_BUTTONS, PRICING_TRY, greeting, siteQuestion, exampleCaption, EXAMPLE_FICHE_URL, panelNoted } = loadTsModule('src/lib/whatsapp/copy.ts');
 // Arabic letters get the darija-only greeting; the ad (referral, pre-filled text) both languages, darija first.
 // The text messages logged, without the example cut list sent after the greeting (tested at the end).
 const textOutbound = () => state.outbound.filter((row) => row.kind !== 'example');
@@ -1920,6 +1922,69 @@ test('a photo still being read: its plan is not changed under it', async () => {
   });
 });
 
+// عمر, 08/12/2026: his panel typed while his photo was read went unanswered,
+// and the plan came on 278 × 208. The photo's plan now takes it (photo.ts).
+test('a panel typed while a photo is read: told it is noted, nothing else answers', async () => {
+  resetState();
+  greetedFr();
+  state.contacts.get(WA_ID).lang = 'ar';
+  state.readWait = 'running';
+  state.panelSize = { height: 280, width: 122 };
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.p5', WA_ID, 'اللوحة 280 على 122')])));
+    assert.deepEqual(state.sent.map((m) => m.body), [panelNoted('ar', { height: 280, width: 122 })]);
+    assert.equal(state.panelCalls.length, 0);
+    assert.equal(state.typedCalls.length, 0);
+    assert.equal(state.assistantCalls.length, 0);
+  });
+});
+
+test('« panel noted » names the panel, in both languages, without « دابا »', () => {
+  assert.match(panelNoted('ar', { height: 280, width: 122 }), /280×122/);
+  assert.match(panelNoted('fr', { height: 280, width: 122 }), /280 × 122/);
+  assert.match(panelNoted('fr', { height: 244.00000000000003, width: 122 }), /244 × 122/);
+  for (const lang of ['ar', 'fr']) assert.doesNotMatch(panelNoted(lang, { height: 280, width: 122 }), /دابا/);
+});
+
+test('a photo being read and no panel in the message: the assistant answers as before', async () => {
+  resetState();
+  greetedFr();
+  state.readWait = 'running';
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.p6', WA_ID, 'شحال الثمن؟')])));
+    assert.equal(state.assistantCalls.length, 1);
+  });
+});
+
+test('a photo just read, already planned on the panel typed: its card says so, nothing more', async () => {
+  resetState();
+  greetedFr();
+  state.readWait = 'done';
+  state.panelOutcome = 'unchanged';
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.p7', WA_ID, '280 على 122')])));
+    assert.equal(state.panelCalls.length, 1);
+    assert.equal(state.typedCalls.length, 0);
+    assert.equal(state.assistantCalls.length, 0);
+    assert.equal(state.sent.length, 0);
+  });
+});
+
+test('the same panel typed long after the plan, with no read waited for: the assistant answers as before', async () => {
+  resetState();
+  greetedFr();
+  state.readWait = 'none';
+  state.panelOutcome = 'unchanged';
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.p8', WA_ID, '280 على 122')])));
+    assert.deepEqual(state.sent.map((m) => m.body), ['ok']);
+  });
+});
+
 // Measurements typed instead of a photo (22/11/2026): read like a sheet, the plan card goes out.
 test('typed measurements go to the typed-list reading; when it answers, the assistant does not', async () => {
   resetState();
@@ -2230,7 +2295,13 @@ test('a photo: the read can start again in its own request, signed, on this depl
     }
     assert.equal(posted[0].url, 'https://qatlia.example/api/whatsapp/photo-retry');
     const job = readRetryJob(posted[0].init.body, posted[0].init.headers['x-qatlia-photo-retry'], APP_SECRET, Date.now());
-    assert.deepEqual({ ...job, at: 0 }, { waId: WA_ID, wamid: 'wamid.rt1', mediaId: 'media-wamid.rt1', lang: 'ar', at: 0 });
+    assert.deepEqual(
+      { ...job, at: 0, photoAt: 0 },
+      { waId: WA_ID, wamid: 'wamid.rt1', mediaId: 'media-wamid.rt1', lang: 'ar', at: 0, photoAt: 0 },
+    );
+    // When the photo came: the read again counts the photos sent with it from then (abdellah, 08/12/2026).
+    assert.equal(job.photoAt, call.now.getTime());
+    assert.ok(job.photoAt <= job.at);
   });
 });
 

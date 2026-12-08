@@ -151,14 +151,29 @@ test('incomplete measures typed here are asked again here, not sent to the works
 // Faicel Mouzoune, 04/12/2026: « Un application » got no answer. Owner, 04/12/2026:
 // the Android app comes within two weeks; until then the site, which works on a phone.
 // Owner, 05/12/2026: Said Maaro and Oumnia Dekor were told « d'ici deux
-// semaines »; the Play Store review gives no date: « bientôt », never a date.
-test('asked about an app, the assistant says the Android app is coming soon, with no date, and the site works on the phone', () => {
+// semaines »; the Play Store review gives no date.
+// Relecture du 08/12/2026, owner's go: abdellah and Abd Kbir Najar were told
+// « تطبيق أندرويد جاي قريب », a promise. No app is announced until it is on
+// the Play Store: the site, which works on the phone.
+test('asked about an app, the assistant gives the site, which works on the phone, and announces no Android app', () => {
   const prompt = buildSystemPrompt('redirect');
-  assert.ok(prompt.includes("L'application Android arrive bientôt"));
-  assert.ok(prompt.includes("ne donne jamais de date ni de délai pour l'application"));
-  assert.doesNotMatch(prompt, /semaine/);
+  assert.doesNotMatch(prompt, /arrive bientôt|semaine/);
+  assert.ok(prompt.includes("N'annonce jamais d'application Android"));
+  // Named only as words not to say.
+  assert.ok(prompt.includes('ni « bientôt », ni « قريب »'));
   assert.ok(prompt.includes('marche très bien sur téléphone'));
   assert.ok(prompt.includes(SITE_LINKS.fr) && prompt.includes(SITE_LINKS.ar));
+});
+
+// Relecture du 08/12/2026: « البوت راه كيقرا الورقة اللي صيفطتي دابا » (عمر),
+// « ما كيقراهمش دابا » (moussa), « ودابا تقدر تخدم بالموقع » (abdellah).
+// « دابا » was forbidden as a delay only; the model used it for « now ».
+test('the assistant never writes « دابا », in any sense, nor calls itself « البوت »', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes("N'écris jamais « دابا », dans aucun sens"));
+  assert.ok(prompt.includes('« فهاد الوقت »'));
+  assert.ok(prompt.includes('Ne dis jamais « البوت »'));
+  assert.ok(prompt.includes('parle de toi à la première personne'));
 });
 
 // Owner, 05/12/2026: the pieces of a design are the carpenter's to count. The
@@ -202,6 +217,23 @@ test('the « already read » reply sends lists of pieces to the workshop, photog
   }
   assert.ok(PHOTO_COPY.already('ar', link).includes(link));
   assert.ok(PHOTO_COPY.already('fr', link).includes(link));
+});
+
+// رضوان, 08/12/2026: his typed doors, then « الورقة الأولى ديالك تقرات ».
+test('after typed measurements, the « already » reply speaks of the measurements computed, never of a sheet read', () => {
+  const link = 'https://qatlia.ma/w/x';
+  for (const text of [PHOTO_COPY.already('ar', link, true), PHOTO_COPY.already('ar', null, true)]) {
+    assert.match(text, /القياسات ديالك تحسبو/);
+    assert.doesNotMatch(text, /الورقة/);
+    assert.match(text, /صوّرها ولا كتبها فالورشة/);
+  }
+  for (const text of [PHOTO_COPY.already('fr', link, true), PHOTO_COPY.already('fr', null, true)]) {
+    assert.match(text, /Vos mesures/);
+    assert.doesNotMatch(text, /fiche/);
+    assert.match(text, /en photo ou tapées/);
+  }
+  assert.ok(PHOTO_COPY.already('ar', link, true).includes(link));
+  assert.ok(PHOTO_COPY.already('fr', link, true).includes(link));
 });
 
 test('the missing album reply asks for the sheets one by one, in everyday words', () => {

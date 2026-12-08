@@ -2105,9 +2105,6 @@ const commitPanelName = () => {
             <div className="leading-tight">
               <div className="flex items-center gap-2">
                 <span className="font-display font-extrabold text-[17px] tracking-tight text-slate-900 dark:text-white">QatliA</span>
-                <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-brand-400/10 text-brand-400 border border-brand-500/20 tracking-wide">
-                  PRO
-                </span>
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-400 hidden sm:block -mt-0.5">{t('atelier.header.tagline')}</p>
             </div>
@@ -2117,12 +2114,17 @@ const commitPanelName = () => {
             {/* Only the toolbar itself scrolls sideways on a narrow screen. The
                 account menu stays outside this container: `overflow-x-auto`
                 computes `overflow-y` to `auto` too, which would clip its
-                dropdown just as the row's old `overflow-hidden` did. */}
-            <div className="flex min-w-0 items-center gap-2 overflow-x-auto overscroll-x-contain">
+                dropdown just as the row's old `overflow-hidden` did.
+                On a phone it needs ~394px and gets ~91px (360px wide): it
+                fades out at its end, so a cut button reads as « more to
+                scroll » instead of sitting flush against « Connexion »; the
+                end padding lets the last button scroll clear of the fade.
+                Language and Guide go compact and lead (tests/atelier-header-phone.test.js). */}
+            <div className="flex min-w-0 items-center gap-2 overflow-x-auto overscroll-x-contain max-sm:pe-5 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-20px),transparent)] max-sm:rtl:[mask-image:linear-gradient(to_left,#000_calc(100%-20px),transparent)]">
               {/* Mode Toggle: 2D / 1D — the two labels are domain notation, not
                   prose, so the pair keeps its LTR order in every locale; only the
-                  tooltip that explains them is translated. */}
-              <div dir="ltr" className="flex items-center p-0.5 rounded-lg bg-studio-field border border-studio-border">
+                  tooltip that explains them is translated. Last on a phone. */}
+              <div dir="ltr" className="flex items-center p-0.5 rounded-lg bg-studio-field border border-studio-border max-sm:order-last">
                 <button type="button" onClick={() => setCutMode('2d')} aria-pressed={cutMode === '2d'} title={t('atelier.header.cutMode2dAria')}
                   className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${cutMode === '2d' ? 'bg-brand-400 text-slate-950' : 'text-slate-500 hover:text-slate-300'}`}>
                   2D
@@ -2133,7 +2135,7 @@ const commitPanelName = () => {
                 </button>
               </div>
 
-              <LocaleSwitcher />
+              <LocaleSwitcher compact />
               <OnboardingTour />
               <ThemeToggle />
               <Link

@@ -103,6 +103,19 @@ test('a signed job: the photo is read again, with retry, and its answers go to t
   });
 });
 
+test('the photos sent with this one are counted from when it came, not from the read again', async () => {
+  reset();
+  await withEnv(async () => {
+    const photoAt = Date.now() - 50_000;
+    await POST(post(JSON.stringify(job({ photoAt }))));
+    assert.equal(state.photoCalls[0].photosSince.getTime(), photoAt);
+    // An older job without it: the read again's own time, as before.
+    reset();
+    await POST(post(JSON.stringify(job())));
+    assert.equal(state.photoCalls[0].photosSince, undefined);
+  });
+});
+
 test('no signature, a wrong one, or an old job: refused, nothing read', async () => {
   reset();
   await withEnv(async () => {

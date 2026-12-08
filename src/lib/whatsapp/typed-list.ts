@@ -89,5 +89,5 @@ export async function handleTypedList(input: {
     return 'fallback';
   };
 
-  return planAndAnswer({ db, readId, read, lang, now, deliver, deliverImage, fail });
+  return planAndAnswer({ db, readId, read, lang, now, deliver, deliverImage, fail, typed: true });
 }

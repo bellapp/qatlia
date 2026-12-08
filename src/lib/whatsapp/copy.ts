@@ -353,7 +353,7 @@ export const PRICING_TRY: Record<Lang, string> = {
  * cut list once per number. The result itself is built in photo-summary.ts.
  */
 export const PHOTO_COPY: {
-  /** Sent as soon as the read starts: under a minute (the reads of 28/11/2026 took 24 to 46 s). */
+  /** Sent as soon as the read starts, with no time (most take under a minute, a read again more). */
   reading: Record<Lang, string>;
   /** After "je lis", the read failed: always sent, so the prospect is never left with "je lis" alone. */
   unreadable: Record<Lang, string>;
@@ -372,8 +372,11 @@ export const PHOTO_COPY: {
   ourFault: Record<Lang, string>;
   /** After the plan, when other photos came during its read (one read per number). */
   others: Record<Lang, string>;
-  /** A number whose photo was already read: its link while valid, and the atelier for the next ones. */
-  already: (lang: Lang, link: string | null) => string;
+  /**
+   * A number whose photo was already read: its link while valid, and the
+   * atelier for the next ones. `typed`: it was measurements typed here, never a sheet.
+   */
+  already: (lang: Lang, link: string | null, typed?: boolean) => string;
   /** A list read but over the bot's limit (MAX_BOT_PIECES): it was read, so never the unreadable text. */
   tooBig: (lang: Lang, pieceCount: number) => string;
   /** The bot's own example sheet sent back (src/lib/whatsapp/example-sheet.ts): the free read stays theirs. */
@@ -383,9 +386,10 @@ export const PHOTO_COPY: {
     fr: `Ça, c'est notre exemple 🙂 Prenez en photo votre fiche à vous avec votre téléphone, et envoyez-la-moi ici.`,
     ar: `هادي غير مثال ديالنا 🙂 صوّر الورقة ديالك نتا بالتيليفون، وصيفطها ليا هنا.`,
   },
+  // No time: a read started again takes over a minute (relecture du 08/12/2026: 1 min 30 to 1 min 42).
   reading: {
-    fr: "📸 Je lis votre fiche… (moins d'une minute)",
-    ar: '📸 كنقرا الورقة ديالك… (أقل من دقيقة)',
+    fr: '📸 Je lis votre fiche…',
+    ar: '📸 كنقرا الورقة ديالك…',
   },
   unreadable: {
     fr: `Je n'ai pas réussi à lire cette fiche 😕 Reprenez la photo de près, bien à plat, avec toute la feuille, et renvoyez-la-moi ici.`,
@@ -440,9 +444,11 @@ Exemple : 72x56x2`,
   // N, 28/11/2026: « صيفط ليا نفس التصويرة مرة أخرى » after a read out of
   // time. A sheet already sent is never asked for again: it is read again on
   // our side (photo-retry.ts), and the pieces typed get the plan when that fails too.
+  // عمر, 08/12/2026: told his photo had no problem, then « ما قدرتش نقرا »: the
+  // read again can still fail, so nothing about the photo, and an answer, not a plan.
   retrying: {
-    fr: `La lecture prend plus de temps que prévu 🙏 Votre photo n'est pas en cause : je la relis, et le plan arrive ici.`,
-    ar: `القراية طوّلات شوية 🙏 التصويرة ديالك ما فيها حتى مشكل: غادي نعاود نقراها، والمخطط يوصلك هنا.`,
+    fr: `La lecture prend plus de temps que prévu 🙏 Inutile de la renvoyer : je la relis, et la réponse arrive ici.`,
+    ar: `القراية طوّلات شوية 🙏 ما تعاودش تصيفطها: غادي نعاود نقراها، والجواب يوصلك هنا.`,
   },
   // حمدالله and D-EBRAHIM, 28/11/2026: « our team sends you the plan », and
   // nobody did. The pieces typed in one message get the plan (typed-list.ts).
@@ -461,7 +467,19 @@ Exemple : 60x40x2`,
   // مراد لحموشي, 05/12/2026: his drawings, sent after his free read, got
   // « الأوراق الأخرى صوّرهم فالورشة », as if the workshop read drawings: it
   // takes lists of pieces, photographed or typed.
-  already: (lang, link) => {
+  // 08/12/2026: measurements typed here, then a photo got « الورقة الأولى
+  // ديالك تقرات », though no sheet had been sent.
+  already: (lang, link, typed = false) => {
+    if (typed) {
+      if (lang === 'ar') {
+        return link
+          ? `القياسات ديالك تحسبو 👉 ${link}\nلائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`
+          : `القياسات ديالك تحسبو من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا لائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
+      }
+      return link
+        ? `Vos mesures sont déjà calculées 👉 ${link}\nVos autres listes de pièces, en photo ou tapées, se font dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`
+        : `Vos mesures ont déjà été calculées 👍 Pour revoir leur plan, ou pour vos autres listes de pièces, en photo ou tapées, passez par l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
+    }
     if (lang === 'ar') {
       if (!link) {
         return `الورقة ديالك تقرات من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا لائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
@@ -491,6 +509,17 @@ const EXAMPLE_CAPTION: Record<Lang, string> = {
   ar: '📸 بحال هادي: لائحة البياسات (الطول × العرض × العدد). صوّرها بالتيليفون وصيفطها ليا هنا.',
   fr: '📸 Comme celle-ci : la liste des pièces (longueur × largeur × nombre). Prenez-la en photo avec votre téléphone et envoyez-la-moi ici.',
 };
+
+/**
+ * A panel size typed while the photo is read: its plan is made on it
+ * (src/lib/whatsapp/photo.ts). عمر, 08/12/2026: his went unanswered.
+ */
+export function panelNoted(lang: Lang, panel: { height: number; width: number }): string {
+  const [h, w] = [Math.round(panel.height), Math.round(panel.width)];
+  return lang === 'ar'
+    ? `✅ مفهوم، اللوحة ديالك ${h}×${w}. المخطط غادي يتحسب عليها.`
+    : `✅ Noté : votre panneau fait ${h} × ${w} cm. Le plan sera fait sur ce panneau.`;
+}
 
 /** The example's caption, in the greeting's languages: the contact's first when both. */
 export function exampleCaption(lang: Lang, bilingual: boolean): string {
