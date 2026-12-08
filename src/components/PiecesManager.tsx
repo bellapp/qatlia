@@ -64,6 +64,14 @@ const SHOW_FURNITURE_TEMPLATES = false;
  * « ⋮ » button (20px, 4px apart) and two 2px gaps: 64px. The class names are
  * spelled out whole so Tailwind can find them.
  */
+/**
+ * A piece name is one line of text even though its field wraps on screen:
+ * line breaks pasted into it become spaces (Enter is ignored in the field).
+ */
+export function oneLineName(value: string): string {
+  return value.replace(/\s*[\r\n]+\s*/g, ' ');
+}
+
 const PIECES_GRID_PHONE: Record<DisplayUnit, string> = {
   cm: 'min-[360px]:grid-cols-[16px_minmax(0,1fr)_72px_24px_18px_64px]',
   mm: 'min-[360px]:grid-cols-[16px_minmax(0,1fr)_76px_24px_18px_64px] min-[390px]:grid-cols-[16px_minmax(0,1fr)_84px_24px_18px_64px]',
@@ -1277,15 +1285,21 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                   <div className={`${NAME_SPAN} flex flex-1 items-center gap-2 min-w-0`}>
                     {/* `dir="auto"` isolates the stored name from the UI
                         direction: a Latin name ("Panneau Latéral Gauche") keeps
-                        its own LTR flow and `truncate` eats its END, while an
-                        Arabic name stays RTL. `text-start` follows whichever
-                        direction wins instead of pinning the text left/right. */}
-                    <input
-                      type="text"
+                        its own LTR flow, while an Arabic name stays RTL.
+                        `text-start` follows whichever direction wins instead of
+                        pinning the text left/right. On a phone the name has
+                        64px (360px wide), so it wraps rather than being cut:
+                        a one-row textarea that grows with its text where
+                        `field-sizing` exists (Chrome, the Android app). */}
+                    <textarea
+                      rows={1}
                       dir="auto"
                       value={piece.name}
-                      onChange={(event) => handleUpdate(piece.id || '', 'name', event.target.value)}
-                      className="w-full min-w-0 bg-transparent text-start text-slate-900 dark:text-slate-100 font-medium text-xs outline-none focus:text-slate-900 dark:focus:text-white truncate placeholder-slate-500"
+                      onChange={(event) => handleUpdate(piece.id || '', 'name', oneLineName(event.target.value))}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') event.preventDefault();
+                      }}
+                      className="block w-full min-w-0 resize-none overflow-hidden [field-sizing:content] bg-transparent text-start text-slate-900 dark:text-slate-100 font-medium text-xs leading-snug break-words outline-none focus:text-slate-900 dark:focus:text-white placeholder-slate-500"
                       placeholder={t('pieces.row.namePlaceholder')}
                     />
                     {showScanMarks && typeof piece.scanIndex === 'number' && (
