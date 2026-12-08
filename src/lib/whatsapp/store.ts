@@ -299,20 +299,25 @@ export async function countInboundMessages(db: SupabaseClient, waId: string, kin
 
 /**
  * What this contact typed or said (a voice note's transcript) since `since`,
- * oldest first: the photo's plan takes a panel given there (panel-change.ts).
+ * oldest first, with when it came: the photo's plan takes a panel given there
+ * (src/lib/whatsapp/photo.ts).
  */
-export async function inboundTextsSince(db: SupabaseClient, waId: string, since: Date): Promise<string[]> {
+export async function inboundTextsSince(
+  db: SupabaseClient,
+  waId: string,
+  since: Date,
+): Promise<Array<{ text: string; at: Date }>> {
   const { data, error } = await db
     .from(MESSAGES)
-    .select('kind, body')
+    .select('kind, body, created_at')
     .eq('wa_id', waId)
     .eq('direction', 'user')
     .gte('created_at', since.toISOString())
     .order('id', { ascending: true });
   if (error) raise(error, 'read inbound texts');
-  return ((data ?? []) as Array<{ kind: string; body: string | null }>)
+  return ((data ?? []) as Array<{ kind: string; body: string | null; created_at: string }>)
     .filter((row) => (row.kind === 'text' || row.kind === 'audio') && row.body)
-    .map((row) => row.body as string);
+    .map((row) => ({ text: row.body as string, at: new Date(row.created_at) }));
 }
 
 /**

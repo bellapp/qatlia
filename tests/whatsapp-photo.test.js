@@ -649,11 +649,14 @@ test('a panel read in mm or out of range falls back to the default panel', async
   assert.equal(state.completed[0].sheet, null);
 });
 
+/** A message of the prospect, `seconds` after the photo came (before it when negative). */
+const said = (text, seconds) => ({ text, at: new Date(NOW.getTime() + seconds * 1000) });
+
 // عمر, 08/12/2026: « اللوحة 280 على 122 » typed while his photo was read, then a plan on 278 × 208.
-test('a panel typed or said around the photo is the one planned on, over the panel read on the sheet', async () => {
+test('a panel typed or said while the photo is read is the one planned on, over the panel read on the sheet', async () => {
   reset();
   state.read = { status: 'ok', pieces: [{ name: '', height: 50, width: 40, quantity: 2 }], sheet: { height: 250, width: 183 } };
-  state.texts = ['السلام', 'اللوحة ديالي 280 على 122'];
+  state.texts = [said('السلام', 10), said('اللوحة ديالي 280 على 122', 20)];
   await run();
   assert.deepEqual(state.textsCalls, [{ waId: WA, since: new Date(NOW.getTime() - 30 * 60_000) }]);
   assert.deepEqual(state.completed[0].summary.sheet, { height: 280, width: 122 });
@@ -662,14 +665,28 @@ test('a panel typed or said around the photo is the one planned on, over the pan
 
 test('of several panels typed, the last one is planned on', async () => {
   reset();
-  state.texts = ['280 على 210', 'سمح ليا، 244x122'];
+  state.texts = [said('280 على 210', 5), said('سمح ليا، 244x122', 15)];
   await run();
   assert.deepEqual(state.completed[0].summary.sheet, { height: 244, width: 122 });
 });
 
+// ismailamhih96, 05/12/2026: « 120x244 » alone, his panel, before his pieces.
+test('before the photo, only a panel size typed alone counts: a piece of furniture in a sentence never does', async () => {
+  reset();
+  state.read = { status: 'ok', pieces: [{ name: '', height: 50, width: 40, quantity: 2 }], sheet: { height: 280, width: 210 } };
+  state.texts = [said('عندي دولاب 250 على 180', -600)];
+  await run();
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 280, width: 210 });
+
+  reset();
+  state.texts = [said('120x244', -600), said('عندي دولاب 250 على 180', -300)];
+  await run();
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 244, width: 120 });
+});
+
 test('no panel typed, or a lookup that fails: the panel read on the sheet, else the default', async () => {
   reset();
-  state.texts = ['عندي 210* 140', 'شحال الثمن؟'];
+  state.texts = [said('عندي 210* 140', 5), said('شحال الثمن؟', 10)];
   await run();
   assert.deepEqual(state.completed[0].summary.sheet, { height: 278, width: 208 });
 

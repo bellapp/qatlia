@@ -34,6 +34,7 @@ import { MAX_BOT_PIECES, planAndAnswer, type PhotoMessageKind } from '@/lib/what
 import type { PlanCard } from '@/lib/whatsapp/send';
 import { countBotMessages, inboundTextsSince, recordOutbound } from '@/lib/whatsapp/store';
 import { panelSizeInMessage } from '@/lib/whatsapp/panel-change';
+import { panelSizeAlone } from '@/lib/whatsapp/router';
 
 export type PhotoOutcome = 'handled' | 'hint' | 'silent';
 export { MAX_BOT_PIECES };
@@ -73,7 +74,7 @@ const CLOCK_SKEW_MS = 5_000;
  * answer got nothing at all (🤲, 28/11/2026).
  */
 const ALREADY_COOLDOWN_MS = 60 * 1000;
-/** A panel typed or said this long before the photo, or since, is the one planned on (typedPanel). */
+/** A panel typed alone this long before the photo, or given since, is the one planned on (typedPanel). */
 const TYPED_PANEL_WINDOW_MS = 30 * 60 * 1000;
 
 const describe = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error');
@@ -333,13 +334,16 @@ export async function handlePhoto(input: {
  * The last panel size the prospect typed or said from TYPED_PANEL_WINDOW_MS
  * before the photo until now; null when none, or when the lookup fails.
  * عمر, 08/12/2026: « اللوحة 280 على 122 » typed while his photo was read, and
- * the plan came on 278 × 208.
+ * the plan came on 278 × 208. Before the photo only a size typed alone counts
+ * (ismailamhih96, 05/12/2026: « 120x244 »): « عندي دولاب 250 على 180 » is a
+ * piece of furniture, never the panel.
  */
 async function typedPanel(db: SupabaseClient, waId: string, photoAt: Date): Promise<ReadSheet | null> {
   try {
     const texts = await inboundTextsSince(db, waId, new Date(photoAt.getTime() - TYPED_PANEL_WINDOW_MS));
-    for (const text of [...texts].reverse()) {
-      const panel = panelSizeInMessage(text);
+    const sinceThePhoto = photoAt.getTime() - CLOCK_SKEW_MS;
+    for (const { text, at } of [...texts].reverse()) {
+      const panel = at.getTime() >= sinceThePhoto ? panelSizeInMessage(text) : panelSizeAlone(text);
       if (panel) return panel;
     }
   } catch (error) {
