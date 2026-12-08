@@ -12,7 +12,19 @@ const count = z.number().finite().nonnegative();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const RawIndicatorsSchema = z.object({
-  daily: z.array(z.object({ day, signups: count, reads: count, jobs: count, cutters: count })),
+  daily: z.array(
+    z.object({
+      day,
+      signups: count,
+      reads: count,
+      // Migration 028. Absent while only 027 is applied: the page shows « — ».
+      images: count.optional(),
+      wa_images: count.optional(),
+      credits: count.optional(),
+      jobs: count,
+      cutters: count,
+    })
+  ),
   week: z.array(day),
   users: z.array(
     z.object({
@@ -47,7 +59,14 @@ const RawIndicatorsSchema = z.object({
 export interface DailyRow {
   day: string;
   signups: number;
+  /** Paid photo analyses (one per group of up to 4 images), as « Analyses » on the overview. */
   reads: number;
+  /** Cut-list images read on the site; null before migration 028. */
+  images: number | null;
+  /** Images read by the WhatsApp bot; null before migration 028. */
+  waImages: number | null;
+  /** Credits used; null before migration 028. */
+  credits: number | null;
   /** Cutting jobs: one per account and cut list, re-runs counted once. */
   jobs: number;
   /** Clients who made at least one of them. */
@@ -79,7 +98,16 @@ export function parseIndicators(raw: unknown): Indicators | null {
   // A row of the per-client table must line up with the days of its header.
   if (r.users.some((u) => u.days.length !== r.week.length)) return null;
   return {
-    daily: r.daily,
+    daily: r.daily.map((d) => ({
+      day: d.day,
+      signups: d.signups,
+      reads: d.reads,
+      images: d.images ?? null,
+      waImages: d.wa_images ?? null,
+      credits: d.credits ?? null,
+      jobs: d.jobs,
+      cutters: d.cutters,
+    })),
     week: r.week,
     users: r.users.map((u) => ({ userId: u.user_id, email: u.email, name: u.name, total: u.total, days: u.days })),
     activation: {
@@ -120,12 +148,37 @@ export function jobsPerCutter(row: Pick<DailyRow, 'jobs' | 'cutters'>): number |
   return row.jobs / row.cutters;
 }
 
+export interface DailyTotals {
+  signups: number;
+  reads: number;
+  jobs: number;
+  /** Site and WhatsApp images; null when the days do not carry them (before 028). */
+  images: number | null;
+  waImages: number | null;
+  credits: number | null;
+}
+
+/** A sum of an optional figure: null as soon as one day lacks it. */
+function sumOptional(daily: readonly DailyRow[], pick: (row: DailyRow) => number | null): number | null {
+  let total = 0;
+  for (const row of daily) {
+    const value = pick(row);
+    if (value === null) return null;
+    total += value;
+  }
+  return total;
+}
+
 /** The totals of the daily table. Clients are not summed: the same one cuts on several days. */
-export function dailyTotals(daily: readonly DailyRow[]): { signups: number; reads: number; jobs: number } {
-  return daily.reduce(
-    (sum, row) => ({ signups: sum.signups + row.signups, reads: sum.reads + row.reads, jobs: sum.jobs + row.jobs }),
-    { signups: 0, reads: 0, jobs: 0 }
-  );
+export function dailyTotals(daily: readonly DailyRow[]): DailyTotals {
+  return {
+    signups: daily.reduce((n, row) => n + row.signups, 0),
+    reads: daily.reduce((n, row) => n + row.reads, 0),
+    jobs: daily.reduce((n, row) => n + row.jobs, 0),
+    images: sumOptional(daily, (row) => row.images),
+    waImages: sumOptional(daily, (row) => row.waImages),
+    credits: sumOptional(daily, (row) => row.credits),
+  };
 }
 
 const SOURCE_LABELS: Record<string, string> = {
