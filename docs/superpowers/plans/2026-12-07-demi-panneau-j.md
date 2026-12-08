@@ -18,7 +18,7 @@
 - J `vertical` : largeur saisie `(largeur − lame) / 2`, hauteur gardée, **un seul profil, dessiné à gauche** (`x = 0`). 278 × 208 → 278 × 104 ; saisi 208 × 278 → 208 × 139.
 - Arrondi à 0,01 cm, comme le panneau simple. La largeur du profil du demi est celle du panneau entier (`handleProfileWidthOf(panneau entier)`).
 - Prix du demi : `roundCurrency(prix du panneau entier / 2)`, comme le panneau simple (déjà en place, ne pas toucher).
-- Sens par défaut quand on coche la case : `horizontal` sur un panneau J, `vertical` sur un panneau simple. Un sens déjà choisi n'est pas changé quand on coche ou décoche « Poignée intégrée (J) ».
+- Sens par défaut quand on coche la case : `vertical`, sur un panneau J comme sur un panneau simple (décision du propriétaire, 2026-12-08 : « keep vertical for now »). Un sens déjà choisi n'est pas changé quand on coche ou décoche « Poignée intégrée (J) ».
 - Règle 7 : le dernier panneau reste le demi ; ce qui n'y tient pas est non placé avec le motif `half_panel`. Rien ne tient : N − 1 feuilles, pas de `halfPanel`. Les N − 1 premières feuilles sont celles du plan J normal.
 - Textes : mots simples, fr/en/ar. Ne jamais écrire ce qu'une action coûte en crédits.
 - Commits terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; un fichier LF ne doit pas devenir CRLF.
@@ -117,7 +117,7 @@
 
 - [ ] **Step 1 : écrire les tests.**
   - Source de `page.tsx` : la case est rendue quand `cutMode !== '1d'`, sans condition sur `hasHandleProfile` ; `HalfPanelChoice` reçoit `hasHandleProfile`.
-  - Source de `HalfPanelChoice.tsx` : cocher la case donne `'horizontal'` quand `sheet.hasHandleProfile`, `'vertical'` sinon ; sur un panneau J, l'icône dessine deux bandes de profil (une par côté de hauteur) et le bouton porte `halfTwoHandles` (horizontal) ou `halfOneHandle` (vertical) ; la taille sous l'icône vient de `halfPanelSize(sheet, cut)`.
+  - Source de `HalfPanelChoice.tsx` : cocher la case donne `'vertical'`, panneau J ou non (inchangé) ; sur un panneau J, l'icône dessine deux bandes de profil (une par côté de hauteur) et le bouton porte `halfTwoHandles` (horizontal) ou `halfOneHandle` (vertical) ; la taille sous l'icône vient de `halfPanelSize(sheet, cut)`.
   - Icône J dessinée à la proportion **saisie** (pas debout) : pour `{ height: 208, width: 278, hasHandleProfile: true }`, l'icône est plus large que haute.
   - Source de `page.tsx` : le dessin des profils à l'écran itère sur `planHandleSides(result, activeSheetIndex)` (un `rect` par côté), au lieu des deux `rect` fixes.
   - Les trois catalogues ont les deux clés, avec les textes ci-dessus.
@@ -150,4 +150,4 @@
 - [ ] **Step 1 : tous les tests** — `npm --prefix <worktree> run test:node`. Échecs comparés à ceux de `main` (12 aujourd'hui : blog, catalogue « money saved », client Stripe, six i18n, trois xlsx), messages compris. Aucun échec nouveau.
 - [ ] **Step 2 : types et lint** — `tsc --noEmit` (seules erreurs admises : `marked`, `read-excel-file`, absents du `node_modules` local), `npm run lint`.
 - [ ] **Step 3 : fins de ligne** — `git diff --stat origin/main...HEAD` : aucun fichier entièrement réécrit.
-- [ ] **Step 4 : PR** — vérifier qu'aucune PR de la branche n'est fusionnée, pousser, ouvrir la PR vers `main`. Le corps dit : ce que voit l'atelier sur un panneau J (la case, horizontal par défaut et ses deux poignées, vertical avec une poignée), le panneau simple inchangé, et comment l'essayer sur l'aperçu. Terminer par `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+- [ ] **Step 4 : PR** — vérifier qu'aucune PR de la branche n'est fusionnée, pousser, ouvrir la PR vers `main`. Le corps dit : ce que voit l'atelier sur un panneau J (la case, vertical par défaut avec une poignée, horizontal avec ses deux poignées), le panneau simple inchangé, et comment l'essayer sur l'aperçu. Terminer par `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.

@@ -26,7 +26,7 @@ Aujourd'hui l'atelier n'a qu'une taille de panneau, sans quantité. Le moteur ou
 - ~~Si les pièces ne tiennent pas dans un demi, le dernier panneau reste entier.~~ Remplacée le 07/12 par la règle 7 du propriétaire : « c'est mieux de garder la moitié, mais on doit informer sur ça ».
 - **Règle 7 (propriétaire, 07/12) : case cochée, le dernier panneau reste un demi, même si toutes les pièces n'y tiennent pas.** Les pièces qui ne tiennent pas sont listées comme non placées, et l'atelier est informé, avec ce qu'il peut faire (décocher la case pour un dernier panneau entier). Un débitage qui demande 3,7 panneaux donne 3 panneaux et demi, et la liste des pièces restantes.
 - **Case décochée par défaut**, enregistrée avec le projet, avec le sens choisi.
-- **Sens par défaut quand on coche la case** *(choix de l'assistant, à confirmer)* : horizontal sur un panneau J (ses deux poignées), vertical sur un panneau simple (l'ancienne règle 4). L'atelier change le sens d'un clic.
+- **Sens par défaut quand on coche la case** *(décision du propriétaire, 2026-12-08)* : vertical, sur un panneau J comme sur un panneau simple (l'ancienne règle 4). L'atelier change le sens d'un clic.
 - **Atelier seulement.** L'aperçu WhatsApp ne change pas.
 
 ## Objectifs
