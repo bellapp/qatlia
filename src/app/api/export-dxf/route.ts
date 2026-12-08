@@ -14,7 +14,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'INVALID_INPUT', details: parsed.error.format() }, { status: 400 });
     }
 
-    const { projectName, sheet, placedPieces, displayUnit } = parsed.data;
+    const { projectName, sheet, sheets, placedPieces, displayUnit } = parsed.data;
+
+    // Each sheet at its own size (a plan can mix panels), else the panel's.
+    const sizeOf = (s: number) => sheets?.[s] ?? sheet;
+    // The file lays the sheets side by side, 50 cm apart: a sheet starts after
+    // the widths of the ones before it. Written as the shift from a uniform row
+    // of `sheet`-wide sheets, so a plan of equal sheets gives the very same
+    // numbers as it always did.
+    const offsetOf = (s: number) => {
+      let shift = 0;
+      for (let k = 0; k < s; k++) shift += sizeOf(k).width - sheet.width;
+      return s * (sheet.width + 50) + shift;
+    };
 
     let dxf = '';
 
@@ -38,15 +50,16 @@ export async function POST(req: Request) {
     const maxSheetIndex = placedPieces.reduce((max, p) => Math.max(max, p.sheetIndex), 0);
 
     for (let s = 0; s <= maxSheetIndex; s++) {
-      const offsetX = s * (sheet.width + 50); // décalage de 50cm entre panneaux dans le fichier DXF
+      const offsetX = offsetOf(s); // décalage de 50cm entre panneaux dans le fichier DXF
+      const { width: sheetWidth, height: sheetHeight } = sizeOf(s);
 
       // Draw Sheet Contour
       dxf += '0\nPOLYLINE\n8\nPANNEAU\n66\n1\n70\n1\n';
       const corners = [
         [offsetX, 0],
-        [offsetX + sheet.width, 0],
-        [offsetX + sheet.width, sheet.height],
-        [offsetX, sheet.height],
+        [offsetX + sheetWidth, 0],
+        [offsetX + sheetWidth, sheetHeight],
+        [offsetX, sheetHeight],
       ];
       for (const [cx, cy] of corners) {
         dxf += `0\nVERTEX\n8\nPANNEAU\n10\n${cx}\n20\n${cy}\n30\n0.0\n`;

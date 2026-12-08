@@ -81,6 +81,12 @@ export interface SheetCostLine {
    * only: the calculation reads `pricing`, already half the whole panel's price.
    */
   half?: boolean;
+  /**
+   * True on the line of an extra stock row (« Quantité panneaux », present only
+   * then). Display and repricing only: `pricing` is already the main panel's
+   * price by area.
+   */
+  stockRow?: boolean;
 }
 
 export interface MaterialCostInput {

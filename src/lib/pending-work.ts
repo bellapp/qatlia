@@ -33,6 +33,8 @@ export interface PendingWork {
   partialBatch?: boolean;
   pieces: unknown[];
   sheets: unknown[];
+  /** The other panels in stock (« Quantité panneaux »), read back through restoreStock. */
+  stockRows?: unknown[];
   options?: Record<string, unknown>;
   cutMode?: '2d' | '1d';
   projectName?: string;

@@ -2,6 +2,7 @@ import type { Piece, Sheet, OptimizationResult, MaterialType } from '@/lib/cutti
 import { DEFAULT_DISPLAY_UNIT, type DisplayUnit } from '@/lib/units';
 import { DEFAULT_LOCALE, type Locale } from '@/i18n';
 import { DEFAULT_CURRENCY, type AppCurrency } from '@/lib/currency';
+import { planSheetSizeOf } from '@/lib/cutting/plan-sheet-size';
 
 export interface PdfPayloadSheet {
   width: number;
@@ -13,6 +14,31 @@ export interface PdfPayloadSheet {
   hasHandleProfile?: boolean;
   /** Width of each handle profile, cm (only present on a handle panel that sets one). */
   handleProfileWidth?: number;
+}
+
+/** The size of a plan sheet, and the handle profiles a J sheet keeps when the plan says it ('left' = one handle). */
+export interface PdfSheetSize {
+  width: number;
+  height: number;
+  handleProfiles?: 'both' | 'left';
+}
+
+/** The plan as /api/export-pdf receives it: the optimizer's result, and the size of each sheet when the plan mixes panel sizes. */
+export type PdfPlanResult = OptimizationResult & { sheetSizes?: PdfSheetSize[] };
+
+/**
+ * The size of each sheet of a limited-stock plan (« Quantité panneaux »), index
+ * = sheet index: the main panel and the stock rows can differ, and the PDF draws
+ * and counts each sheet at its own size. Left out (the PDF then reads every
+ * sheet as the panel's, or the half's) for a plan with no stock limits, as
+ * before, and for a bar plan, which has no panel sizes.
+ */
+function pdfSheetSizes(result: OptimizationResult, activeSheet: Sheet): PdfSheetSize[] | undefined {
+  if (result.cutMode === '1d' || !result.sheets?.some((sheet) => sheet.stockIndex !== undefined)) return undefined;
+  return result.sheets.map((sheet, index) => {
+    const size = planSheetSizeOf(result, index, activeSheet);
+    return { width: size.width, height: size.height, ...(sheet.handleProfiles ? { handleProfiles: sheet.handleProfiles } : {}) };
+  });
 }
 
 export interface PdfExportPayload {
@@ -33,7 +59,7 @@ export interface PdfExportPayload {
   pieces: Piece[];
   /** The account currency the plan is priced in (see ExportSchema.currency). */
   currency: AppCurrency;
-  result: OptimizationResult;
+  result: PdfPlanResult;
   /**
    * The unit the artisan had selected for display at export time. All
    * geometry above (sheet/pieces/result) stays canonical cm; this field only
@@ -65,6 +91,7 @@ export function buildPdfPayload(
   currency: AppCurrency = DEFAULT_CURRENCY,
   showEdges: boolean = true
 ): PdfExportPayload {
+  const sheetSizes = pdfSheetSizes(result, activeSheet);
   return {
     projectName,
     material: activeSheet.material || 'mdf',
@@ -77,7 +104,7 @@ export function buildPdfPayload(
       ...(activeSheet.hasHandleProfile && activeSheet.handleProfileWidth != null ? { handleProfileWidth: activeSheet.handleProfileWidth } : {}),
     },
     pieces,
-    result,
+    result: sheetSizes ? { ...result, sheetSizes } : result,
     displayUnit,
     locale,
     currency,

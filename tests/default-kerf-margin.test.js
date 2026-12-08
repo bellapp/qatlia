@@ -55,7 +55,8 @@ test('pieces that fill the panel width exactly fit side by side', () => {
 test('the atelier starts from the shared default panel', () => {
   const page = readSource('src/app/(site)/atelier/page.tsx');
 
-  assert.match(page, /const DEFAULT_SHEETS: Sheet\[\] = \[DEFAULT_STOCK_SHEET\];/);
+  // Without its quantity: as many panels as needed (« Quantité panneaux »).
+  assert.match(page, /const DEFAULT_SHEETS: Sheet\[\] = \[withoutQuantity\(DEFAULT_STOCK_SHEET\)\];/);
   assert.doesNotMatch(page, /kerf:\s*0\.3/, 'no hard-coded 3 mm kerf is left in the atelier');
   assert.doesNotMatch(page, /margin:\s*1(\.0)?\b/, 'no hard-coded 1 cm margin is left in the atelier');
 });

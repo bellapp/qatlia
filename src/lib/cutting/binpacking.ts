@@ -12,6 +12,7 @@ import {
 import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
 import { clipToProfileZone, handleHalfProfiles, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleProfiles, type HandleSide } from '@/lib/cutting/handle-panel';
 import { HALF_CUTS, halfPanelPrice, halfPanelSize, isHalfCut, type HalfCut } from '@/lib/cutting/half-panel';
+import { stockRowPrice } from '@/lib/cutting/stock-rows';
 
 // Single source of truth for supported material types, shared by the API
 // schema (enum validation) and the material library below, so neither can
@@ -192,6 +193,10 @@ export interface Sheet {
   pricePerSheet?: number;
   /** Set by the optimizer only: this sheet is half of the stock panel, cut this way (see `withHalfLastPanel`). */
   half?: HalfCut;
+  /** Set by `stockForRun`: this sheet is an extra stock row of the plan, priced from the main panel. */
+  stockRow?: boolean;
+  /** Set by `stockForRun` on a J stock row: which sides keep a handle profile ('left' = the row was cut from the panel's side). */
+  handleProfiles?: 'both' | 'left';
 }
 // Single source of truth for supported optimization goals, shared by the API
 // schema (enum validation) and the options UI (rendered choices), so neither
@@ -236,6 +241,14 @@ export interface OptimizationOptions {
    * Absent: every sheet is a whole panel, as before.
    */
   halfLastPanel?: HalfCut;
+  /**
+   * Quantité panneaux: the stock is a hard limit. An entry with a `quantity`
+   * is used at most that many times, one without is unlimited; the engine
+   * chooses which panel to open, and what the stock cannot hold is unplaced
+   * `no_stock_left`. `halfLastPanel` is ignored. Absent: the last stock entry
+   * repeats as needed, as before.
+   */
+  stockLimits?: boolean;
 }
 const DEFAULT_LABOR_PRICING: LaborPricing = { mode: 'fixed', value: 0 };
 // The saw kerf and the edge margin both start at zero (user request,
@@ -317,6 +330,17 @@ export interface SheetResult {
   pricePerSheet?: number;
   /** Present when this sheet is a half panel: the way the stock panel was cut. */
   half?: HalfCut;
+  /** Limited stock only (`OptimizationOptions.stockLimits`): position in the `sheets` given of the stock entry this sheet came from. */
+  stockIndex?: number;
+  /** Limited stock only: this sheet is an extra stock row (see `Sheet.stockRow`). */
+  stockRow?: boolean;
+  /**
+   * Limited stock on a handle panel (J) only: the handle profiles of the stock
+   * entry this sheet was cut from, both on a main panel (see
+   * `Sheet.handleProfiles`), also when the entry was opened for pieces without
+   * a handle only (they lie clear of its profiles).
+   */
+  handleProfiles?: 'both' | 'left';
 }
 export interface MaterialStats { material: MaterialType; sheetsUsed: number; totalPieces: number; usedArea: number; wasteRate: number; }
 
@@ -402,10 +426,18 @@ export function repriceCostingInput(
     material: {
       ...input.material,
       sheets: input.material.sheets.map((line) => {
-        if (!sheet || !isThisSheet(line)) return line;
+        const isRowOfThisSheet = !!sheet && line.stockRow === true && line.widthCm !== undefined && line.heightCm !== undefined
+          && line.material === (sheet.material || 'mdf');
+        if (!sheet || !(isRowOfThisSheet || isThisSheet(line))) return line;
         const { color: _previousColor, ...rest } = line;
         void _previousColor;
         const color = sheet.color?.trim().slice(0, 60);
+        // A stock row of the list is priced by area from the main panel's price.
+        if (isRowOfThisSheet) {
+          const mainPrice = sheetPricing(sheet, undefined, prices.currency).value;
+          const price = stockRowPrice(mainPrice, sheet, { width: line.widthCm!, height: line.heightCm! });
+          return { ...rest, pricing: { mode: 'per_sheet', value: price }, ...(color ? { color } : {}) };
+        }
         const wholePricing = sheetPricing(sheet, undefined, prices.currency);
         const pricing: StockPricing = line.half === true
           ? { mode: 'per_sheet', value: halfPanelPrice(wholePricing.value) }
@@ -423,7 +455,7 @@ export function repriceCostingInput(
 }
 
 /** Reason code for a piece left unplaced for a structural (non-geometric) reason. */
-export type UnplacedReasonCode = 'no_matching_stock' | 'single_sheet_material_limit' | 'oversize' | 'handle_both_sides' | 'half_panel';
+export type UnplacedReasonCode = 'no_matching_stock' | 'single_sheet_material_limit' | 'oversize' | 'handle_both_sides' | 'half_panel' | 'no_stock_left';
 
 // Fixed, translated-safe sentences for each `UnplacedReasonCode`. These are
 // deliberately static strings — never built by interpolating the piece's raw
@@ -437,6 +469,7 @@ const UNPLACED_REASON_TEXT: Record<UnplacedReasonCode, string> = {
   oversize: 'Cette pièce est plus grande que le panneau en stock, même pivotée. Augmentez les dimensions du panneau.',
   handle_both_sides: 'Sa hauteur est aussi grande ou plus grande que la largeur du panneau : elle toucherait les deux poignées. Si la poignée est sur le grand côté, écrivez cette mesure en second.',
   half_panel: 'Cette pièce ne tient pas sur le demi-panneau. Décochez « Débitage avec demi-panneau » pour un dernier panneau entier.',
+  no_stock_left: 'Pas assez de panneaux en stock',
 };
 
 // Oversize on a handle panel: a piece with a handle lies one way only, its
@@ -692,6 +725,8 @@ interface PlanCandidate {
 interface PartialPlanCandidate extends PlanCandidate {
   remaining: ExpandedPiece[];
   nextPieceNumber: number;
+  /** Limited stock only (`PlanSearchControls.finiteStock`): position of the next stock panel to open. */
+  stockCursor?: number;
 }
 
 const PACKING_STRATEGIES: PackingStrategy[] = [
@@ -1584,6 +1619,16 @@ function buildSheetResult(sheet: Sheet, sheetIndex: number, defaultMaterial: Mat
   };
 }
 
+/** A sheet of a limited stock plan says which stock entry it came from (see `reorderByStock`). */
+function withStockEntry(result: SheetResult, panel: FiniteStockPanel): SheetResult {
+  return {
+    ...result,
+    stockIndex: panel.stockIndex,
+    ...(panel.sheet.stockRow ? { stockRow: true } : {}),
+    ...(panel.sheet.hasHandleProfile ? { handleProfiles: profilesOf(panel.sheet) } : {}),
+  };
+}
+
 /** Where one plan search stood before packing the panel at a given position. */
 interface PlanSearchCheckpoint { frontier: PartialPlanCandidate[]; completed: PartialPlanCandidate[]; }
 
@@ -1599,6 +1644,26 @@ interface PlanSearchControls {
   meter?: { work: number };
   /** The strategies tried on every panel; `PACKING_STRATEGIES` unless given. */
   strategies?: PackingStrategy[];
+  /**
+   * Limited stock (see `runLimitedStockSearch`): the panels that may be opened,
+   * in this order, one copy each. Without it the stock repeats its last panel.
+   */
+  finiteStock?: FiniteStockPanel[];
+}
+
+/** One copy of a stock entry in a limited stock sequence, with the entry's position in the `sheets` given. */
+interface FiniteStockPanel { sheet: Sheet; stockIndex: number }
+
+/**
+ * The position in a limited stock sequence of the first panel after
+ * `position` that is another stock entry. A panel that took no piece is
+ * skipped with its copies after it, which would take none either (the packers
+ * are deterministic).
+ */
+function afterCopiesOf(finiteStock: FiniteStockPanel[], position: number): number {
+  let next = position + 1;
+  while (next < finiteStock.length && finiteStock[next].stockIndex === finiteStock[position].stockIndex) next += 1;
+  return next;
 }
 
 function simulatePlanForStrategy(
@@ -1609,8 +1674,12 @@ function simulatePlanForStrategy(
   defaultMaterial: MaterialType,
   search: PlanSearchControls = {}
 ): PlanCandidate {
-  const { strip, checkpoints, meter, strategies = PACKING_STRATEGIES } = search;
+  const { strip, checkpoints, meter, strategies = PACKING_STRATEGIES, finiteStock } = search;
   const stockSequence = getStockSequence(sheets);
+  // With limited stock, the plans compared also weigh what their panels cost.
+  const pickBetter = (current: PlanCandidate | null, next: PlanCandidate): PlanCandidate => finiteStock
+    ? chooseBetterLimitedPlan(current, next, mergedOptions)
+    : chooseBetterPlan(current, next, mergedOptions.optimizationPriority);
   const candidateStrategies = [
     strategy,
     ...strategies.filter((candidate) => candidate.id !== strategy.id),
@@ -1657,7 +1726,14 @@ function simulatePlanForStrategy(
       }
 
       const sheetIndex = plan.sheets.length;
-      const sheet = getSheetForIndex(stockSequence, sheets, sheetIndex);
+      const stockCursor = plan.stockCursor ?? 0;
+      // Limited stock: the plan ends with the stock sequence.
+      if (finiteStock && stockCursor >= finiteStock.length) {
+        completed.push(plan);
+        continue;
+      }
+      const stockPanel = finiteStock ? finiteStock[stockCursor] : null;
+      const sheet = stockPanel ? stockPanel.sheet : getSheetForIndex(stockSequence, sheets, sheetIndex);
       let producedCandidate = false;
 
       for (const candidateStrategy of candidateStrategies) {
@@ -1668,18 +1744,25 @@ function simulatePlanForStrategy(
         if (candidate.pieces.length === 0) continue;
 
         producedCandidate = true;
+        const built = buildSheetResult(sheet, sheetIndex, defaultMaterial, candidate.pieces, candidate.usedArea, candidate.freeRects, mergedOptions, candidate.cuts);
         nextFrontier.push({
-          sheets: [...plan.sheets, buildSheetResult(sheet, sheetIndex, defaultMaterial, candidate.pieces, candidate.usedArea, candidate.freeRects, mergedOptions, candidate.cuts)],
+          sheets: [...plan.sheets, stockPanel ? withStockEntry(built, stockPanel) : built],
           placedPieces: [...plan.placedPieces, ...candidate.pieces],
           unplacedPieces: candidate.remaining,
           totalAreaUsed: plan.totalAreaUsed + candidate.usedArea,
           totalAreaAvailable: plan.totalAreaAvailable + (sheet.width * sheet.height),
           remaining: candidate.remaining,
           nextPieceNumber: plan.nextPieceNumber + candidate.pieces.length,
+          ...(finiteStock ? { stockCursor: stockCursor + 1 } : {}),
         });
       }
 
-      if (!producedCandidate) {
+      if (!producedCandidate && finiteStock) {
+        // A panel that takes no piece is skipped, not the end of the plan.
+        const next = afterCopiesOf(finiteStock, stockCursor);
+        if (next < finiteStock.length) nextFrontier.push({ ...plan, stockCursor: next });
+        else completed.push(plan);
+      } else if (!producedCandidate) {
         completed.push(plan);
       }
     }
@@ -1688,14 +1771,14 @@ function simulatePlanForStrategy(
 
     const deduped = new Map<string, PartialPlanCandidate>();
     for (const plan of nextFrontier) {
-      const key = `${plan.sheets.length}|${plan.remaining.map((piece) => piece.id).join(',')}`;
+      const key = `${plan.sheets.length}|${plan.remaining.map((piece) => piece.id).join(',')}${finiteStock ? `|${plan.stockCursor}` : ''}`;
       const current = deduped.get(key);
       if (!current) {
         deduped.set(key, plan);
         continue;
       }
 
-      const better = chooseBetterPlan(current, plan, mergedOptions.optimizationPriority);
+      const better = pickBetter(current, plan);
       deduped.set(key, better === current ? current : plan);
     }
 
@@ -1711,13 +1794,13 @@ function simulatePlanForStrategy(
 
   let best: PlanCandidate | null = null;
   for (const plan of [...completed, ...frontier]) {
-    best = chooseBetterPlan(best, {
+    best = pickBetter(best, {
       sheets: plan.sheets,
       placedPieces: plan.placedPieces,
       unplacedPieces: plan.remaining,
       totalAreaUsed: plan.totalAreaUsed,
       totalAreaAvailable: plan.totalAreaAvailable,
-    }, mergedOptions.optimizationPriority);
+    });
   }
 
   if (best) {
@@ -1818,6 +1901,28 @@ function planScoreTuple(plan: PlanCandidate, priority: OptimizationPriority): nu
 function chooseBetterPlan(current: PlanCandidate | null, next: PlanCandidate, priority: OptimizationPriority): PlanCandidate {
   if (!current) return next;
   const comparison = compareTuples(planScoreTuple(next, priority), planScoreTuple(current, priority));
+  if (comparison !== 0) return comparison < 0 ? next : current;
+  return next.placedPieces.length > current.placedPieces.length ? next : current;
+}
+
+/** What the stock panels of a plan cost, each priced per panel (a price per m² on its own area), to the cent. */
+function planStockCost(plan: PlanCandidate, options: OptimizationOptions): number {
+  return roundCurrency(plan.sheets.reduce((sum, sheet) => {
+    const pricing = sheetPricing(sheet, options.stockPricingOverrides, options.currency);
+    return sum + (pricing.mode === 'per_m2' ? pricing.value * ((sheet.width * sheet.height) / 10000) : pricing.value);
+  }, 0));
+}
+
+// Limited stock (spec 2026-12-08, « Quel panneau ouvrir »): the fewest pieces
+// unplaced, then the cheapest stock used (small rows, cheaper, go first when
+// they are enough), then the usual `optimizationPriority` order.
+function limitedStockScoreTuple(plan: PlanCandidate, options: OptimizationOptions): number[] {
+  return [plan.unplacedPieces.length, planStockCost(plan, options), ...planScoreTuple(plan, options.optimizationPriority)];
+}
+
+function chooseBetterLimitedPlan(current: PlanCandidate | null, next: PlanCandidate, options: OptimizationOptions): PlanCandidate {
+  if (!current) return next;
+  const comparison = compareTuples(limitedStockScoreTuple(next, options), limitedStockScoreTuple(current, options));
   if (comparison !== 0) return comparison < 0 ? next : current;
   return next.placedPieces.length > current.placedPieces.length ? next : current;
 }
@@ -2034,13 +2139,14 @@ function largestRemnantWorth(plan: PlanCandidate, stockSequence: Sheet[], sheets
   return worth;
 }
 
-// The panel left part-used reads best at the end of the plan: full panels
-// first, then the one that goes back on the rack. Pieces, offcuts and cuts are
-// renumbered to follow the new order.
-function moveSheetLast(plan: PlanCandidate, from: number): PlanCandidate {
-  const order = [...plan.sheets.slice(0, from), ...plan.sheets.slice(from + 1), plan.sheets[from]];
+/**
+ * The plan with its sheets in the order given: sheet indexes, piece numbers
+ * (restarting at 1), offcut and cut ids given again in that order. Unlike
+ * `renumberPlan`, which adds offsets to a plan merged into a larger one.
+ */
+function renumberInOrder(plan: PlanCandidate, ordered: SheetResult[]): PlanCandidate {
   let pieceNumber = 0;
-  const sheets = order.map((sheet, index) => ({
+  const sheets = ordered.map((sheet, index) => ({
     ...sheet,
     index,
     pieces: sheet.pieces.map((piece) => {
@@ -2055,6 +2161,13 @@ function moveSheetLast(plan: PlanCandidate, from: number): PlanCandidate {
     cuts: sheet.cuts.map((cut, position) => ({ ...cut, sheetIndex: index, id: `sheet${index}_cut_${position}` })),
   }));
   return { ...plan, sheets, placedPieces: sheets.flatMap((sheet) => sheet.pieces) };
+}
+
+// The panel left part-used reads best at the end of the plan: full panels
+// first, then the one that goes back on the rack. Pieces, offcuts and cuts are
+// renumbered to follow the new order.
+function moveSheetLast(plan: PlanCandidate, from: number): PlanCandidate {
+  return renumberInOrder(plan, [...plan.sheets.slice(0, from), ...plan.sheets.slice(from + 1), plan.sheets[from]]);
 }
 
 function keepLargestRemnantWhole(
@@ -2470,6 +2583,248 @@ function runMaterialGroupedSearch(
   };
 }
 
+// ─── Limited stock (Quantité panneaux, spec 2026-12-08) ───────────
+//
+// With `stockLimits`, the stock is a hard limit: an entry with a quantity is
+// opened at most that many times, one without (the main panel left empty) as
+// often as there are pieces. The engine chooses which panel to open: the plan
+// search runs over a few orders of the stock (rows smallest first, rows
+// largest first, the main panel first, then the main panel a few times less
+// than that last plan opened it, the rows, and the main panel again), a panel
+// that takes no piece is skipped, and the best plan wins by
+// `limitedStockScoreTuple`. A big job tries fewer orders
+// (`limitedSearchBreadth`). A handle panel (J) walks the same orders with its
+// own layout (`runLimitedHandleSearch`); both go through `searchLimitedStock`.
+
+/** How many times a stock entry may be opened: its quantity, or one per piece when it has none. */
+function stockCopies(sheet: Sheet, itemCount: number): number {
+  const quantity = sheet.quantity;
+  return typeof quantity === 'number' && Number.isFinite(quantity) && quantity >= 1 ? Math.floor(quantity) : Math.max(1, itemCount);
+}
+
+/** At most this many orders that open the main panel fewer times than the main-first plan (see `limitedStockOrders`). */
+const MAX_FEWER_MAIN_ORDERS = 3;
+
+// The optimize route has 60 s (maxDuration) and debits before computing: past
+// these piece counts the limited search tries fewer stock orders, by count,
+// never by clock, so a plan does not depend on the machine's speed.
+const LIMITED_FULL_SEARCH_MAX_PIECES = 300;
+const LIMITED_THREE_ORDERS_MAX_PIECES = 600;
+
+/** A base order of the limited search (see `limitedStockOrders`). */
+export type LimitedOrderKind = 'rowsAscending' | 'rowsDescending' | 'mainFirst';
+
+/**
+ * Which stock orders the limited search tries for this many expanded pieces,
+ * in this order, and at most how many fewer-mains orders: all of them up to
+ * 300 pieces; up to 600, rows smallest first, main first and one fewer-mains
+ * order; beyond, rows smallest first only. Not for `singleSheetOnly`, which
+ * tries each entry alone.
+ */
+export function limitedSearchBreadth(pieceCount: number): { orders: LimitedOrderKind[]; fewerMains: number } {
+  if (pieceCount <= LIMITED_FULL_SEARCH_MAX_PIECES) return { orders: ['rowsAscending', 'rowsDescending', 'mainFirst'], fewerMains: MAX_FEWER_MAIN_ORDERS };
+  if (pieceCount <= LIMITED_THREE_ORDERS_MAX_PIECES) return { orders: ['rowsAscending', 'mainFirst'], fewerMains: 1 };
+  return { orders: ['rowsAscending'], fewerMains: 0 };
+}
+
+/**
+ * The stock sequences of a limited plan search, each entry copied as often as
+ * it may be opened. `base`: the rows smallest first, then largest first, each
+ * before the main panel, and the main panel before the rows (`mainFirst`).
+ * With one panel in all (`singleSheetOnly`), `single`: each entry alone.
+ * `fewerMains(m, max)`, given how many main panels the best main-first plan
+ * opened: for k = 1 … min(m − 1, max), the main panel m − k times, the rows
+ * smallest first, then the main panel's other copies, so a job a bit bigger
+ * than a few main panels can end on a row (« main + one chute ») and still
+ * complete on the main panel when the rows are not enough.
+ */
+function limitedStockOrders(sheets: Sheet[], itemCount: number, singleSheetOnly: boolean): {
+  single: FiniteStockPanel[][] | null;
+  base: Record<LimitedOrderKind, FiniteStockPanel[]>;
+  fewerMains: (mainsUsed: number, max: number) => FiniteStockPanel[][];
+} {
+  const entries: FiniteStockPanel[] = sheets.map((sheet, stockIndex) => ({ sheet, stockIndex }));
+  const [main, ...rows] = entries;
+  const area = (entry: FiniteStockPanel) => entry.sheet.width * entry.sheet.height;
+  const ascending = [...rows].sort((a, b) => area(a) - area(b) || a.stockIndex - b.stockIndex);
+  const descending = [...rows].sort((a, b) => area(b) - area(a) || a.stockIndex - b.stockIndex);
+  const copies = (entry: FiniteStockPanel, count: number): FiniteStockPanel[] => Array.from({ length: count }, () => entry);
+  const expand = (order: FiniteStockPanel[]): FiniteStockPanel[] =>
+    order.flatMap((entry) => copies(entry, stockCopies(entry.sheet, itemCount)));
+  const mainCopies = stockCopies(main.sheet, itemCount);
+  const fewerMains = (mainsUsed: number, max: number): FiniteStockPanel[][] => {
+    if (rows.length === 0) return [];
+    const orders: FiniteStockPanel[][] = [];
+    for (let k = 1; k <= Math.min(mainsUsed - 1, max); k += 1) {
+      const before = Math.min(mainsUsed - k, mainCopies);
+      orders.push([...copies(main, before), ...expand(ascending), ...copies(main, mainCopies - before)]);
+    }
+    return orders;
+  };
+  return {
+    // One panel in all: each entry alone, the one that does best wins.
+    single: singleSheetOnly ? entries.map((entry) => [entry]) : null,
+    base: {
+      rowsAscending: expand([...ascending, main]),
+      rowsDescending: expand([...descending, main]),
+      mainFirst: expand([main, ...ascending]),
+    },
+    fewerMains,
+  };
+}
+
+/**
+ * The limited plan search over the stock orders of `limitedStockOrders`, plain
+ * or J: `planFor` gives the best plan of one sequence and how many candidates
+ * it weighed. The base orders first; then, from how many main panels the
+ * main-first plan opened, the orders opening it fewer times; as many as
+ * `limitedSearchBreadth` allows for the piece count. The same sequence is
+ * tried once; the best plan wins by `chooseBetterLimitedPlan`, the earlier one
+ * on a tie.
+ */
+function searchLimitedStock(
+  items: ExpandedPiece[],
+  sheets: Sheet[],
+  options: OptimizationOptions,
+  planFor: (order: FiniteStockPanel[]) => { plan: PlanCandidate; evaluated: number },
+): StrategySearchOutcome {
+  const empty: PlanCandidate = { sheets: [], placedPieces: [], unplacedPieces: items, totalAreaUsed: 0, totalAreaAvailable: 0 };
+  if (items.length === 0 || sheets.length === 0) return { plan: empty, candidatesEvaluated: 0 };
+
+  const { single, base, fewerMains } = limitedStockOrders(sheets, items.length, options.singleSheetOnly);
+  const breadth = limitedSearchBreadth(items.length);
+  const seen = new Map<string, PlanCandidate>();
+  let best: PlanCandidate | null = null;
+  let candidatesEvaluated = 0;
+  const tryOrder = (order: FiniteStockPanel[]): PlanCandidate => {
+    const key = order.map((panel) => panel.stockIndex).join(',');
+    const known = seen.get(key);
+    if (known) return known;
+    const { plan, evaluated } = planFor(order);
+    seen.set(key, plan);
+    candidatesEvaluated += evaluated;
+    best = chooseBetterLimitedPlan(best, plan, options);
+    return plan;
+  };
+  if (single) {
+    for (const order of single) tryOrder(order);
+  } else {
+    for (const kind of breadth.orders) {
+      const plan = tryOrder(base[kind]);
+      if (kind !== 'mainFirst' || breadth.fewerMains === 0) continue;
+      const mainsUsed = plan.sheets.filter((sheet) => sheet.stockIndex === 0).length;
+      for (const order of fewerMains(mainsUsed, breadth.fewerMains)) tryOrder(order);
+    }
+  }
+  return { plan: best ?? empty, candidatesEvaluated };
+}
+
+function runLimitedStockSearch(
+  items: ExpandedPiece[],
+  sheets: Sheet[],
+  mergedOptions: OptimizationOptions,
+  defaultMaterial: MaterialType
+): StrategySearchOutcome {
+  return searchLimitedStock(items, sheets, mergedOptions, (finiteStock) => {
+    let best: PlanCandidate | null = null;
+    for (const strategy of PACKING_STRATEGIES) {
+      const candidate = simulatePlanForStrategy(items, sheets, strategy, mergedOptions, defaultMaterial, { finiteStock });
+      best = chooseBetterLimitedPlan(best, candidate, mergedOptions);
+    }
+    return { plan: best!, evaluated: PACKING_STRATEGIES.length };
+  });
+}
+
+/**
+ * The sheets of a limited stock plan grouped by stock entry, in the order the
+ * artisan typed them (main panels first, then each row in list order), stable
+ * otherwise, and renumbered in that order (see `renumberInOrder`).
+ */
+function reorderByStock(plan: PlanCandidate): PlanCandidate {
+  return renumberInOrder(plan, [...plan.sheets].sort((a, b) => (a.stockIndex ?? 0) - (b.stockIndex ?? 0) || a.index - b.index));
+}
+
+/** True when the piece fits this stock panel alone, turned if it may turn. */
+function fitsStockEntry(item: ExpandedPiece, sheet: Sheet): boolean {
+  const { width, height } = usableSpan(sheet);
+  const eps = 1e-9;
+  return (item.width <= width + eps && item.height <= height + eps)
+    || (item.rotatable && item.height <= width + eps && item.width <= height + eps);
+}
+
+/**
+ * Rows priced from the main panel by area (spec 2026-12-08, « Le prix »): the
+ * main panel's own price, or its catalog price, times the row's area over its
+ * own. A row's own `pricePerSheet` is not read. Copies; the caller's sheets
+ * are left as they are.
+ */
+function withStockRowPrices(sheets: Sheet[], currency?: AppCurrency): Sheet[] {
+  if (sheets.length === 0) return sheets;
+  const main = sheets[0];
+  const mainPrice = sheetPricing(main, undefined, currency).value;
+  return sheets.map((sheet, index) => (index > 0 && sheet.stockRow
+    ? { ...sheet, pricePerSheet: stockRowPrice(mainPrice, main, sheet) }
+    : sheet));
+}
+
+/**
+ * With materials kept apart (`considerMaterial`), the pieces of another
+ * material than `panel`'s find no panel: they come back `no_matching_stock`,
+ * through `asRead` (a handle piece takes back its typed measures). Otherwise
+ * every piece matches.
+ */
+function splitByPanelMaterial(
+  items: ExpandedPiece[],
+  panel: Sheet | undefined,
+  options: OptimizationOptions,
+  defaultMaterial: MaterialType,
+  asRead: (item: ExpandedPiece) => ExpandedPiece = (item) => item,
+): { matching: ExpandedPiece[]; noStock: ExpandedPiece[] } {
+  if (!options.considerMaterial || !panel) return { matching: items, noStock: [] };
+  const panelKey = normalizeMaterialKey(panel.material || defaultMaterial);
+  const matching: ExpandedPiece[] = [];
+  const noStock: ExpandedPiece[] = [];
+  for (const item of items) {
+    if (normalizeMaterialKey(item.material || defaultMaterial) === panelKey) matching.push(item);
+    else noStock.push({ ...asRead(item), unplacedReasonCode: 'no_matching_stock', unplacedReason: UNPLACED_REASON_TEXT.no_matching_stock });
+  }
+  return { matching, noStock };
+}
+
+// The limited plan: with materials kept apart, a piece of another material
+// than the main panel's finds no panel (the rows share the main panel's
+// material); the rest is searched, plain panels or J (`handle`), the plan put
+// in stock order, and each piece left is given its reason.
+function runLimitedStockPlan(
+  items: ExpandedPiece[],
+  sheets: Sheet[],
+  mergedOptions: OptimizationOptions,
+  defaultMaterial: MaterialType,
+  handle: boolean,
+): StrategySearchOutcome {
+  const { matching, noStock } = splitByPanelMaterial(items, sheets[0], mergedOptions, defaultMaterial, handle ? handlePieceAsRead : undefined);
+  const { plan, candidatesEvaluated } = handle
+    ? runLimitedHandleSearch(matching, sheets, mergedOptions, defaultMaterial)
+    : runLimitedStockSearch(matching, sheets, mergedOptions, defaultMaterial);
+  const ordered = reorderByStock(plan);
+  const unplaced = ordered.unplacedPieces.map((item) => (handle
+    ? limitedHandleUnplaced(item, sheets, mergedOptions, defaultMaterial)
+    : limitedPlainUnplaced(item, sheets)));
+  return { plan: { ...ordered, unplacedPieces: [...noStock, ...unplaced] }, candidatesEvaluated };
+}
+
+/**
+ * A piece left by a limited plan of plain panels: one already given a reason
+ * keeps it; otherwise it is out of stock when some entry could hold it,
+ * oversize when none could. A new object: the expanded pieces are shared by
+ * every search run.
+ */
+function limitedPlainUnplaced(item: ExpandedPiece, sheets: Sheet[]): ExpandedPiece {
+  if (item.unplacedReasonCode) return item;
+  const reason: UnplacedReasonCode = sheets.some((sheet) => fitsStockEntry(item, sheet)) ? 'no_stock_left' : 'oversize';
+  return { ...item, unplacedReasonCode: reason, unplacedReason: UNPLACED_REASON_TEXT[reason] };
+}
+
 /**
  * A piece with a handle left unplaced on a handle panel, with its own size
  * back (`expandPieces` turned it for the band layout). A piece without a
@@ -2480,9 +2835,12 @@ function handlePieceAsRead(item: ExpandedPiece): ExpandedPiece {
   return { ...item, height: item.originalHeight, width: item.originalWidth };
 }
 
-/** The profiles a handle sheet keeps: a half reads it from its cut, a whole panel has both. */
+/**
+ * The profiles a handle sheet keeps: a stock row says it (`handleProfiles`), a
+ * half reads it from its cut, a whole panel has both.
+ */
 function profilesOf(sheet: Sheet): HandleProfiles {
-  return sheet.half ? handleHalfProfiles(sheet.half) : 'both';
+  return sheet.handleProfiles ?? (sheet.half ? handleHalfProfiles(sheet.half) : 'both');
 }
 
 // Handle panel (panneau à poignée intégrée J): every piece with a handle lies
@@ -2607,6 +2965,17 @@ function fillHandleSheetFreeZones(
 }
 
 /**
+ * A handle panel with its profiles ripped off, for pieces without a handle:
+ * the virtual panel W − (p + kerf) narrower per profile it keeps, and that
+ * width p + kerf (`offset`) and count of profiles.
+ */
+function withoutProfiles(sheet: Sheet, profileWidth: number): { sheet: Sheet; offset: number; profileCount: number } {
+  const offset = profileWidth + Math.max(0, sheet.kerf || 0);
+  const profileCount = profilesOf(sheet) === 'left' ? 1 : 2;
+  return { sheet: { ...sheet, hasHandleProfile: false, width: sheet.width - profileCount * offset }, offset, profileCount };
+}
+
+/**
  * Pieces without a handle left over once the open sheets are full: extra
  * sheets of the same handle panel with both profiles ripped off. They are laid
  * out by the ordinary plan search on a virtual panel W − 2 (p + kerf) wide,
@@ -2624,14 +2993,10 @@ function layOutExtraNoHandleSheets(
   sheetIndexOffset: number,
   pieceNumberOffset: number,
 ): PlanCandidate {
-  const kerf = Math.max(0, sheet.kerf || 0);
-  const offset = profileWidth + kerf;
-  const profileCount = profilesOf(sheet) === 'left' ? 1 : 2;
-  const virtualWidth = sheet.width - profileCount * offset;
-  if (items.length === 0 || virtualWidth <= 1e-9) {
+  const { sheet: virtualSheet, offset, profileCount } = withoutProfiles(sheet, profileWidth);
+  if (items.length === 0 || virtualSheet.width <= 1e-9) {
     return { sheets: [], placedPieces: [], unplacedPieces: items, totalAreaUsed: 0, totalAreaAvailable: 0 };
   }
-  const virtualSheet: Sheet = { ...sheet, hasHandleProfile: false, width: virtualWidth };
   const { plan } = runStrategySearch(items, [virtualSheet], options, defaultMaterial);
   const fullArea = sheet.width * sheet.height;
   const sheets: SheetResult[] = plan.sheets.map((s) => ({
@@ -2702,15 +3067,120 @@ function runHandlePanelPlan(items: ExpandedPiece[], sheet: Sheet, options: Optim
 // rest is laid out on the handle panel. Materials not kept apart: unchanged.
 function runHandlePanelWithMaterials(items: ExpandedPiece[], sheet: Sheet, options: OptimizationOptions, defaultMaterial: MaterialType): PlanCandidate {
   if (!options.considerMaterial) return runHandlePanelPlan(items, sheet, options, defaultMaterial);
-  const panelKey = normalizeMaterialKey(sheet.material || defaultMaterial);
-  const noStock: ExpandedPiece[] = [];
-  const matching: ExpandedPiece[] = [];
-  for (const item of items) {
-    if (normalizeMaterialKey(item.material || defaultMaterial) === panelKey) matching.push(item);
-    else noStock.push({ ...handlePieceAsRead(item), unplacedReasonCode: 'no_matching_stock', unplacedReason: UNPLACED_REASON_TEXT.no_matching_stock });
-  }
+  const { matching, noStock } = splitByPanelMaterial(items, sheet, options, defaultMaterial, handlePieceAsRead);
   const plan = runHandlePanelPlan(matching, sheet, options, defaultMaterial);
   return { ...plan, unplacedPieces: [...noStock, ...plan.unplacedPieces] };
+}
+
+// Limited stock on a handle panel (J), spec 2026-12-08 « Panneau J »: each
+// stock entry is a J panel with its own size, limit and profiles (a row keeps
+// both, or the left one only: `profilesOf`). The orders of the plain search
+// (`searchLimitedStock`) are walked one panel at a time: the pieces with a
+// handle first, each panel taking what its J layout holds of those left (one
+// that takes none stays unused); then the pieces without a handle, in the free
+// zones of the sheets already laid, then on the unused panels in order, their
+// profiles ripped off (the sheet still says its entry's profiles: they are
+// drawn, and the pieces lie clear of them). The best walk wins by
+// `chooseBetterLimitedPlan`. With one panel in all, each entry alone.
+function runLimitedHandleSearch(
+  items: ExpandedPiece[],
+  sheets: Sheet[],
+  options: OptimizationOptions,
+  defaultMaterial: MaterialType,
+): StrategySearchOutcome {
+  // Every J sheet keeps the main panel's profile width, as a half does (read
+  // only once there is stock to walk).
+  return searchLimitedStock(items, sheets, options, (order) => ({
+    plan: walkLimitedHandleStock(items, order, handleProfileWidthOf(sheets[0]), options, defaultMaterial),
+    evaluated: 1,
+  }));
+}
+
+/** One stock sequence of `runLimitedHandleSearch`. Sheets in the order laid; `reorderByStock` numbers them. */
+function walkLimitedHandleStock(
+  items: ExpandedPiece[],
+  order: FiniteStockPanel[],
+  profileWidth: number,
+  options: OptimizationOptions,
+  defaultMaterial: MaterialType,
+): PlanCandidate {
+  // Each panel is laid alone.
+  const oneSheet: OptimizationOptions = { ...options, singleSheetOnly: true };
+  // The expanded pieces themselves, never as read: what a panel leaves is laid again on the next.
+  let withHandle = items.filter((item) => !item.noHandle);
+  let noHandle = items.filter((item) => item.noHandle);
+
+  const laid: Array<{ position: number; sheet: SheetResult; freeRects: FreeRect[] }> = [];
+  for (let position = 0; position < order.length && withHandle.length > 0;) {
+    const { plan, layout } = layOutHandlePieces(withHandle, order[position].sheet, oneSheet, defaultMaterial);
+    if (plan.sheets.length === 0) {
+      position = afterCopiesOf(order, position);
+      continue;
+    }
+    // Laid out by position in `withHandle` (see `layOutHandlePieces`).
+    const placed = new Set(layout.sheets[0].placements.map((placement) => Number(placement.id)));
+    withHandle = withHandle.filter((_, index) => !placed.has(index));
+    laid.push({ position, sheet: plan.sheets[0], freeRects: layout.sheets[0].freeRects });
+    position += 1;
+  }
+
+  const sheets: SheetResult[] = laid.map(({ position, sheet, freeRects }) => {
+    const panel = order[position];
+    const outcome = noHandle.length > 0
+      ? fillHandleSheetFreeZones(noHandle, panel.sheet, sheet, freeRects, profileWidth, options, defaultMaterial)
+      : null;
+    if (outcome) noHandle = outcome.remaining;
+    return withStockEntry(outcome ? outcome.sheet : sheet, panel);
+  });
+
+  const used = new Set(laid.map(({ position }) => position));
+  for (let position = 0; position < order.length && noHandle.length > 0;) {
+    if (used.has(position)) {
+      position += 1;
+      continue;
+    }
+    const panel = order[position];
+    const extra = layOutExtraNoHandleSheets(noHandle, panel.sheet, profileWidth, oneSheet, defaultMaterial, 0, 0);
+    if (extra.sheets.length === 0) {
+      position = afterCopiesOf(order, position);
+      continue;
+    }
+    noHandle = extra.unplacedPieces;
+    // Laid clear of its profiles (they are ripped off), which it still shows: a
+    // one-handle row its left band only, a whole panel both.
+    sheets.push(withStockEntry(extra.sheets[0], panel));
+    position += 1;
+  }
+
+  return {
+    sheets,
+    placedPieces: sheets.flatMap((sheet) => sheet.pieces),
+    unplacedPieces: [...withHandle, ...noHandle],
+    totalAreaUsed: sheets.reduce((sum, sheet) => sum + sheet.usedArea, 0),
+    totalAreaAvailable: sheets.reduce((sum, sheet) => sum + sheet.width * sheet.height, 0),
+  };
+}
+
+/**
+ * A piece left by a limited J plan, its reason read again whatever a single
+ * panel said (a row too short or too narrow for it is not the whole stock, and
+ * the plain search writes its oversize code on the shared pieces): out of
+ * stock when some entry holds it alone; otherwise, a piece with a handle gets
+ * what the main panel says (oversize, handle_both_sides), its typed measures
+ * back, a piece without one is oversize.
+ */
+function limitedHandleUnplaced(item: ExpandedPiece, sheets: Sheet[], options: OptimizationOptions, defaultMaterial: MaterialType): ExpandedPiece {
+  if (item.noHandle) {
+    const profileWidth = handleProfileWidthOf(sheets[0]);
+    const reason: UnplacedReasonCode = sheets.some((sheet) => fitsStockEntry(item, withoutProfiles(sheet, profileWidth).sheet)) ? 'no_stock_left' : 'oversize';
+    return { ...item, unplacedReasonCode: reason, unplacedReason: UNPLACED_REASON_TEXT[reason] };
+  }
+  const oneSheet: OptimizationOptions = { ...options, singleSheetOnly: true };
+  const probes = sheets.map((sheet) => layOutHandlePieces([item], sheet, oneSheet, defaultMaterial).plan);
+  if (probes.some((probe) => probe.sheets.length > 0)) {
+    return { ...handlePieceAsRead(item), unplacedReasonCode: 'no_stock_left', unplacedReason: UNPLACED_REASON_TEXT.no_stock_left };
+  }
+  return probes[0].unplacedPieces[0];
 }
 
 // ─── Main 2D Optimizer (multi-sheet) ──────────────────────────────
@@ -2726,14 +3196,20 @@ export function optimizeCutting2D(
   const handleSheet = sheets.find((s) => s.hasHandleProfile);
   const allExpanded = expandPieces(pieces, defaultMat, mergedOptions.grainDirection, panelGrainFor, handleSheet);
 
-  const { plan: searchedPlan, candidatesEvaluated } = handleSheet
-    ? { plan: runHandlePanelWithMaterials(allExpanded, handleSheet, mergedOptions, defaultMat), candidatesEvaluated: 1 }
-    : mergedOptions.considerMaterial
-      ? runMaterialGroupedSearch(allExpanded, sheets, mergedOptions, defaultMat)
-      : runStrategySearch(allExpanded, sheets, mergedOptions, defaultMat);
-  // One stock entry, plain or J: the last sheet may be a half panel.
+  // Limited stock: the rows are priced from the main panel by area; on a
+  // handle panel (J) every entry is a J panel.
+  const limitedStock = mergedOptions.stockLimits === true;
+  const { plan: searchedPlan, candidatesEvaluated } = limitedStock
+    ? runLimitedStockPlan(allExpanded, withStockRowPrices(sheets, mergedOptions.currency), mergedOptions, defaultMat, !!handleSheet)
+    : handleSheet
+      ? { plan: runHandlePanelWithMaterials(allExpanded, handleSheet, mergedOptions, defaultMat), candidatesEvaluated: 1 }
+      : mergedOptions.considerMaterial
+        ? runMaterialGroupedSearch(allExpanded, sheets, mergedOptions, defaultMat)
+        : runStrategySearch(allExpanded, sheets, mergedOptions, defaultMat);
+  // One stock entry, plain or J: the last sheet may be a half panel. Not with
+  // limited stock, where a half is a row of the list.
   const halfCut = mergedOptions.halfLastPanel;
-  const finalPlan = isHalfCut(halfCut) && sheets.length === 1
+  const finalPlan = isHalfCut(halfCut) && sheets.length === 1 && !limitedStock
     ? withHalfLastPanel(searchedPlan, allExpanded, handleSheet ?? sheets[0], halfCut, mergedOptions, defaultMat)
     : searchedPlan;
   const lastSheet = finalPlan.sheets[finalPlan.sheets.length - 1];
@@ -2776,6 +3252,7 @@ export function optimizeCutting2D(
     widthCm: sheet.width,
     heightCm: sheet.height,
     ...(sheet.half ? { half: true } : {}),
+    ...(sheet.stockRow ? { stockRow: true } : {}),
   }));
 
   // Edge banding cost: derived from the pieces the packer actually placed

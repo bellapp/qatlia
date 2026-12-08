@@ -65,8 +65,10 @@ import { usePanelPresets } from '@/lib/use-panel-presets';
 import { OptionsPanel } from '@/components/OptionsPanel';
 import { PiecesManager } from '@/components/PiecesManager';
 import { SheetTabs } from '@/components/SheetTabs';
-import { HalfPanelChoice } from '@/components/atelier/HalfPanelChoice';
-import { isHalfCut, panelCount } from '@/lib/cutting/half-panel';
+import { StockRows } from '@/components/atelier/StockRows';
+import { panelCount } from '@/lib/cutting/half-panel';
+import { planSheetSizeOf } from '@/lib/cutting/plan-sheet-size';
+import { parseStockQuantity, restoreStock, stockForRun, withoutQuantity, type StockRow } from '@/lib/cutting/stock-rows';
 import { panelCountLabel } from '@/lib/panel-count-label';
 import { PlanFindBar } from '@/components/PlanFindBar';
 import { listPieceIdOfPlaced, locatablePieceIds, nextLocated, placedOf, sheetToShow, sheetsHolding, stepSheet, stripLocateLayer } from '@/lib/plan-locate';
@@ -151,7 +153,9 @@ import {
   resolveProjectUnitMetadata,
 } from '@/lib/units';
 
-const DEFAULT_SHEETS: Sheet[] = [DEFAULT_STOCK_SHEET];
+// Without a quantity: as many panels as needed, the plan of every ordinary job.
+// A typed quantity turns the stock into a limit (see stockForRun).
+const DEFAULT_SHEETS: Sheet[] = [withoutQuantity(DEFAULT_STOCK_SHEET)];
 
 /** Day and time of the save, as the history cards show it. */
 const RESTORED_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
@@ -198,13 +202,17 @@ const withoutLegacyPanelLabel = (sheet: Sheet): Sheet =>
 /**
  * The cut settings no longer carry a panel price: the panel has its own
  * (see withLegacyStockPrice, which moves an old one onto the panel).
- * The half panel direction stays only when it is a real one: anything else
- * read back from a draft would be refused by /api/optimize, so the key goes.
+ * The half panel is gone from the atelier (« Quantité panneaux » replaces it):
+ * an old project or draft that had it reopens without it, its saved plan shown
+ * as it was. The limited stock flag is not a setting either: each run derives
+ * it from the stock on the card (stockForRun).
  */
 const optionsWithoutStockOverride = (options: OptimizationOptions): OptimizationOptions => {
-  const { stockPricingOverrides: _legacy, halfLastPanel, ...rest } = options;
+  const { stockPricingOverrides: _legacy, halfLastPanel: _half, stockLimits: _limits, ...rest } = options;
   void _legacy;
-  return isHalfCut(halfLastPanel) ? { ...rest, halfLastPanel } : rest;
+  void _half;
+  void _limits;
+  return rest;
 };
 
 
@@ -280,6 +288,9 @@ const INITIAL_PIECES: Piece[] = normalizePiecesWithColors([
 export default function Dashboard() {
   const [cutMode, setCutMode] = useState<CutMode>('2d');
   const [sheets, setSheets] = useState<Sheet[]>(DEFAULT_SHEETS);
+  // « Quantité panneaux »: the other panels in stock. Kept apart from `sheets`,
+  // which every panel edit replaces whole; joined to it for a run or a save.
+  const [stockRows, setStockRows] = useState<StockRow[]>([]);
   const [pieces, setPieces] = useState<Piece[]>(INITIAL_PIECES);
   const [options, setOptions] = useState<OptimizationOptions>(OPTIONS_DEFAULTS);
   const [result, setResult] = useState<OptimizationResult | null>(null);
@@ -406,6 +417,8 @@ export default function Dashboard() {
   // the draft, e.g. after a cm↔mm toggle or a fresh optimization run.
   const [sheetHeightDraft, setSheetHeightDraft] = useState<string>('');
   const [sheetWidthDraft, setSheetWidthDraft] = useState<string>('');
+  // The main panel's quantity as typed: '' = as many as needed.
+  const [sheetQuantityDraft, setSheetQuantityDraft] = useState<string>('');
   // The J panel's profile width as typed, in the display unit ('' = the default,
   // 3 cm), and whether the last value typed was refused (kept off the sheet).
   const [handleWidthDraft, setHandleWidthDraft] = useState<string>('');
@@ -461,6 +474,14 @@ export default function Dashboard() {
   }, []);
 
     const activeSheet = sheets[0] || DEFAULT_SHEETS[0];
+  // The stock a run is sent, and its plan key: the main panel, then the rows.
+  // One panel without quantity is today's run, without the limit flag.
+  const stockRun = useMemo(() => stockForRun(activeSheet, stockRows, cutMode), [activeSheet, stockRows, cutMode]);
+  // The settings as a run sends them; saved so, a restore knows the main quantity is a limit.
+  const limitOptions = useMemo(
+    () => (stockRun.stockLimits ? { ...options, stockLimits: true } : options),
+    [stockRun.stockLimits, options],
+  );
 // Panel naming: the artisan can name a stock panel; without a name the
   // dimensions stand in. The draft syncs when the panel itself changes.
   const [panelNameDraft, setPanelNameDraft] = useState<string>('');
@@ -758,10 +779,11 @@ const commitPanelName = () => {
         scans: scanSheetsRef.current.map((sheet) => ({ thumb: sheet.thumb, path: sheet.keeper.knownPath() ?? undefined })),
         scanGroup: scanGroupRef.current,
         pdfGeneratedAt: pdfGeneratedAt || undefined,
-        sheets,
-        sheet: activeSheet,
+        sheets: stockRun.sheets,
+        sheet: stockRun.sheets[0],
         pieces,
-        options,
+        options: limitOptions,
+        stockRows,
         // Typed as a plan for the payload; the draft leaves it out when there is none.
         result: result as OptimizationResult,
         displayUnit,
@@ -808,6 +830,29 @@ const commitPanelName = () => {
     }
     setSheets([{ ...activeSheet, [field]: canonical }]);
     setDraft(formatDisplayValue(canonical, displayUnit));
+  };
+
+  // The quantity field follows the panel (a picked panel, a restored project).
+  useEffect(() => {
+    setSheetQuantityDraft(activeSheet.quantity != null ? String(activeSheet.quantity) : '');
+  }, [activeSheet.quantity]);
+
+  /**
+   * Commits the main panel's quantity on blur/Enter: empty takes the key off
+   * the panel (as many as needed, no limit), an integer from 1 to 100 is a
+   * limit, anything else goes back to the previous value.
+   */
+  const commitSheetQuantity = (raw: string) => {
+    const parsed = parseStockQuantity(raw);
+    if (parsed === 'invalid') {
+      setSheetQuantityDraft(activeSheet.quantity != null ? String(activeSheet.quantity) : '');
+      return;
+    }
+    setSheetQuantityDraft(parsed === null ? '' : String(parsed));
+    if ((parsed ?? undefined) === activeSheet.quantity) return;
+    const { quantity: _previousQuantity, ...unlimited } = activeSheet;
+    void _previousQuantity;
+    setSheets([parsed === null ? unlimited : { ...unlimited, quantity: parsed }]);
   };
 
   // The profile width field follows the sheet's width (a picked panel, a
@@ -918,8 +963,17 @@ const commitPanelName = () => {
         // A panel price once set in the cut settings becomes the panel's own price.
         const legacyStockPrices = parsed.options?.stockPricingOverrides;
         const restoreSheet = (sheet: Sheet) => withLegacyStockPrice(withoutLegacyPanelLabel(sheet), legacyStockPrices);
-        if (parsed.sheet) setSheets([restoreSheet(parsed.sheet)]);
-        if (Array.isArray(parsed.sheets)) setSheets(parsed.sheets.map(restoreSheet));
+        // The main panel (its quantity only when the project was saved with
+        // limits: an old one's quantity 1 meant « as many as needed ») and the
+        // other panels in stock, kept apart.
+        const stock = restoreStock({
+          sheet: parsed.sheet,
+          sheets: Array.isArray(parsed.sheets) ? parsed.sheets : undefined,
+          stockRows: parsed.stockRows,
+          options: parsed.options,
+        });
+        if (stock.main) setSheets([restoreSheet(stock.main)]);
+        setStockRows(stock.rows);
         const restoredPieces = Array.isArray(parsed.pieces) ? normalizePiecesWithColors(parsed.pieces) : null;
         if (restoredPieces) setPieces(restoredPieces);
         if (typeof parsed.projectName === 'string' && parsed.projectName.trim()) {
@@ -1082,10 +1136,13 @@ const commitPanelName = () => {
       scans: await scansForSave(sheetsAtSave),
       scanGroup: scanGroupRef.current,
       pdfGeneratedAt: overrides.pdfGeneratedAt || pdfGeneratedAt || undefined,
-      sheets,
-      sheet: activeSheet,
+      // The stock as the run was sent it (main panel first), and the rows
+      // apart, kept even when hidden (bars) so nothing typed is lost.
+      sheets: stockRun.sheets,
+      sheet: stockRun.sheets[0],
       pieces,
-      options,
+      options: limitOptions,
+      stockRows,
       result: nextResult,
       // Geometry above (sheets/pieces) always stays canonical cm; the unit
       // fields are metadata only, so history/atelier can restore the
@@ -1221,8 +1278,9 @@ const commitPanelName = () => {
         image,
         ...(partialBatch ? { partialBatch: true } : {}),
         pieces,
-        sheets,
-        options: options as unknown as Record<string, unknown>,
+        sheets: stockRun.sheets,
+        stockRows,
+        options: limitOptions as unknown as Record<string, unknown>,
         cutMode,
         projectName: projectName.trim() || undefined,
       });
@@ -1239,7 +1297,13 @@ const commitPanelName = () => {
   const applyPendingWork = (work: PendingWork) => {
     if (work.pieces.length > 0) setPieces(normalizePiecesWithColors(work.pieces as Piece[]));
     const legacyStockPrices = (work.options as Partial<OptimizationOptions> | undefined)?.stockPricingOverrides;
-    if (work.sheets.length > 0) setSheets((work.sheets as Sheet[]).map((sheet) => withLegacyStockPrice(sheet, legacyStockPrices)));
+    const stock = restoreStock({
+      sheets: work.sheets as Sheet[],
+      stockRows: work.stockRows,
+      options: work.options as Partial<OptimizationOptions> | undefined,
+    });
+    if (stock.main) setSheets([withLegacyStockPrice(stock.main, legacyStockPrices)]);
+    setStockRows(stock.rows);
     if (work.options) setOptions((prev) => optionsWithoutStockOverride(restoredOptions(prev, work.options as Partial<OptimizationOptions>)));
     if (work.cutMode) setCutMode(work.cutMode);
     if (work.projectName) {
@@ -1267,11 +1331,11 @@ const commitPanelName = () => {
   // the panel and the settings put back along with it.
   useEffect(() => {
     if (!result || planKey !== null) return;
-    setPlanKey(planInputsKey({ pieces: plannedPiecesRef.current ?? pieces, sheets, options, cutMode }));
+    setPlanKey(planInputsKey({ pieces: plannedPiecesRef.current ?? pieces, sheets: stockRun.sheets, options: limitOptions, cutMode }));
     // Only when a plan comes on screen: a later edit is what makes it old.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, planKey]);
-  const inputsKey = useMemo(() => planInputsKey({ pieces, sheets, options, cutMode }), [pieces, sheets, options, cutMode]);
+  const inputsKey = useMemo(() => planInputsKey({ pieces, sheets: stockRun.sheets, options: limitOptions, cutMode }), [pieces, stockRun, limitOptions, cutMode]);
   const planIsStale = !!result && planKey !== null && planKey !== inputsKey;
   // A J plan computed with the old, wrong handle side: it never leaves as a file.
   const planIsOutdatedHandle = !!result && isOutdatedHandlePlan(result);
@@ -1319,7 +1383,7 @@ const commitPanelName = () => {
 
   const handleRunOptimization = async ({ resumed = false, fromPhoto = false }: { resumed?: boolean; fromPhoto?: boolean } = {}) => {
     // Taken now: the pieces can still be edited while the answer is on its way.
-    const runKey = planInputsKey({ pieces, sheets, options, cutMode });
+    const runKey = planInputsKey({ pieces, sheets: stockRun.sheets, options: limitOptions, cutMode });
     setIsOptimizing(true);
     setOptimizeError(null);
     try {
@@ -1331,10 +1395,12 @@ const commitPanelName = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sheet: { ...activeSheet, kerf: options.kerfWidth },
-          sheets,
+          sheet: { ...stockRun.sheets[0], kerf: options.kerfWidth },
+          // The main panel, then the other panels in stock; the limit flag
+          // only when a limit exists, so a job of one panel is sent as before.
+          sheets: stockRun.sheets,
           pieces,
-          options: { ...optionsWithoutStockOverride(options), currency, ...(edgePrice !== null ? { edgeBandPricePerM: edgePrice } : {}) },
+          options: { ...optionsWithoutStockOverride(options), ...(stockRun.stockLimits ? { stockLimits: true } : {}), currency, ...(edgePrice !== null ? { edgeBandPricePerM: edgePrice } : {}) },
           cutMode,
           analysisPass: readAnalysisPass() ?? undefined,
           // The plan after a photo is free or does not happen: the server
@@ -1838,6 +1904,8 @@ const commitPanelName = () => {
             width: activeSheet.width,
             height: activeSheet.height,
           },
+          // Each sheet at its own size, as the plan draws it.
+          sheets: result.sheets.map((_, index) => planSheetSizeOf(result, index, activeSheet)),
           placedPieces: result.placedPieces,
         }),
       });
@@ -1921,11 +1989,10 @@ const commitPanelName = () => {
     usedArea: result.totalAreaUsed,
   } : null);
   const currentSheetPieces = currentSheet ? [...currentSheet.pieces].sort((a, b) => a.pieceNumber - b.pieceNumber) : [];
-  // The half panel is drawn at its own size, smaller than the card's panel.
-  // Every other sheet keeps the card's size, as before: a 1D bar result says
-  // `height: 1`, which would squash the drawing to a line.
-  const halfPlanSheet = result?.halfPanel?.sheetIndex === activeSheetIndex ? currentSheet : null;
-  const planSheetSize = { width: halfPlanSheet?.width ?? activeSheet.width, height: halfPlanSheet?.height ?? activeSheet.height };
+  // Each sheet is drawn at its own size: a plan can mix panels (the main one,
+  // the stock rows, a half panel). Where the plan says nothing, the card's
+  // size, as before; a 1D bar result (`height: 1`) keeps it too.
+  const planSheetSize = result ? planSheetSizeOf(result, activeSheetIndex, activeSheet) : { width: activeSheet.width, height: activeSheet.height };
 
   // What each cost total is made of, regrouped from the input the optimizer
   // priced (src/lib/cost-detail.ts) — the same detail the PDF report prints.
@@ -2384,10 +2451,13 @@ const commitPanelName = () => {
                         hasGrain: !!preset.hasGrain,
                         grainOrientation: preset.hasGrain ? (preset.hasHandleProfile ? 'vertical' : preset.grainOrientation ?? 'vertical') : undefined,
                       };
-                      const { pricePerSheet: _previousPrice, hasHandleProfile: _previousHandle, handleProfileWidth: _previousWidth, ...withoutPrice } = activeSheet;
+                      // A panel of the list has no quantity (as many as needed);
+                      // the other panels in stock (stockRows) stay.
+                      const { pricePerSheet: _previousPrice, hasHandleProfile: _previousHandle, handleProfileWidth: _previousWidth, quantity: _previousQuantity, ...withoutPrice } = activeSheet;
                       void _previousPrice;
                       void _previousHandle;
                       void _previousWidth;
+                      void _previousQuantity;
                       const nextSheet: Sheet = {
                         ...withoutPrice,
                         label: preset.name,
@@ -2490,6 +2560,30 @@ const commitPanelName = () => {
                 </div>
               </div>
 
+              {/* How many of this panel the workshop has: empty is as many as
+                  needed (every job until now), a number is a limit. Not for bars. */}
+              {cutMode !== '1d' && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 -mt-1">
+                <label htmlFor="sheet-quantity-input" className="text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {t('atelier.stock.quantity')}
+                </label>
+                <input
+                  id="sheet-quantity-input"
+                  data-testid="sheet-quantity-input"
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  value={sheetQuantityDraft}
+                  aria-describedby="sheet-quantity-hint"
+                  onChange={(e) => setSheetQuantityDraft(e.target.value)}
+                  onBlur={(e) => commitSheetQuantity(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                  className="w-16 px-2.5 py-1.5 rounded-lg bg-studio-field border border-studio-border text-slate-800 dark:text-slate-200 font-mono font-bold text-xs outline-none focus:border-brand-500/50 focus:ring-1 focus:ring-brand-500/20 transition-all"
+                />
+                <span id="sheet-quantity-hint" className="text-[11px] text-slate-500 dark:text-slate-400">{t('atelier.stock.quantityHint')}</span>
+              </div>
+              )}
+
               {/* Grain (ramage): declare the panel as grained and its grain
                   direction; constrained pieces then follow it. */}
               <div className="flex flex-wrap items-center gap-3 px-4 pb-3 -mt-1">
@@ -2589,22 +2683,6 @@ const commitPanelName = () => {
               </div>
               )}
 
-              {/* « Débitage avec demi-panneau »: the last panel of the plan is
-                  half a panel, cut the chosen way. Not for bars. A J handle
-                  panel has it too: its icons show the profiles kept. */}
-              {cutMode !== '1d' && (
-                <HalfPanelChoice
-                  sheet={activeSheet}
-                  value={options.halfLastPanel}
-                  // Unticked, the key is taken out of the options (never null).
-                  onChange={(halfLastPanel) => setOptions(({ halfLastPanel: _previousHalf, ...prev }) => {
-                    void _previousHalf;
-                    return halfLastPanel ? { ...prev, halfLastPanel } : prev;
-                  })}
-                  displayUnit={displayUnit}
-                />
-              )}
-
               {/* The panel's name (on the plan, the PDF and in the list when
                   saved), its colour and its price. */}
               <div className="flex flex-wrap items-center gap-2 px-4 pb-2">
@@ -2690,6 +2768,16 @@ const commitPanelName = () => {
                   {presetFeedback.text}
                 </div>
               )}
+
+              {/* « Quantité panneaux »: the other panel sizes in stock, each
+                  with its quantity; the rest comes from the panel above. */}
+              <StockRows
+                rows={stockRows}
+                main={activeSheet}
+                displayUnit={displayUnit}
+                cutMode={cutMode}
+                onChange={setStockRows}
+              />
 
               {/* The cut settings sit with the panel they apply to. The blade
                   and the edge margin, set for every job, are always shown; the
@@ -2828,7 +2916,7 @@ const commitPanelName = () => {
                       <span>
                         {/* The size only when it is the one panel of the plan:
                             not for bars (1D) nor a stock of several panels. */}
-                        {cutMode === '2d' && sheets.length === 1
+                        {cutMode === '2d' && stockRun.sheets.length === 1
                           ? t('atelier.photoPlan.notice', {
                               size: `${formatDisplayValue(activeSheet.height, displayUnit)} × ${formatDisplayValue(activeSheet.width, displayUnit)} ${displayUnit}`,
                             })
@@ -2927,15 +3015,11 @@ const commitPanelName = () => {
                         {tn('atelier.unplaced.count', result.unplacedPieces.length)}
                       </p>
                     </div>
-                    {/* Pieces left off the half panel: say how to place them. */}
-                    {result.unplacedPieces.some((u) => u.unplacedReasonCode === 'half_panel') && (
-                      <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">{t('atelier.unplaced.halfPanelHint')}</p>
-                    )}
                     <ul className="space-y-1">
                       {result.unplacedPieces.slice(0, 8).map((u, i) => (
                         <li key={u.id || i} className="text-[11px] text-slate-600 dark:text-slate-300 flex items-start gap-1.5">
                           <span className="font-mono font-bold text-slate-500 shrink-0">{formatDisplayValue(u.height, displayUnit)}×{formatDisplayValue(u.width, displayUnit)}{displayUnit}</span>
-                          <span className="truncate">{u.baseName || t('atelier.unplaced.fallbackName', { index: u.originalIndex + 1 })} — {u.unplacedReasonCode === 'handle_both_sides' ? t('atelier.unplaced.handleBothSides') : u.unplacedReasonCode === 'half_panel' ? t('atelier.unplaced.halfPanel') : u.unplacedReason || t('atelier.unplaced.noStock')}</span>
+                          <span className="truncate">{u.baseName || t('atelier.unplaced.fallbackName', { index: u.originalIndex + 1 })} — {u.unplacedReasonCode === 'handle_both_sides' ? t('atelier.unplaced.handleBothSides') : u.unplacedReasonCode === 'no_stock_left' ? t('atelier.unplaced.noStock') : u.unplacedReasonCode === 'half_panel' ? t('atelier.unplaced.halfPanel') : u.unplacedReason || t('atelier.unplaced.noStock')}</span>
                         </li>
                       ))}
                       {result.unplacedPieces.length > 8 && (

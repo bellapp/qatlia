@@ -111,6 +111,7 @@ test('the notice is written in the three languages, with the panel size', () => 
 
 test('the size is named only when the plan has one panel: not for bars, not for several panels', () => {
   const notice = page.slice(page.indexOf('data-testid="photo-plan-notice"'), page.indexOf('data-testid="photo-plan-notice"') + 1400);
-  assert.match(notice, /cutMode === '2d' && sheets\.length === 1\s*\? t\('atelier\.photoPlan\.notice'/);
+  // The stock as a run sends it: the main panel plus the « Quantité panneaux » lines.
+  assert.match(notice, /cutMode === '2d' && stockRun\.sheets\.length === 1\s*\? t\('atelier\.photoPlan\.notice'/);
   assert.match(notice, /: t\('atelier\.photoPlan\.noticeNoSize'\)/);
 });

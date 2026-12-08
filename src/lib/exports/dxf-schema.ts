@@ -6,6 +6,20 @@ export const DxfSchema = z.object({
     width: z.number(),
     height: z.number(),
   }),
+  /**
+   * The size of each plan sheet, by sheet index, when the plan mixes panels of
+   * different sizes (the main panel, the stock rows, a half panel). Bounded like
+   * `sheet`. A sheet missing here, or a payload without the list, is drawn at
+   * `sheet`'s size.
+   */
+  sheets: z
+    .array(
+      z.object({
+        width: z.number(),
+        height: z.number(),
+      })
+    )
+    .optional(),
   placedPieces: z.array(
     z.object({
       pieceNumber: z.number(),
