@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 
 const ITEMS = [
   { href: '/admin', label: 'Vue d’ensemble', match: (path: string) => path === '/admin' },
+  { href: '/admin/indicateurs', label: 'Indicateurs', match: (path: string) => path.startsWith('/admin/indicateurs') },
   { href: '/admin/clients', label: 'Clients', match: (path: string) => path.startsWith('/admin/clients') },
   { href: '/admin/paiements', label: 'Paiements', match: (path: string) => path.startsWith('/admin/paiements') },
   { href: '/admin/whatsapp', label: 'WhatsApp', match: (path: string) => path.startsWith('/admin/whatsapp') },
