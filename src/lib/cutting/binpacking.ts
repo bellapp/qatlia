@@ -231,8 +231,9 @@ export interface OptimizationOptions {
   stockPricingOverrides?: Partial<Record<MaterialType, StockPricing>>;
   /**
    * « Débitage avec demi-panneau »: the last sheet of the plan is half a
-   * panel, cut this way. Ignored on a handle panel and with more than one
-   * stock entry. Absent: every sheet is a whole panel, as before.
+   * panel, cut this way. Ignored with more than one stock entry. On a handle
+   * panel (J) the way is read against the profiles (see `halfPanelSize`).
+   * Absent: every sheet is a whole panel, as before.
    */
   halfLastPanel?: HalfCut;
 }
