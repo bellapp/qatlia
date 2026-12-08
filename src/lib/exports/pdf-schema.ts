@@ -63,6 +63,8 @@ const SheetCostLineSchema = z.object({
   widthCm: geometryValue().optional(),
   heightCm: geometryValue().optional(),
   half: z.boolean().optional().catch(undefined),
+  // The line of an extra stock row (« Quantité panneaux »): display only, like `half`.
+  stockRow: z.boolean().optional().catch(undefined),
 });
 
 const MaterialCostInputSchema = z.object({
@@ -193,6 +195,24 @@ export const ExportSchema = z.object({
         height: geometryValue(),
         cut: z.enum(['horizontal', 'vertical']),
       })
+      .optional()
+      .catch(undefined),
+    /**
+     * The size of each sheet of a plan that mixes panel sizes (the main panel and
+     * the stock rows of « Quantité panneaux »), index = sheet index, and the handle
+     * profiles a J sheet keeps ('left' = one handle). Absent on a plan of one size
+     * and on an older page: every sheet then reads as the panel's (or the half's).
+     * Only a drawing and a count: a damaged value reads as absent, never a 400.
+     */
+    sheetSizes: z
+      .array(
+        z.object({
+          width: geometryValue(),
+          height: geometryValue(),
+          handleProfiles: z.enum(['both', 'left']).optional().catch(undefined),
+        })
+      )
+      .max(MAX_SHEETS_USED)
       .optional()
       .catch(undefined),
     /** Computed once by src/lib/costing.ts. Never rendered directly — see route.ts. */

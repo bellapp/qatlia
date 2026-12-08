@@ -91,9 +91,31 @@ export async function POST(req: Request) {
       result.halfPanel && result.halfPanel.sheetIndex < result.sheetsUsed && result.halfPanel.width > 0 && result.halfPanel.height > 0
         ? result.halfPanel
         : undefined;
-    /** Size of the panel sheet `index` is cut from: the half's own, or the stock panel's. */
-    const sizeOfSheet = (index: number): { width: number; height: number } =>
-      halfPanel && index === halfPanel.sheetIndex ? halfPanel : sheet;
+    // A plan that mixes panel sizes says the size of each sheet (`sheetSizes`, see
+    // OptimizationResult in the payload); an older page does not, and every sheet
+    // is then the panel's, but for the half.
+    const sheetSizes = result.sheetSizes;
+    /** Size of the panel sheet `index` is cut from: its own, else the half's, else the stock panel's. */
+    const sizeOfSheet = (index: number): { width: number; height: number } => {
+      const own = sheetSizes?.[index];
+      if (own && own.width > 0 && own.height > 0) return { width: own.width, height: own.height };
+      return halfPanel && index === halfPanel.sheetIndex ? { width: halfPanel.width, height: halfPanel.height } : { width: sheet.width, height: sheet.height };
+    };
+    const sameSize = (a: { width: number; height: number }, b: { width: number; height: number }) =>
+      Math.abs(a.width - b.width) < 1e-6 && Math.abs(a.height - b.height) < 1e-6;
+    /** The sheets of the plan by size (the half on its own line), in order of first appearance: the main panel first. */
+    const sizeGroups: { width: number; height: number; half: boolean; count: number }[] = [];
+    for (let s = 0; s < result.sheetsUsed; s++) {
+      const size = sizeOfSheet(s);
+      const half = halfPanel?.sheetIndex === s;
+      const group = sizeGroups.find((g) => g.half === half && sameSize(g, size));
+      if (group) group.count += 1;
+      else sizeGroups.push({ ...size, half, count: 1 });
+    }
+    /** The plan holds a panel that is neither the stock panel's size nor the half: several sizes, one line each. */
+    const mixedSizes = sizeGroups.some((g) => !g.half && !sameSize(g, sheet));
+    /** The plan as the screen reads it for the handle profiles: each sheet says the ones it keeps. */
+    const handlePlan = { ...result, sheets: sheetSizes };
     /** Panels the plan takes: « 3,5 » with a half (a dot outside French), the whole count otherwise. */
     const panelsCount: string | number = halfPanel
       ? locale === 'fr'
@@ -103,9 +125,7 @@ export async function POST(req: Request) {
 
     const sheetAreaM2 = toM2(sheet.width, sheet.height);
     // Each sheet at its own size: the half counts for its own area.
-    const totalSheetsAreaM2 = halfPanel
-      ? sheetAreaM2 * (result.sheetsUsed - 1) + toM2(halfPanel.width, halfPanel.height)
-      : sheetAreaM2 * result.sheetsUsed;
+    const totalSheetsAreaM2 = sizeGroups.reduce((sum, g) => sum + toM2(g.width, g.height) * g.count, 0);
     const totalPiecesAreaM2 = result.placedPieces.reduce((sum, p) => sum + toM2(p.width, p.height), 0);
     const globalWasteRate = totalSheetsAreaM2 > 0 ? ((totalSheetsAreaM2 - totalPiecesAreaM2) / totalSheetsAreaM2) * 100 : 0;
 
@@ -151,8 +171,13 @@ export async function POST(req: Request) {
 
       // Signature precision only needs to distinguish patterns; rounding to
       // the nearest 0.1cm (an mm-equivalent step) is unrelated to `displayUnit`.
-      // The half is a drawing of its own, even laid out like a whole sheet.
-      const signature = (isHalf ? 'half|' : '') + sPieces
+      // The half is a drawing of its own, even laid out like a whole sheet. So is a
+      // sheet of another size, and a J sheet with one handle only: the same layout
+      // on two sizes is two drawings. A plan that says no size per sheet (an older
+      // page) keeps the signature it always had.
+      const own = sheetSizes?.[s];
+      const sizeMark = own ? `${Math.round(size.width * 10)}x${Math.round(size.height * 10)}${own.handleProfiles === 'left' ? 'L' : ''}|` : '';
+      const signature = (isHalf ? 'half|' : '') + sizeMark + sPieces
         .map((p) => {
           // The chants count too: two panels cut alike but banded differently are two drawings.
           const sides = edgeSidesOnPlan(p);
@@ -165,7 +190,7 @@ export async function POST(req: Request) {
         .join('|');
 
       const sArea = sPieces.reduce((sum, p) => sum + toM2(p.width, p.height), 0);
-      const ownAreaM2 = isHalf ? toM2(size.width, size.height) : sheetAreaM2;
+      const ownAreaM2 = toM2(size.width, size.height);
       const sWaste = ownAreaM2 > 0 ? Math.max(0, ((ownAreaM2 - sArea) / ownAreaM2) * 100) : 0;
 
       if (patternsMap.has(signature)) {
@@ -467,6 +492,33 @@ export async function POST(req: Request) {
     doc.setFontSize(9.5);
     drawText(cat.panelsUsed.title, 108, 43);
 
+    // A plan of several sizes: one line per size (size, count, area, price), the
+    // main panel first, then the stock rows in the order of the list. The price of
+    // a size is what its lines of the recomputed costing come to; without costing
+    // it is not calculated, never guessed.
+    const priceOfSize = (group: { width: number; height: number; half: boolean }): string => {
+      if (!result.costingInput) return cat.costUnavailable;
+      // The groups of the price detail (src/lib/cost-detail.ts), each priced through the shared calculator.
+      const groups = buildCostDetail(result.costingInput).panels.filter(
+        (panel) =>
+          panel.widthCm !== undefined &&
+          panel.heightCm !== undefined &&
+          (panel.half === true) === group.half &&
+          sameSize({ width: panel.widthCm, height: panel.heightCm }, group)
+      );
+      return groups.length > 0 ? fmtMad(groups.reduce((sum, panel) => sum + panel.total, 0)) : cat.costUnavailable;
+    };
+    const panelsUsedBody = mixedSizes
+      ? sizeGroups.map((group) => [
+          material.toUpperCase(),
+          group.half ? cat.panelsUsed.halfPanelReference : cat.panelsUsed.stockRaw,
+          `${fmt(group.height)} × ${fmt(group.width)} ${displayUnit}`,
+          group.count,
+          `${(toM2(group.width, group.height) * group.count).toFixed(2)} m²`,
+          priceOfSize(group),
+        ])
+      : null;
+
     autoTable(doc, {
       startY: 45,
       margin: { left: 108 },
@@ -478,9 +530,10 @@ export async function POST(req: Request) {
           cat.panelsUsed.columnDimension(displayUnit),
           cat.panelsUsed.columnQuantity,
           cat.panelsUsed.columnArea,
+          ...(panelsUsedBody ? [cat.detail.columnAmount] : []),
         ],
       ],
-      body: halfPanel
+      body: panelsUsedBody ?? (halfPanel
         ? [
             // The whole panels, then the half on a line of its own.
             ...(result.sheetsUsed > 1
@@ -510,25 +563,35 @@ export async function POST(req: Request) {
               result.sheetsUsed,
               `${totalSheetsAreaM2.toFixed(2)} m²`,
             ],
-          ],
+          ]),
       theme: 'plain',
       headStyles: {
         font: BASE_FONT,
         fontSize: 7.5,
         fontStyle: 'bold',
         textColor: [0, 0, 0],
-        cellPadding: 1.2,
+        cellPadding: panelsUsedBody ? { top: 1.2, bottom: 1.2, left: 0.8, right: 0.8 } : 1.2,
         lineColor: [0, 0, 0],
         lineWidth: { top: 0.2, bottom: 0.2, left: 0, right: 0 },
       },
       styles: {
         font: BASE_FONT,
         fontSize: 6.8,
-        cellPadding: 1.0,
+        // Six columns in the same 88 mm: tighter sides, so a price stays on one line.
+        cellPadding: panelsUsedBody ? { top: 1.0, bottom: 1.0, left: 0.8, right: 0.8 } : 1.0,
         textColor: [0, 0, 0],
       },
       // With a half, the reference column is wider: « Demi-panneau » on one line.
-      columnStyles: halfPanel
+      columnStyles: panelsUsedBody
+        ? {
+            0: { halign: 'left', cellWidth: 13 },
+            1: { halign: 'center', cellWidth: 14 },
+            2: { halign: 'center', cellWidth: 20 },
+            3: { halign: 'right', cellWidth: 13 },
+            4: { halign: 'right', cellWidth: 12 },
+            5: { halign: 'right', cellWidth: 16 },
+          }
+        : halfPanel
         ? {
             0: { halign: 'left', cellWidth: 14 },
             1: { halign: 'center', cellWidth: 20 },
@@ -938,7 +1001,7 @@ export async function POST(req: Request) {
       // half of a handle panel carries both, « <mention J> · <Demi-panneau> ».
       // The profile sides this sheet keeps (none, left only, or both) come from
       // the plan: a vertical half keeps only the left profile.
-      const handleSides = planHandleSides(result, pat.sheetIndices[0]);
+      const handleSides = planHandleSides(handlePlan, pat.sheetIndices[0]);
       const handlePlanSheet = handleSides.length > 0;
       const sheetMention = handlePlanSheet && pat.half
         ? `${cat.schema.handleProfileLabel} · ${cat.schema.halfPanelLabel}`
