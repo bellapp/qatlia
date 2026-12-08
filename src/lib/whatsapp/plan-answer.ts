@@ -47,6 +47,8 @@ export async function planAndAnswer<Failed>(input: {
   deliverImage?: (link: string, caption: string, kind: PhotoMessageKind, card: PlanCard) => Promise<boolean>;
   /** Frees the read and says what the caller does instead; `text` is what to tell the prospect, when anything. */
   fail: (reason: string, text?: string) => Promise<Failed>;
+  /** Measurements typed here, not a photo: stored as such (PHOTO_COPY.already). */
+  typed?: boolean;
 }): Promise<Failed | 'handled'> {
   const { db, readId, read, lang, now, deliver, deliverImage, fail } = input;
 
@@ -64,8 +66,9 @@ export async function planAndAnswer<Failed>(input: {
     // Over BOT_PLAN_MAX_PIECES the plan would not fit in the webhook's time:
     // the list is stored and linked, and the atelier plans it after sign-up.
     const planned = pieceCount <= BOT_PLAN_MAX_PIECES;
-    const summary = planned ? summarizeCutList(pieces, sheet) : listSummary(pieces, sheet);
-    if (planned && summary.sheetsUsed === 0) return await fail('nothing fits the panel');
+    const planSummary = planned ? summarizeCutList(pieces, sheet) : listSummary(pieces, sheet);
+    if (planned && planSummary.sheetsUsed === 0) return await fail('nothing fits the panel');
+    const summary: PhotoSummary = input.typed ? { ...planSummary, typed: true } : planSummary;
     const code = newPhotoCode();
     await completePhotoRead(db, readId, { code, pieces, sheet, summary, now });
     result = planMessages(lang, summary, pieces, code, planned);

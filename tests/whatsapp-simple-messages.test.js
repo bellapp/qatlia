@@ -219,6 +219,23 @@ test('the « already read » reply sends lists of pieces to the workshop, photog
   assert.ok(PHOTO_COPY.already('fr', link).includes(link));
 });
 
+// رضوان, 08/12/2026: his typed doors, then « الورقة الأولى ديالك تقرات ».
+test('after typed measurements, the « already » reply speaks of the measurements computed, never of a sheet read', () => {
+  const link = 'https://qatlia.ma/w/x';
+  for (const text of [PHOTO_COPY.already('ar', link, true), PHOTO_COPY.already('ar', null, true)]) {
+    assert.match(text, /القياسات ديالك تحسبو/);
+    assert.doesNotMatch(text, /الورقة/);
+    assert.match(text, /صوّرها ولا كتبها فالورشة/);
+  }
+  for (const text of [PHOTO_COPY.already('fr', link, true), PHOTO_COPY.already('fr', null, true)]) {
+    assert.match(text, /Vos mesures/);
+    assert.doesNotMatch(text, /fiche/);
+    assert.match(text, /en photo ou tapées/);
+  }
+  assert.ok(PHOTO_COPY.already('ar', link, true).includes(link));
+  assert.ok(PHOTO_COPY.already('fr', link, true).includes(link));
+});
+
 test('the missing album reply asks for the sheets one by one, in everyday words', () => {
   assert.doesNotMatch(COPY.albumMissing.fr, JARGON_FR);
   assert.doesNotMatch(COPY.albumMissing.ar, JARGON_AR);

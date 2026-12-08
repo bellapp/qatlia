@@ -372,8 +372,11 @@ export const PHOTO_COPY: {
   ourFault: Record<Lang, string>;
   /** After the plan, when other photos came during its read (one read per number). */
   others: Record<Lang, string>;
-  /** A number whose photo was already read: its link while valid, and the atelier for the next ones. */
-  already: (lang: Lang, link: string | null) => string;
+  /**
+   * A number whose photo was already read: its link while valid, and the
+   * atelier for the next ones. `typed`: it was measurements typed here, never a sheet.
+   */
+  already: (lang: Lang, link: string | null, typed?: boolean) => string;
   /** A list read but over the bot's limit (MAX_BOT_PIECES): it was read, so never the unreadable text. */
   tooBig: (lang: Lang, pieceCount: number) => string;
   /** The bot's own example sheet sent back (src/lib/whatsapp/example-sheet.ts): the free read stays theirs. */
@@ -464,7 +467,19 @@ Exemple : 60x40x2`,
   // مراد لحموشي, 05/12/2026: his drawings, sent after his free read, got
   // « الأوراق الأخرى صوّرهم فالورشة », as if the workshop read drawings: it
   // takes lists of pieces, photographed or typed.
-  already: (lang, link) => {
+  // 08/12/2026: measurements typed here, then a photo got « الورقة الأولى
+  // ديالك تقرات », though no sheet had been sent.
+  already: (lang, link, typed = false) => {
+    if (typed) {
+      if (lang === 'ar') {
+        return link
+          ? `القياسات ديالك تحسبو 👉 ${link}\nلائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`
+          : `القياسات ديالك تحسبو من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا لائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
+      }
+      return link
+        ? `Vos mesures sont déjà calculées 👉 ${link}\nVos autres listes de pièces, en photo ou tapées, se font dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`
+        : `Vos mesures ont déjà été calculées 👍 Pour revoir leur plan, ou pour vos autres listes de pièces, en photo ou tapées, passez par l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
+    }
     if (lang === 'ar') {
       if (!link) {
         return `الورقة ديالك تقرات من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا لائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;

@@ -41,11 +41,14 @@ export interface PhotoSummary {
   fitted?: true;
   /** Area of the plan's reusable offcuts (each at least 15 × 15 cm), in m². Absent on reads before 27/11/2026. */
   reusableM2?: number;
+  /** The list was measurements typed here, not a photo (src/lib/whatsapp/typed-list.ts). Absent before 08/12/2026. */
+  typed?: true;
 }
 
 export type Reservation =
   | { status: 'reserved'; id: string }
-  | { status: 'already'; code: string | null }
+  /** `typed`: the read was measurements typed here, never a sheet (PHOTO_COPY.already). */
+  | { status: 'already'; code: string | null; typed?: true }
   | { status: 'busy' }
   | { status: 'too_many_failures' }
   | { status: 'daily_cap' }
@@ -83,6 +86,7 @@ interface CurrentRow {
   code: string | null;
   expires_at: string | null;
   created_at: string;
+  summary?: { typed?: unknown } | null;
 }
 
 /**
@@ -117,14 +121,15 @@ async function reserve(db: SupabaseClient, waId: string, now: Date, dailyCap: nu
   await purgeExpired(db, now);
   const current = await db
     .from(TABLE)
-    .select('id, status, code, expires_at, created_at')
+    .select('id, status, code, expires_at, created_at, summary')
     .eq('wa_id', waId)
     .in('status', ['reading', 'ok']);
   check(current.error, 'current read');
   for (const row of (current.data ?? []) as CurrentRow[]) {
     if (row.status === 'ok') {
       const valid = row.code && row.expires_at && Date.parse(row.expires_at) > now.getTime();
-      return { status: 'already', code: valid ? row.code : null };
+      const already: Reservation = { status: 'already', code: valid ? row.code : null };
+      return row.summary?.typed === true ? { ...already, typed: true } : already;
     }
     if (now.getTime() - Date.parse(row.created_at) < STALE_READING_MS) return { status: 'busy' };
     // A read that never finished (the function was stopped): it frees the number.

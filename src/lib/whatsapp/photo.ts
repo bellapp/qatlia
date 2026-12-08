@@ -205,7 +205,7 @@ export async function handlePhoto(input: {
   if (reservation.status === 'already') {
     if (!(await claimAlready(db, event.waId, now))) return 'silent';
     const link = reservation.code ? photoLink(reservation.code) : null;
-    await deliver(PHOTO_COPY.already(lang, link), 'photo_already');
+    await deliver(PHOTO_COPY.already(lang, link, reservation.typed === true), 'photo_already');
     return 'handled';
   }
   if (reservation.status !== 'reserved') return 'hint';

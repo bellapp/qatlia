@@ -58,6 +58,17 @@ test('a number already served gets its code back, or null once expired', async (
   assert.equal(inserts(fake).length, 0);
 });
 
+// رضوان, 08/12/2026: he typed « 18 باب 77/65 », got his plan, then sent a
+// photo and was told « الورقة الأولى ديالك تقرات »: he had sent no sheet.
+test('a number served from typed measurements: the reservation says so', async () => {
+  const fake = createFakeSupabase();
+  const valid = new Date(NOW.getTime() + MIN).toISOString();
+  seed(fake, { current: [{ id: 'r0', status: 'ok', code: 'abcdefghjk', expires_at: valid, created_at: NOW.toISOString(), summary: { pieceCount: 18, typed: true } }] });
+  assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 300), { status: 'already', code: 'abcdefghjk', typed: true });
+  seed(fake, { current: [{ id: 'r0', status: 'ok', code: 'abcdefghjk', expires_at: valid, created_at: NOW.toISOString(), summary: { pieceCount: 18 } }] });
+  assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 300), { status: 'already', code: 'abcdefghjk' });
+});
+
 test('a read running for less than 2 minutes : busy', async () => {
   const fake = createFakeSupabase();
   seed(fake, { current: [{ id: 'r0', status: 'reading', code: null, expires_at: null, created_at: new Date(NOW.getTime() - MIN).toISOString() }] });

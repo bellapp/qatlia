@@ -283,6 +283,19 @@ test('photos arriving together get one "already read" answer, not one each', asy
   assert.match(claim.wamid, new RegExp(`^claim:photo_already:${WA}:\\d+$`));
 });
 
+// رضوان, 08/12/2026: « عندي 18 باب بانو 77/65 » typed, his plan, then a photo
+// answered « الورقة الأولى ديالك تقرات »: he had sent no sheet.
+test('a number served from typed measurements: told its measurements were computed, not its sheet read', async () => {
+  for (const lang of ['ar', 'fr']) {
+    reset();
+    state.reservation = { status: 'already', code: 'k7m2qx9dab', typed: true };
+    await run({}, lang);
+    assert.equal(state.delivered[0].text, PHOTO_COPY.already(lang, photoLink('k7m2qx9dab'), true));
+  }
+  // A photo first read keeps its text, and the two differ.
+  assert.notEqual(PHOTO_COPY.already('ar', 'L', true), PHOTO_COPY.already('ar', 'L'));
+});
+
 test('an expired first read : the atelier only', async () => {
   reset();
   state.reservation = { status: 'already', code: null };
