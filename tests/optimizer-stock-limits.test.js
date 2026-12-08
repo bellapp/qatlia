@@ -67,6 +67,20 @@ test('a row too small for every piece is skipped, not the end of the plan', () =
   assert.equal(r.unplacedPieces.length, 0);
 });
 
+test('an empty panel between two useful ones is skipped: the row after it is still opened', () => {
+  // The big piece needs the main panel, the narrow ones ROW_A; the tiny row
+  // holds nothing and sits between them in every order tried.
+  const pieces = [
+    { id: 'big', name: 'Big', height: 250, width: 190, quantity: 1 },
+    { id: 'narrow', name: 'Narrow', height: 130, width: 70, quantity: 2 },
+  ];
+  const tiny = { ...MAIN, id: 'tiny', width: 20, height: 20, quantity: 1, stockRow: true };
+  const r = optimizeCutting2D(pieces, [{ ...MAIN, quantity: 1 }, tiny, ROW_A], { stockLimits: true });
+  assert.equal(r.unplacedPieces.length, 0);
+  assert.ok(r.sheets.some((s) => s.stockIndex === 2));
+  assert.ok(!r.sheets.some((s) => s.stockIndex === 1));
+});
+
 test('rows are priced from the main panel by area', () => {
   const pieces = [{ id: 'p', name: 'P', height: 200, width: 70, quantity: 1 }];
   const r = optimizeCutting2D(pieces, [MAIN, { ...MAIN, id: 'r1', width: 75, height: 278, quantity: 1, stockRow: true }], { stockLimits: true });

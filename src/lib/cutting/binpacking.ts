@@ -2117,13 +2117,14 @@ function largestRemnantWorth(plan: PlanCandidate, stockSequence: Sheet[], sheets
   return worth;
 }
 
-// The panel left part-used reads best at the end of the plan: full panels
-// first, then the one that goes back on the rack. Pieces, offcuts and cuts are
-// renumbered to follow the new order.
-function moveSheetLast(plan: PlanCandidate, from: number): PlanCandidate {
-  const order = [...plan.sheets.slice(0, from), ...plan.sheets.slice(from + 1), plan.sheets[from]];
+/**
+ * The plan with its sheets in the order given: sheet indexes, piece numbers
+ * (restarting at 1), offcut and cut ids given again in that order. Unlike
+ * `renumberPlan`, which adds offsets to a plan merged into a larger one.
+ */
+function renumberInOrder(plan: PlanCandidate, ordered: SheetResult[]): PlanCandidate {
   let pieceNumber = 0;
-  const sheets = order.map((sheet, index) => ({
+  const sheets = ordered.map((sheet, index) => ({
     ...sheet,
     index,
     pieces: sheet.pieces.map((piece) => {
@@ -2138,6 +2139,13 @@ function moveSheetLast(plan: PlanCandidate, from: number): PlanCandidate {
     cuts: sheet.cuts.map((cut, position) => ({ ...cut, sheetIndex: index, id: `sheet${index}_cut_${position}` })),
   }));
   return { ...plan, sheets, placedPieces: sheets.flatMap((sheet) => sheet.pieces) };
+}
+
+// The panel left part-used reads best at the end of the plan: full panels
+// first, then the one that goes back on the rack. Pieces, offcuts and cuts are
+// renumbered to follow the new order.
+function moveSheetLast(plan: PlanCandidate, from: number): PlanCandidate {
+  return renumberInOrder(plan, [...plan.sheets.slice(0, from), ...plan.sheets.slice(from + 1), plan.sheets[from]]);
 }
 
 function keepLargestRemnantWhole(
@@ -2612,28 +2620,10 @@ function runLimitedStockSearch(
 /**
  * The sheets of a limited stock plan grouped by stock entry, in the order the
  * artisan typed them (main panels first, then each row in list order), stable
- * otherwise; sheet indexes, piece numbers (1..n), offcut and cut ids given
- * again in that order. Unlike `renumberPlan`, numbering restarts from 1.
+ * otherwise, and renumbered in that order (see `renumberInOrder`).
  */
 function reorderByStock(plan: PlanCandidate): PlanCandidate {
-  const ordered = [...plan.sheets].sort((a, b) => (a.stockIndex ?? 0) - (b.stockIndex ?? 0) || a.index - b.index);
-  let pieceNumber = 1;
-  const sheets = ordered.map((sheet, index) => ({
-    ...sheet,
-    index,
-    pieces: sheet.pieces.map((piece) => ({ ...piece, sheetIndex: index, pieceNumber: pieceNumber++ })),
-    offcuts: sheet.offcuts.map((offcut) => ({
-      ...offcut, sheetIndex: index, id: buildOffcutId(index, offcut.x, offcut.y, offcut.width, offcut.height),
-    })),
-    cuts: sheet.cuts.map((cut, position) => ({ ...cut, sheetIndex: index, id: `sheet${index}_cut_${position}` })),
-  }));
-  return {
-    sheets,
-    placedPieces: sheets.flatMap((sheet) => sheet.pieces),
-    unplacedPieces: plan.unplacedPieces,
-    totalAreaUsed: plan.totalAreaUsed,
-    totalAreaAvailable: plan.totalAreaAvailable,
-  };
+  return renumberInOrder(plan, [...plan.sheets].sort((a, b) => (a.stockIndex ?? 0) - (b.stockIndex ?? 0) || a.index - b.index));
 }
 
 /** True when the piece fits this stock panel alone, turned if it may turn. */
