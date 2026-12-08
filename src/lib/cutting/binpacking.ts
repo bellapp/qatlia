@@ -192,6 +192,10 @@ export interface Sheet {
   pricePerSheet?: number;
   /** Set by the optimizer only: this sheet is half of the stock panel, cut this way (see `withHalfLastPanel`). */
   half?: HalfCut;
+  /** Set by `stockForRun`: this sheet is an extra stock row of the plan, priced from the main panel. */
+  stockRow?: boolean;
+  /** Set by `stockForRun` on a J stock row: which sides keep a handle profile ('left' = the row was cut from the panel's side). */
+  handleProfiles?: 'both' | 'left';
 }
 // Single source of truth for supported optimization goals, shared by the API
 // schema (enum validation) and the options UI (rendered choices), so neither
