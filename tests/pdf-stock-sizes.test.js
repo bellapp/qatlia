@@ -176,8 +176,7 @@ test('« Panneaux utilisés »: one line per size (size, count, m², price), the
   const POST = routeWith(t);
   const runs = textRuns((await exportOf(POST, body(MAIN, PIECES, stockPlan()))).raw);
   const start = runs.indexOf('Panneaux utilisés');
-  // « Dimension (cm) » wraps on two lines in this narrow table.
-  assert.deepEqual(runs.slice(start + 1, start + 8), ['Matériau', 'Référence', 'Dimension', '\\(cm\\)', 'Quantité', 'Surface', 'Montant']);
+  assert.deepEqual(runs.slice(start + 1, start + 7), ['Matériau', 'Référence', 'Dimension \\(cm\\)', 'Quantité', 'Surface', 'Montant']);
   const first = runs.indexOf('MDF', start);
   assert.deepEqual(runs.slice(first, first + 6), ['MDF', 'Stock Brut', '278.0 × 208.0 cm', '1', `${m2(FULL).toFixed(2)} m²`, formatExportMoney(450, 'MAD')]);
   // The row is priced by area from the main panel's price: half of it.
@@ -216,7 +215,52 @@ test('a J row with one handle draws its left band only', async (t) => {
   near(rowLeft.width, left.width, 'same scale, same band width');
 });
 
-test('an Arabic PDF of a plan with two sizes builds', async (t) => {
+/** A hand plan of two sizes priced `main` and `row` a panel (a price of 5 digits or more is the common case of a few dear panels). */
+function pricedHandPlan(main, row, extra = {}) {
+  const plan = handPlan([FULL, HALF_WIDTH], extra);
+  plan.result.costingInput = {
+    material: {
+      sheets: [
+        { areaM2: m2(FULL), quantity: 1, pricing: { mode: 'per_sheet', value: main }, widthCm: FULL.width, heightCm: FULL.height },
+        { areaM2: m2(HALF_WIDTH), quantity: 1, pricing: { mode: 'per_sheet', value: row }, widthCm: HALF_WIDTH.width, heightCm: HALF_WIDTH.height, stockRow: true },
+      ],
+      basis: 'measured',
+    },
+    edge: { segments: [], basis: 'measured' },
+    labor: { pricing: { mode: 'fixed', value: 0 } },
+  };
+  return plan;
+}
+
+/** The text runs of the « Panneaux utilisés » table, from its title to the next one. */
+function panelsUsedRuns(runs) {
+  const start = runs.indexOf('Panneaux utilisés');
+  assert.ok(start >= 0);
+  return runs.slice(start, runs.indexOf('Liste des plans de coupe \\(Passes Linéaires Traversantes\\)', start));
+}
+
+test('« Panneaux utilisés »: a price of 5 digits and a size in mm each stay on one line', async (t) => {
+  const POST = routeWith(t);
+  const plan = { ...pricedHandPlan(12800, 6400), displayUnit: 'mm' };
+  const table = panelsUsedRuns(textRuns((await exportOf(POST, plan)).raw));
+  // Single runs: a cell that did not fit would be drawn as several lines, several runs.
+  assert.ok(table.includes('2780.0 × 2080.0 mm'), table.join(' | '));
+  assert.ok(table.includes('2780.0 × 1040.0 mm'), table.join(' | '));
+  assert.ok(table.includes('12800,00 MAD'), table.join(' | '));
+  assert.ok(table.includes('6400,00 MAD'), table.join(' | '));
+  assert.ok(!table.includes('MAD') && !table.includes('mm'), 'no unit alone on a second line');
+  // Every column title is a single run too (« Dimension (mm) » fits on one line at these widths).
+  assert.deepEqual(table.slice(1, 7), ['Matériau', 'Référence', 'Dimension \\(mm\\)', 'Quantité', 'Surface', 'Montant']);
+});
+
+test('« Panneaux utilisés »: the same in cm, with a price over 1000', async (t) => {
+  const POST = routeWith(t);
+  const table = panelsUsedRuns(textRuns((await exportOf(POST, pricedHandPlan(4000, 2000))).raw));
+  assert.ok(table.includes('278.0 × 208.0 cm') && table.includes('4000,00 MAD') && table.includes('2000,00 MAD'), table.join(' | '));
+  assert.ok(!table.includes('MAD') && !table.includes('cm'));
+});
+
+test('an Arabic PDF of a plan with two sizes builds, with the Arabic price column title', async (t) => {
   const POST = routeWith(t);
   const { status, raw } = await exportOf(POST, body(MAIN, PIECES, stockPlan(), 'ar'));
   assert.equal(status, 200);
@@ -224,6 +268,17 @@ test('an Arabic PDF of a plan with two sizes builds', async (t) => {
   // The « panneaux utilisés » lines of the two sizes are drawn in Latin digits next to the Arabic labels.
   const runs = textRuns(raw);
   assert.ok(runs.includes('278.0 × 208.0 cm') && runs.includes('278.0 × 104.0 cm'));
+
+  // The Arabic title of the price column (cat.detail.columnAmount), read back from the PDF itself.
+  const { jsPDF } = require('jspdf');
+  const { pdfCatalogs } = loadTsModule('src/lib/exports/pdf-catalog.ts');
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(Buffer.from(raw, 'latin1')), useSystemFonts: false, disableFontFace: true }).promise;
+  const page = await doc.getPage(1);
+  const text = (await page.getTextContent()).items.map((item) => item.str).join(' ');
+  const shaped = new jsPDF().processArabic(pdfCatalogs.ar.detail.columnAmount);
+  assert.notEqual(shaped, pdfCatalogs.ar.detail.columnAmount, 'sanity: the title is shaped');
+  assert.ok(text.includes(shaped), `the price column title must be drawn: ${text}`);
 });
 
 test('an older page (no size per sheet) prints exactly as before', async (t) => {

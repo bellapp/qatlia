@@ -47,6 +47,10 @@ const BASE_FONT = 'helvetica';
 const MEASURE_MIN_PT = 4.2;
 const MEASURE_MAX_PT = 9;
 const MM_PER_PT = 25.4 / 72;
+/** « Panneaux utilisés » of a plan of several sizes: font of its cells and header (pt), side padding (mm), and slack kept on each cell's text width. */
+const MIXED_TABLE_FONT_PT = 6.8;
+const MIXED_TABLE_SIDE_MM = 0.5;
+const MIXED_TABLE_SLACK_MM = 0.3;
 /** How opaque the profile is drawn: the measures over it stay readable in print. */
 const HANDLE_PROFILE_OPACITY = 0.45;
 
@@ -519,20 +523,44 @@ export async function POST(req: Request) {
         ])
       : null;
 
+    // Six columns in 88 mm. The figures (size, count, area, price) take the room
+    // they need on one line, measured with the font they are drawn in; what is
+    // left goes to the material and the reference, which may wrap on a long word.
+    const panelsUsedHead = [
+      cat.panelsUsed.columnMaterial,
+      cat.panelsUsed.columnReference,
+      cat.panelsUsed.columnDimension(displayUnit),
+      cat.panelsUsed.columnQuantity,
+      cat.panelsUsed.columnArea,
+      cat.detail.columnAmount,
+    ];
+    const mixedColumnWidths = (rows: (string | number)[][]): number[] => {
+      const TABLE_WIDTH = 88;
+      const sides = 2 * MIXED_TABLE_SIDE_MM;
+      const widthOf = (text: string, style: 'normal' | 'bold') => {
+        doc.setFont(BASE_FONT, style);
+        doc.setFontSize(MIXED_TABLE_FONT_PT);
+        return drawnTextWidth(text) + sides + MIXED_TABLE_SLACK_MM;
+      };
+      const body = (column: number) => Math.max(...rows.map((row) => widthOf(String(row[column]), 'normal')));
+      const head = (column: number) => widthOf(panelsUsedHead[column], 'bold');
+      // The size's own title may wrap on two lines; the others stay on one.
+      const figures = [body(2), Math.max(body(3), head(3)), Math.max(body(4), head(4)), Math.max(body(5), head(5))];
+      const needs = [head(0), head(1)];
+      const room = TABLE_WIDTH - figures.reduce((sum, width) => sum + width, 0);
+      // Never so little left that the two text columns vanish.
+      const text = Math.max(room, 16);
+      const scale = room < 16 ? (TABLE_WIDTH - 16) / (TABLE_WIDTH - room) : 1;
+      const needTotal = needs[0] + needs[1];
+      return [(text * needs[0]) / needTotal, (text * needs[1]) / needTotal, ...figures.map((width) => width * scale)];
+    };
+    const panelsUsedWidths = panelsUsedBody ? mixedColumnWidths(panelsUsedBody) : null;
+
     autoTable(doc, {
       startY: 45,
       margin: { left: 108 },
       tableWidth: 88,
-      head: [
-        [
-          cat.panelsUsed.columnMaterial,
-          cat.panelsUsed.columnReference,
-          cat.panelsUsed.columnDimension(displayUnit),
-          cat.panelsUsed.columnQuantity,
-          cat.panelsUsed.columnArea,
-          ...(panelsUsedBody ? [cat.detail.columnAmount] : []),
-        ],
-      ],
+      head: [panelsUsedBody ? panelsUsedHead : panelsUsedHead.slice(0, 5)],
       body: panelsUsedBody ?? (halfPanel
         ? [
             // The whole panels, then the half on a line of its own.
@@ -567,10 +595,10 @@ export async function POST(req: Request) {
       theme: 'plain',
       headStyles: {
         font: BASE_FONT,
-        fontSize: 7.5,
+        fontSize: panelsUsedBody ? MIXED_TABLE_FONT_PT : 7.5,
         fontStyle: 'bold',
         textColor: [0, 0, 0],
-        cellPadding: panelsUsedBody ? { top: 1.2, bottom: 1.2, left: 0.8, right: 0.8 } : 1.2,
+        cellPadding: panelsUsedBody ? { top: 1.2, bottom: 1.2, left: MIXED_TABLE_SIDE_MM, right: MIXED_TABLE_SIDE_MM } : 1.2,
         lineColor: [0, 0, 0],
         lineWidth: { top: 0.2, bottom: 0.2, left: 0, right: 0 },
       },
@@ -578,18 +606,18 @@ export async function POST(req: Request) {
         font: BASE_FONT,
         fontSize: 6.8,
         // Six columns in the same 88 mm: tighter sides, so a price stays on one line.
-        cellPadding: panelsUsedBody ? { top: 1.0, bottom: 1.0, left: 0.8, right: 0.8 } : 1.0,
+        cellPadding: panelsUsedBody ? { top: 1.0, bottom: 1.0, left: MIXED_TABLE_SIDE_MM, right: MIXED_TABLE_SIDE_MM } : 1.0,
         textColor: [0, 0, 0],
       },
       // With a half, the reference column is wider: « Demi-panneau » on one line.
-      columnStyles: panelsUsedBody
+      columnStyles: panelsUsedWidths
         ? {
-            0: { halign: 'left', cellWidth: 13 },
-            1: { halign: 'center', cellWidth: 14 },
-            2: { halign: 'center', cellWidth: 20 },
-            3: { halign: 'right', cellWidth: 13 },
-            4: { halign: 'right', cellWidth: 12 },
-            5: { halign: 'right', cellWidth: 16 },
+            0: { halign: 'left', cellWidth: panelsUsedWidths[0] },
+            1: { halign: 'center', cellWidth: panelsUsedWidths[1] },
+            2: { halign: 'center', cellWidth: panelsUsedWidths[2] },
+            3: { halign: 'right', cellWidth: panelsUsedWidths[3] },
+            4: { halign: 'right', cellWidth: panelsUsedWidths[4] },
+            5: { halign: 'right', cellWidth: panelsUsedWidths[5] },
           }
         : halfPanel
         ? {
