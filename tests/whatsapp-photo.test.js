@@ -400,6 +400,16 @@ test('the our-fault texts never ask for the photo again', () => {
   assert.match(PHOTO_COPY.retrying.fr, /je la relis/);
 });
 
+// عمر, 08/12/2026: « التصويرة ديالك ما فيها حتى مشكل » at 06:52, then « ما
+// قدرتش نقرا هاد الورقة، عاود صوّرها » at 06:53. The read again can still fail:
+// the text says nothing about the photo, and promises an answer, not a plan.
+test('the read-again text never says the photo is fine, nor that the plan will come', () => {
+  assert.doesNotMatch(PHOTO_COPY.retrying.ar, /ما فيها حتى مشكل|المخطط/);
+  assert.doesNotMatch(PHOTO_COPY.retrying.fr, /pas en cause|le plan/i);
+  assert.match(PHOTO_COPY.retrying.ar, /الجواب يوصلك هنا/);
+  assert.match(PHOTO_COPY.retrying.fr, /la réponse arrive ici/);
+});
+
 // حمدالله and D-EBRAHIM, 28/11/2026: « الفريق ديالنا غادي يصيفط ليك المخطط », and
 // nobody sent it. Option B: the pieces typed in one message get the plan.
 test('when the read and its read again fail: the pieces typed here, never a promise of the team', () => {

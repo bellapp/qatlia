@@ -353,7 +353,7 @@ export const PRICING_TRY: Record<Lang, string> = {
  * cut list once per number. The result itself is built in photo-summary.ts.
  */
 export const PHOTO_COPY: {
-  /** Sent as soon as the read starts: under a minute (the reads of 28/11/2026 took 24 to 46 s). */
+  /** Sent as soon as the read starts, with no time (most take under a minute, a read again more). */
   reading: Record<Lang, string>;
   /** After "je lis", the read failed: always sent, so the prospect is never left with "je lis" alone. */
   unreadable: Record<Lang, string>;
@@ -383,9 +383,10 @@ export const PHOTO_COPY: {
     fr: `Ça, c'est notre exemple 🙂 Prenez en photo votre fiche à vous avec votre téléphone, et envoyez-la-moi ici.`,
     ar: `هادي غير مثال ديالنا 🙂 صوّر الورقة ديالك نتا بالتيليفون، وصيفطها ليا هنا.`,
   },
+  // No time: a read started again takes over a minute (relecture du 08/12/2026: 1 min 30 to 1 min 42).
   reading: {
-    fr: "📸 Je lis votre fiche… (moins d'une minute)",
-    ar: '📸 كنقرا الورقة ديالك… (أقل من دقيقة)',
+    fr: '📸 Je lis votre fiche…',
+    ar: '📸 كنقرا الورقة ديالك…',
   },
   unreadable: {
     fr: `Je n'ai pas réussi à lire cette fiche 😕 Reprenez la photo de près, bien à plat, avec toute la feuille, et renvoyez-la-moi ici.`,
@@ -440,9 +441,11 @@ Exemple : 72x56x2`,
   // N, 28/11/2026: « صيفط ليا نفس التصويرة مرة أخرى » after a read out of
   // time. A sheet already sent is never asked for again: it is read again on
   // our side (photo-retry.ts), and the pieces typed get the plan when that fails too.
+  // عمر, 08/12/2026: told his photo had no problem, then « ما قدرتش نقرا »: the
+  // read again can still fail, so nothing about the photo, and an answer, not a plan.
   retrying: {
-    fr: `La lecture prend plus de temps que prévu 🙏 Votre photo n'est pas en cause : je la relis, et le plan arrive ici.`,
-    ar: `القراية طوّلات شوية 🙏 التصويرة ديالك ما فيها حتى مشكل: غادي نعاود نقراها، والمخطط يوصلك هنا.`,
+    fr: `La lecture prend plus de temps que prévu 🙏 Inutile de la renvoyer : je la relis, et la réponse arrive ici.`,
+    ar: `القراية طوّلات شوية 🙏 ما تعاودش تصيفطها: غادي نعاود نقراها، والجواب يوصلك هنا.`,
   },
   // حمدالله and D-EBRAHIM, 28/11/2026: « our team sends you the plan », and
   // nobody did. The pieces typed in one message get the plan (typed-list.ts).
