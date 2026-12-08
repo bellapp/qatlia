@@ -121,10 +121,12 @@ test('single sheet only: the one panel is the half', () => {
   assert.equal(result.sheetsUsed, 1);
   assert.deepEqual(result.halfPanel, { sheetIndex: 0, width: 104, height: 278, cut: 'vertical' });
 });
-test('a handle panel ignores the option', () => {
+test('a handle panel takes the option too, laid by the J layout (tests/optimizer-half-panel-j.test.js)', () => {
   const sheet = { ...SHEET, hasHandleProfile: true };
   const pieces = [{ id: 'a', height: 60, width: 40, quantity: 4 }];
-  assert.deepEqual(optimizeCutting2D(pieces, [sheet], { halfLastPanel: 'horizontal' }), optimizeCutting2D(pieces, [sheet], {}));
+  const result = optimizeCutting2D(pieces, [sheet], { halfLastPanel: 'horizontal' });
+  assert.deepEqual(result.halfPanel, { sheetIndex: 0, width: 208, height: 139, cut: 'horizontal' });
+  assert.ok(result.placedPieces.every((p) => p.handleSide === 'left' || p.handleSide === 'right'));
 });
 test('two stock entries, or a value that is not a cut: the option is ignored', () => {
   const pieces = [{ id: 'a', height: 100, width: 50, quantity: 2 }];

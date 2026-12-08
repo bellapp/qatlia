@@ -20,12 +20,21 @@ function roundSize(value: number): number {
  * The panel is read standing up (the long side is the height, whatever way it
  * was typed). 'vertical' halves the width and keeps the long side;
  * 'horizontal' halves the height. The blade is taken off before halving.
+ *
+ * A handle (J) panel is not turned: its profiles run along the typed height,
+ * so 'horizontal' halves the typed height and 'vertical' the typed width,
+ * whichever side is the longer.
  */
 export function halfPanelSize(
-  sheet: { width: number; height: number; kerf?: number },
+  sheet: { width: number; height: number; kerf?: number; hasHandleProfile?: boolean },
   cut: HalfCut,
 ): { width: number; height: number } {
   const kerf = sheet.kerf ?? 0;
+  if (sheet.hasHandleProfile) {
+    return cut === 'vertical'
+      ? { width: roundSize((sheet.width - kerf) / 2), height: roundSize(sheet.height) }
+      : { width: roundSize(sheet.width), height: roundSize((sheet.height - kerf) / 2) };
+  }
   const lyingDown = sheet.width > sheet.height;
   const standingHeight = lyingDown ? sheet.width : sheet.height;
   const standingWidth = lyingDown ? sheet.height : sheet.width;

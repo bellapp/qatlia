@@ -4,7 +4,7 @@ import autoTable from 'jspdf-autotable';
 import { fromCanonicalCm } from '@/lib/units';
 import { EDGE_COLOR, EDGE_DASH_CM, EDGE_INSET_PDF_CM, EDGE_STROKE_CM, edgeLines, edgeSidesOnPlan, hasEdgeLines } from '@/lib/cutting/edge-lines';
 import { PDF_MEASURES, scaleMeasures, shortMeasure, sideMeasures } from '@/lib/cutting/side-measures';
-import { HANDLE_STRIP_CM, isHandlePlanSheet, planProfileWidth } from '@/lib/cutting/handle-panel';
+import { HANDLE_STRIP_CM, planHandleSides, planProfileWidth } from '@/lib/cutting/handle-panel';
 import { ExportSchema } from '@/lib/exports/pdf-schema';
 import { computeCostBreakdown } from '@/lib/costing';
 import { buildCostDetail, hasLaborCharge } from '@/lib/cost-detail';
@@ -934,10 +934,15 @@ export async function POST(req: Request) {
       // and ending before the chant legend's dash. The ramage label is beside or
       // under the drawing, never on this line. Read from the computed plan, never
       // from the panel card (see isHandlePlanSheet): the saw needs the plan.
-      // The half panel's drawing carries « Demi-panneau » in the same place (a
-      // half is never a handle panel).
-      const handlePlanSheet = isHandlePlanSheet(result, pat.sheetIndices[0]);
-      const sheetMention = handlePlanSheet ? cat.schema.handleProfileLabel : pat.half ? cat.schema.halfPanelLabel : null;
+      // The half panel's drawing carries « Demi-panneau » in the same place; the
+      // half of a handle panel carries both, « <mention J> · <Demi-panneau> ».
+      // The profile sides this sheet keeps (none, left only, or both) come from
+      // the plan: a vertical half keeps only the left profile.
+      const handleSides = planHandleSides(result, pat.sheetIndices[0]);
+      const handlePlanSheet = handleSides.length > 0;
+      const sheetMention = handlePlanSheet && pat.half
+        ? `${cat.schema.handleProfileLabel} · ${cat.schema.halfPanelLabel}`
+        : handlePlanSheet ? cat.schema.handleProfileLabel : pat.half ? cat.schema.halfPanelLabel : null;
       if (sheetMention) {
         doc.setFont(BASE_FONT, 'bold');
         doc.setFontSize(8);
@@ -945,7 +950,13 @@ export async function POST(req: Request) {
         const mentionEnd = hasEdgeLines(pat.pieces) ? pW - 52 : pW - 14;
         // The Arabic mention ends in the Latin « J »: each run is drawn on its own
         // (see latinTailSegments), laid out right to left. fr/en are one segment.
-        const logical = latinTailSegments(sheetMention).flatMap((segment, index) => (index === 0 ? [segment] : [' ', segment]));
+        // On the half of a handle panel the Arabic mention is drawn as
+        // [mention head, J, « · », half name]: the dot and the half name are runs
+        // of their own too, so an Arabic and a Latin run never share a bidi pass.
+        const handleSegments = latinTailSegments(cat.schema.handleProfileLabel);
+        const logical = handlePlanSheet && pat.half && handleSegments.length > 1
+          ? [handleSegments[0], ' ', handleSegments[1], ' · ', cat.schema.halfPanelLabel]
+          : latinTailSegments(sheetMention).flatMap((segment, index) => (index === 0 ? [segment] : [' ', segment]));
         const visual = logical.length > 1 ? [...logical].reverse() : logical;
         const widths = visual.map((segment) => drawnTextWidth(segment));
         let mentionX = mentionEnd - widths.reduce((sum, width) => sum + width, 0);
@@ -1045,14 +1056,17 @@ export async function POST(req: Request) {
         }
       });
 
-      // 2b. Panneau à poignée J: the two profiled edges of the sheet, over the
-      // background, the ramage and the offcuts, UNDER the pieces (like the atelier
-      // plan). See-through, so a measure over it stays readable in print.
+      // 2b. Panneau à poignée J: the profiled edges of the sheet (both, or the
+      // left one only on a vertical half), over the background, the ramage and the
+      // offcuts, UNDER the pieces (like the atelier plan). The right one sits on
+      // this drawing's own right edge (the half's, on the half page). See-through,
+      // so a measure over it stays readable in print.
       if (handlePlanSheet) {
         const bandW = planProfileWidth(result) * scale;
         setHandleTint(true);
-        doc.rect(drawX, drawY, bandW, canvasH, 'F');
-        doc.rect(drawX + canvasW - bandW, drawY, bandW, canvasH, 'F');
+        for (const side of handleSides) {
+          doc.rect(side === 'left' ? drawX : drawX + canvasW - bandW, drawY, bandW, canvasH, 'F');
+        }
         setHandleTint(false);
       }
 

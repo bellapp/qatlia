@@ -112,6 +112,7 @@ import {
   isHandlePlanSheet,
   isOutdatedHandlePlan,
   isValidHandleProfileWidth,
+  planHandleSides,
   planProfileWidth,
 } from '@/lib/cutting/handle-panel';
 import PlanMeasures from '@/components/PlanMeasures';
@@ -2587,9 +2588,9 @@ const commitPanelName = () => {
               )}
 
               {/* « Débitage avec demi-panneau »: the last panel of the plan is
-                  half a panel, cut the chosen way. Not for bars, and not yet
-                  for a J handle panel (the engine ignores it there anyway). */}
-              {cutMode !== '1d' && !activeSheet.hasHandleProfile && (
+                  half a panel, cut the chosen way. Not for bars. A J handle
+                  panel has it too: its icons show the profiles kept. */}
+              {cutMode !== '1d' && (
                 <HalfPanelChoice
                   sheet={activeSheet}
                   value={options.halfLastPanel}
@@ -3099,8 +3100,9 @@ const commitPanelName = () => {
                             from the computed plan, not the panel card (see isHandlePlanSheet). */}
                         {isHandlePlanSheet(result, activeSheetIndex) && (
                           <g data-testid="sheet-handle-profile" pointerEvents="none" fill={isDark ? '#94A3B8' : '#334155'} fillOpacity={isDark ? 0.6 : 0.45}>
-                            <rect x="0" y="0" width={planBandWidth} height={planSheetSize.height} />
-                            <rect x={planSheetSize.width - planBandWidth} y="0" width={planBandWidth} height={planSheetSize.height} />
+                            {planHandleSides(result, activeSheetIndex).map((side) => (
+                              <rect key={side} x={side === 'left' ? 0 : planSheetSize.width - planBandWidth} y="0" width={planBandWidth} height={planSheetSize.height} />
+                            ))}
                           </g>
                         )}
 

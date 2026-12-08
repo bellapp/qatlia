@@ -10,7 +10,7 @@ import {
   type EdgeSegmentCostLine,
 } from '@/lib/costing';
 import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
-import { clipToProfileZone, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleSide } from '@/lib/cutting/handle-panel';
+import { clipToProfileZone, handleHalfProfiles, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleProfiles, type HandleSide } from '@/lib/cutting/handle-panel';
 import { HALF_CUTS, halfPanelPrice, halfPanelSize, isHalfCut, type HalfCut } from '@/lib/cutting/half-panel';
 
 // Single source of truth for supported material types, shared by the API
@@ -231,8 +231,9 @@ export interface OptimizationOptions {
   stockPricingOverrides?: Partial<Record<MaterialType, StockPricing>>;
   /**
    * « Débitage avec demi-panneau »: the last sheet of the plan is half a
-   * panel, cut this way. Ignored on a handle panel and with more than one
-   * stock entry. Absent: every sheet is a whole panel, as before.
+   * panel, cut this way. Ignored with more than one stock entry. On a handle
+   * panel (J) the way is read against the profiles (see `halfPanelSize`).
+   * Absent: every sheet is a whole panel, as before.
    */
   halfLastPanel?: HalfCut;
 }
@@ -2210,7 +2211,10 @@ function withHalfLastPanel(
   if (plan.sheets.length === 0) return plan;
   const sheetIndex = plan.sheets.length - 1;
   const lastSheet = plan.sheets[sheetIndex];
-  const halfSheet: Sheet = { ...fullSheet, ...halfPanelSize(fullSheet, cut), half: cut };
+  // A J half keeps the whole panel's profile width, whatever its own width.
+  const halfSheet: Sheet = fullSheet.hasHandleProfile
+    ? { ...fullSheet, ...halfPanelSize(fullSheet, cut), half: cut, handleProfileWidth: handleProfileWidthOf(fullSheet) }
+    : { ...fullSheet, ...halfPanelSize(fullSheet, cut), half: cut };
 
   // The last sheet's pieces, each found once among the expanded items: two
   // rows may share an id, their original index tells them apart.
@@ -2227,20 +2231,14 @@ function withHalfLastPanel(
     ? Math.min(...lastSheet.pieces.map((piece) => piece.pieceNumber))
     : plan.placedPieces.length + 1;
 
-  let best: SheetPackingCandidate | null = null;
-  for (const strategy of [...PACKING_STRATEGIES, ...FILLED_BAND_STRATEGIES]) {
-    const candidate = packSheetWithStrategy(toLay, halfSheet, strategy, sheetIndex, firstNumber);
-    if (!best
-      || candidate.remaining.length < best.remaining.length
-      || (candidate.remaining.length === best.remaining.length && candidate.usedArea > best.usedArea)) {
-      best = candidate;
-    }
-  }
-  if (!best) return plan;
+  const laid = fullSheet.hasHandleProfile
+    ? layHandleHalf(toLay, halfSheet, sheetIndex, firstNumber, options, defaultMaterial)
+    : layPlainHalf(toLay, halfSheet, sheetIndex, firstNumber, options, defaultMaterial);
+  if (!laid) return plan;
 
   const lastPieces = new Set(lastSheet.pieces);
   const keptPlaced = plan.placedPieces.filter((piece) => !lastPieces.has(piece));
-  const leftOver = best.remaining.map((item) => ({
+  const leftOver = laid.remaining.map((item) => ({
     ...item,
     unplacedReasonCode: 'half_panel' as const,
     unplacedReason: UNPLACED_REASON_TEXT.half_panel,
@@ -2249,7 +2247,7 @@ function withHalfLastPanel(
   const areaUsedBefore = plan.totalAreaUsed - lastSheet.usedArea;
   const areaAvailableBefore = plan.totalAreaAvailable - (lastSheet.width * lastSheet.height);
 
-  if (best.pieces.length === 0) {
+  if (!laid.sheet) {
     return {
       sheets: plan.sheets.slice(0, sheetIndex),
       placedPieces: keptPlaced,
@@ -2259,14 +2257,58 @@ function withHalfLastPanel(
     };
   }
 
-  const halfResult = buildSheetResult(halfSheet, sheetIndex, defaultMaterial, best.pieces, best.usedArea, best.freeRects, options, best.cuts);
   return {
-    sheets: [...plan.sheets.slice(0, sheetIndex), halfResult],
-    placedPieces: [...keptPlaced, ...best.pieces],
+    sheets: [...plan.sheets.slice(0, sheetIndex), laid.sheet],
+    placedPieces: [...keptPlaced, ...laid.sheet.pieces],
     unplacedPieces,
-    totalAreaUsed: areaUsedBefore + best.usedArea,
+    totalAreaUsed: areaUsedBefore + laid.usedArea,
     totalAreaAvailable: areaAvailableBefore + (halfSheet.width * halfSheet.height),
   };
+}
+
+/** The last sheet laid again on the half: its sheet (null when nothing fits), and what is left over. */
+interface HalfLay { sheet: SheetResult | null; usedArea: number; remaining: ExpandedPiece[] }
+
+// A plain panel: every packing strategy, the one leaving the fewest pieces wins,
+// then the one using the most area.
+function layPlainHalf(
+  toLay: ExpandedPiece[], halfSheet: Sheet, sheetIndex: number, firstNumber: number,
+  options: OptimizationOptions, defaultMaterial: MaterialType,
+): HalfLay | null {
+  let best: SheetPackingCandidate | null = null;
+  for (const strategy of [...PACKING_STRATEGIES, ...FILLED_BAND_STRATEGIES]) {
+    const candidate = packSheetWithStrategy(toLay, halfSheet, strategy, sheetIndex, firstNumber);
+    if (!best
+      || candidate.remaining.length < best.remaining.length
+      || (candidate.remaining.length === best.remaining.length && candidate.usedArea > best.usedArea)) {
+      best = candidate;
+    }
+  }
+  if (!best) return null;
+  if (best.pieces.length === 0) return { sheet: null, usedArea: 0, remaining: best.remaining };
+  return {
+    sheet: buildSheetResult(halfSheet, sheetIndex, defaultMaterial, best.pieces, best.usedArea, best.freeRects, options, best.cuts),
+    usedArea: best.usedArea,
+    remaining: best.remaining,
+  };
+}
+
+// A J panel: the J layout on the half, one sheet at most (`profilesOf` reads
+// which profiles it keeps). Whatever it leaves, too wide for a vertical half
+// included, is left by the half: the piece goes back to its typed measures.
+function layHandleHalf(
+  toLay: ExpandedPiece[], halfSheet: Sheet, sheetIndex: number, firstNumber: number,
+  options: OptimizationOptions, defaultMaterial: MaterialType,
+): HalfLay | null {
+  const laid = renumberPlan(
+    runHandlePanelPlan(toLay, halfSheet, { ...options, singleSheetOnly: true }, defaultMaterial),
+    sheetIndex, firstNumber - 1,
+  );
+  if (laid.sheets.length > 1) return null; // never expected: keep the whole panel
+  // Its own reason (oversize, handle_both_sides) is replaced by half_panel.
+  const remaining = laid.unplacedPieces.map(handlePieceAsRead);
+  const sheet = laid.sheets[0] ?? null;
+  return { sheet, usedArea: sheet ? laid.totalAreaUsed : 0, remaining };
 }
 
 interface EvaluatedMaterialGroup {
@@ -2438,9 +2480,14 @@ function handlePieceAsRead(item: ExpandedPiece): ExpandedPiece {
   return { ...item, height: item.originalHeight, width: item.originalWidth };
 }
 
+/** The profiles a handle sheet keeps: a half reads it from its cut, a whole panel has both. */
+function profilesOf(sheet: Sheet): HandleProfiles {
+  return sheet.half ? handleHalfProfiles(sheet.half) : 'both';
+}
+
 // Handle panel (panneau à poignée intégrée J): every piece with a handle lies
 // against one of the two profiled edges, in two bands per sheet (see
-// handle-panel.ts). The plan search and the priority options do not apply to
+// handle-panel.ts); a half cut lengthwise keeps the left profile only, one band. The plan search and the priority options do not apply to
 // them. Each comes in turned (`expandPieces`: its width along the profile) and
 // is placed turned; of its two width sides, the one against the profile is the
 // handle and never banded, the other is banded when either was marked.
@@ -2450,7 +2497,7 @@ function layOutHandlePieces(
   // Laid out by position in `items`, so two pieces sharing an id stay apart.
   const layout = layoutHandleSheets(
     items.map(({ height, width }, index) => ({ id: String(index), height, width })),
-    { width: sheet.width, height: sheet.height, kerf: Math.max(0, sheet.kerf || 0), margin: Math.max(0, sheet.margin || 0) },
+    { width: sheet.width, height: sheet.height, kerf: Math.max(0, sheet.kerf || 0), margin: Math.max(0, sheet.margin || 0), profiles: profilesOf(sheet) },
     options.singleSheetOnly ? 1 : Number.POSITIVE_INFINITY,
   );
   let pieceNumber = 1;
@@ -2514,7 +2561,7 @@ function fillHandleSheetFreeZones(
 ): { sheet: SheetResult; remaining: ExpandedPiece[] } | null {
   const kerf = Math.max(0, sheet.kerf || 0);
   const margin = Math.max(0, sheet.margin || 0);
-  const zones = clipToProfileZone(laidFreeRects, { width: sheet.width, profileWidth, kerf })
+  const zones = clipToProfileZone(laidFreeRects, { width: sheet.width, profileWidth, kerf, profiles: profilesOf(sheet) })
     .map((zone) => {
       const top = Math.max(zone.rect.y, margin);
       const bottom = Math.min(zone.rect.y + zone.rect.height, sheet.height - margin);
@@ -2565,7 +2612,8 @@ function fillHandleSheetFreeZones(
  * out by the ordinary plan search on a virtual panel W − 2 (p + kerf) wide,
  * margin on its four sides, then moved back by p + kerf onto the real panel.
  * Each extra sheet counts the two profile rips over its whole height; the
- * profiles are not offcuts.
+ * profiles are not offcuts. A sheet with the left profile only (a half cut
+ * lengthwise) loses that one: W − (p + kerf) wide, one rip.
  */
 function layOutExtraNoHandleSheets(
   items: ExpandedPiece[],
@@ -2578,7 +2626,8 @@ function layOutExtraNoHandleSheets(
 ): PlanCandidate {
   const kerf = Math.max(0, sheet.kerf || 0);
   const offset = profileWidth + kerf;
-  const virtualWidth = sheet.width - 2 * offset;
+  const profileCount = profilesOf(sheet) === 'left' ? 1 : 2;
+  const virtualWidth = sheet.width - profileCount * offset;
   if (items.length === 0 || virtualWidth <= 1e-9) {
     return { sheets: [], placedPieces: [], unplacedPieces: items, totalAreaUsed: 0, totalAreaAvailable: 0 };
   }
@@ -2592,8 +2641,7 @@ function layOutExtraNoHandleSheets(
     offcuts: s.offcuts.map((offcut) => ({ ...offcut, x: offcut.x + offset })),
     // Ids are given again by `renumberPlan` below.
     cuts: [
-      { id: '', sheetIndex: s.index, axis: 'vertical' as const, lengthCm: sheet.height },
-      { id: '', sheetIndex: s.index, axis: 'vertical' as const, lengthCm: sheet.height },
+      ...Array.from({ length: profileCount }, () => ({ id: '', sheetIndex: s.index, axis: 'vertical' as const, lengthCm: sheet.height })),
       ...s.cuts,
     ],
     wasteRate: fullArea > 0 ? Math.round((1 - s.usedArea / fullArea) * 1000) / 10 : 0,
@@ -2683,10 +2731,10 @@ export function optimizeCutting2D(
     : mergedOptions.considerMaterial
       ? runMaterialGroupedSearch(allExpanded, sheets, mergedOptions, defaultMat)
       : runStrategySearch(allExpanded, sheets, mergedOptions, defaultMat);
-  // A plain panel, one stock entry: the last sheet may be a half panel.
+  // One stock entry, plain or J: the last sheet may be a half panel.
   const halfCut = mergedOptions.halfLastPanel;
-  const finalPlan = isHalfCut(halfCut) && !handleSheet && sheets.length === 1
-    ? withHalfLastPanel(searchedPlan, allExpanded, sheets[0], halfCut, mergedOptions, defaultMat)
+  const finalPlan = isHalfCut(halfCut) && sheets.length === 1
+    ? withHalfLastPanel(searchedPlan, allExpanded, handleSheet ?? sheets[0], halfCut, mergedOptions, defaultMat)
     : searchedPlan;
   const lastSheet = finalPlan.sheets[finalPlan.sheets.length - 1];
   const halfPanel = lastSheet?.half

@@ -4,10 +4,11 @@ import React from 'react';
 import { useLocale } from '@/components/LocaleProvider';
 import { HALF_CUTS, halfPanelSize, type HalfCut } from '@/lib/cutting/half-panel';
 import { formatDisplayValue, type DisplayUnit } from '@/lib/units';
+import { halfIconGeometry } from './half-icon-geometry';
 
 interface HalfPanelChoiceProps {
   /** The panel of the atelier card (sizes in cm, kerf in cm). */
-  sheet: { width: number; height: number; kerf?: number };
+  sheet: { width: number; height: number; kerf?: number; hasHandleProfile?: boolean };
   /** The way the last panel is halved; absent when the box is unticked. */
   value: HalfCut | undefined;
   /** Unticked: `undefined`, so the caller removes the option. */
@@ -15,28 +16,16 @@ interface HalfPanelChoiceProps {
   displayUnit: DisplayUnit;
 }
 
-/** Height of the direction icons, in px. Their width follows the panel. */
-const ICON_HEIGHT = 28;
-
 /**
- * The panel standing up (long side as height), the saw line dashed across it,
- * the half that is kept filled. Geometry: never mirrored in a right-to-left page.
+ * The panel (standing up; a J handle panel as typed, with its profile bands),
+ * the saw line dashed across it, the half that is kept filled.
+ * Geometry: never mirrored in a right-to-left page.
  */
-function HalfIcon({ sheet, cut }: { sheet: { width: number; height: number }; cut: HalfCut }) {
-  const standingWidth = Math.min(sheet.width, sheet.height);
-  const standingHeight = Math.max(sheet.width, sheet.height);
-  const ratio = standingHeight > 0 ? standingWidth / standingHeight : 1;
-  const width = Math.max(10, Math.round(ICON_HEIGHT * ratio));
-  const height = ICON_HEIGHT;
-  const inset = 1;
+function HalfIcon({ sheet, cut }: { sheet: HalfPanelChoiceProps['sheet']; cut: HalfCut }) {
+  const geometry = halfIconGeometry(sheet, cut);
+  const { width, height, inset, kept, saw } = geometry;
   const innerWidth = width - 2 * inset;
   const innerHeight = height - 2 * inset;
-  const kept = cut === 'vertical'
-    ? { x: inset, y: inset, width: innerWidth / 2, height: innerHeight }
-    : { x: inset, y: inset, width: innerWidth, height: innerHeight / 2 };
-  const saw = cut === 'vertical'
-    ? { x1: width / 2, y1: inset, x2: width / 2, y2: height - inset }
-    : { x1: inset, y1: height / 2, x2: width - inset, y2: height / 2 };
   return (
     <svg
       aria-hidden="true"
@@ -47,6 +36,9 @@ function HalfIcon({ sheet, cut }: { sheet: { width: number; height: number }; cu
       className="block shrink-0"
     >
       <rect {...kept} fill="currentColor" fillOpacity={0.35} />
+      {geometry.bands.map((band) => (
+        <rect key={band.x} {...band} fill="currentColor" fillOpacity={0.85} />
+      ))}
       <rect x={inset} y={inset} width={innerWidth} height={innerHeight} fill="none" stroke="currentColor" strokeWidth={1.25} />
       <line {...saw} stroke="currentColor" strokeWidth={1.25} strokeDasharray="2 2" />
     </svg>
@@ -90,6 +82,11 @@ export function HalfPanelChoice({ sheet, value, onChange, displayUnit }: HalfPan
                 <span dir="ltr" className="font-mono tabular-nums">
                   {formatDisplayValue(size.height, displayUnit)} × {formatDisplayValue(size.width, displayUnit)}
                 </span>
+                {sheet.hasHandleProfile && (
+                  <span className="text-[10px] font-semibold">
+                    {t(cut === 'horizontal' ? 'atelier.stock.halfTwoHandles' : 'atelier.stock.halfOneHandle')}
+                  </span>
+                )}
               </button>
             );
           })}

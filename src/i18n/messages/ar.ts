@@ -337,6 +337,8 @@ export const ar: Catalog = {
       halfCutAria: 'اتجاه نص اللوح',
       halfHorizontal: 'أفقي',
       halfVertical: 'عمودي',
+      halfTwoHandles: 'مقبضين',
+      halfOneHandle: 'مقبض واحد',
       heightLabel: 'الارتفاع (Y) — {unit}',
       widthLabel: 'العرض (X) — {unit}',
       lengthLabel: 'الطول ({unit})',

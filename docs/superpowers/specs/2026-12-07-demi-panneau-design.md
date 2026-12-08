@@ -26,7 +26,7 @@ Aujourd'hui l'atelier n'a qu'une taille de panneau, sans quantité. Le moteur ou
 - ~~Si les pièces ne tiennent pas dans un demi, le dernier panneau reste entier.~~ Remplacée le 07/12 par la règle 7 du propriétaire : « c'est mieux de garder la moitié, mais on doit informer sur ça ».
 - **Règle 7 (propriétaire, 07/12) : case cochée, le dernier panneau reste un demi, même si toutes les pièces n'y tiennent pas.** Les pièces qui ne tiennent pas sont listées comme non placées, et l'atelier est informé, avec ce qu'il peut faire (décocher la case pour un dernier panneau entier). Un débitage qui demande 3,7 panneaux donne 3 panneaux et demi, et la liste des pièces restantes.
 - **Case décochée par défaut**, enregistrée avec le projet, avec le sens choisi.
-- **Sens par défaut quand on coche la case** *(choix de l'assistant, à confirmer)* : horizontal sur un panneau J (ses deux poignées), vertical sur un panneau simple (l'ancienne règle 4). L'atelier change le sens d'un clic.
+- **Sens par défaut quand on coche la case** *(décision du propriétaire, 2026-12-08)* : vertical, sur un panneau J comme sur un panneau simple (l'ancienne règle 4). L'atelier change le sens d'un clic.
 - **Atelier seulement.** L'aperçu WhatsApp ne change pas.
 
 ## Objectifs
@@ -116,7 +116,7 @@ Dans `optimizeCutting2D` : le calcul ordinaire (`runStrategySearch`, et par grou
 - **Case** dans le bloc du panneau de l'atelier, avec les cases « Panneau avec ramage » et « Poignée intégrée (J) ». Cachée en mode 1D seulement : elle est proposée aussi sur un panneau J.
 - **Choix du sens**, sous la case quand elle est cochée : deux boutons, **chacun avec une icône** qui montre le sens d'un coup d'œil (propriétaire, 07/12 : « c'est plus clair pour l'utilisateur »).
   - **L'icône** : le panneau debout (rectangle plus haut que large), coupé par le trait de scie, **horizontal** sur un bouton, **vertical** sur l'autre. La moitié gardée est remplie, l'autre reste vide, en pointillé *(choix de l'assistant)*.
-  - **Panneau J** : les deux profils de poignée sont dessinés sur les grands côtés de l'icône. On voit ainsi que le demi horizontal les garde tous les deux, et que le demi vertical n'en garde qu'un.
+  - **Panneau J** : les deux profils de poignée sont dessinés sur les côtés de hauteur de l'icône. On voit ainsi que le demi horizontal les garde tous les deux, et que le demi vertical n'en garde qu'un.
   - **Sous l'icône** : la taille du demi calculée sur le panneau de l'atelier, dans l'unité choisie (« 139 × 208 », « 278 × 104 »). Sur un panneau J, en plus : « 2 poignées » ou « 1 poignée ».
   - **Le mot** « Horizontal » ou « Vertical » reste dans le nom accessible du bouton (`aria-label`) et dans la bulle d'aide. À l'écran, l'icône et la taille suffisent *(choix de l'assistant : sur un téléphone, deux boutons avec icône, mot et taille seraient trop serrés)*.
   - **Bouton choisi** : bordure et fond de la couleur de la marque, comme les autres choix de l'atelier (`aria-pressed`).

@@ -333,6 +333,8 @@ export const en: Catalog = {
       halfCutAria: 'Direction of the half panel',
       halfHorizontal: 'Horizontal',
       halfVertical: 'Vertical',
+      halfTwoHandles: '2 handles',
+      halfOneHandle: '1 handle',
       heightLabel: 'Height (Y) — {unit}',
       widthLabel: 'Width (X) — {unit}',
       lengthLabel: 'Length ({unit})',
