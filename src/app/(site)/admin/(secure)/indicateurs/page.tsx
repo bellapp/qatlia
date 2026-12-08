@@ -32,7 +32,18 @@ const monthLabel = (yyyyMm: string) => {
 
 const num = `${td} text-end tabular-nums`;
 const numHead = `${th} text-end`;
-const dash = (n: number) => (n > 0 ? n : <span className="text-slate-600">—</span>);
+/** A figure, or a grey « — » for zero and for a figure the database does not give yet (before 028). */
+const dash = (n: number | null) => (n !== null && n > 0 ? n : <span className="text-slate-600">—</span>);
+
+/** Images read on the site, then the WhatsApp bot's in grey: « 6 + 1 WA ». */
+function Images({ site, whatsapp }: { site: number | null; whatsapp: number | null }) {
+  return (
+    <>
+      {dash(site)}
+      {whatsapp !== null && whatsapp > 0 ? <span className="text-slate-500"> + {whatsapp} WA</span> : null}
+    </>
+  );
+}
 
 export default async function AdminIndicatorsPage() {
   await requireAdminPage('/admin/indicateurs');
@@ -74,14 +85,19 @@ export default async function AdminIndicatorsPage() {
         </div>
       </Section>
 
-      <Section title="Par jour" aside="14 derniers jours · un débitage = une liste de pièces calculée, relances comptées une fois">
+      <Section
+        title="Par jour"
+        aside="14 derniers jours · une analyse = jusqu’à 4 images d’une même liste · un débitage = une liste de pièces calculée, relances comptées une fois"
+      >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px]">
+          <table className="w-full min-w-[720px]">
             <thead>
               <tr>
                 <th className={th}>Jour</th>
                 <th className={numHead}>Inscrits</th>
-                <th className={numHead}>Photos lues</th>
+                <th className={numHead}>Analyses photo</th>
+                <th className={numHead}>Images lues</th>
+                <th className={numHead}>Crédits consommés</th>
                 <th className={numHead}>Débitages</th>
                 <th className={numHead}>Clients</th>
                 <th className={numHead}>Débitages / client</th>
@@ -98,6 +114,10 @@ export default async function AdminIndicatorsPage() {
                     </td>
                     <td className={num}>{dash(row.signups)}</td>
                     <td className={num}>{dash(row.reads)}</td>
+                    <td className={num}>
+                      <Images site={row.images} whatsapp={row.waImages} />
+                    </td>
+                    <td className={num}>{dash(row.credits)}</td>
                     <td className={num}>{dash(row.jobs)}</td>
                     <td className={num}>{dash(row.cutters)}</td>
                     <td className={num}>
@@ -112,6 +132,10 @@ export default async function AdminIndicatorsPage() {
                 <td className={`${td} font-bold text-slate-200`}>Total 14 j</td>
                 <td className={`${num} font-bold text-slate-200`}>{totals.signups}</td>
                 <td className={`${num} font-bold text-slate-200`}>{totals.reads}</td>
+                <td className={`${num} font-bold text-slate-200`}>
+                  <Images site={totals.images} whatsapp={totals.waImages} />
+                </td>
+                <td className={`${num} font-bold text-slate-200`}>{dash(totals.credits)}</td>
                 <td className={`${num} font-bold text-slate-200`}>{totals.jobs}</td>
                 <td className={num} />
                 <td className={num} />

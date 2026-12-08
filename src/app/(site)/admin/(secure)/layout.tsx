@@ -18,7 +18,11 @@ export default async function SecureAdminLayout({ children }: { children: React.
   if (!admin) return <>{children}</>;
 
   return (
-    <div className="min-h-screen bg-[#0B1220] text-slate-200 font-sans antialiased px-4 py-5 md:px-8 md:py-8">
+    // The back office is French whatever the site's language: left to right
+    // even when the visitor reads the site in Arabic (owner report, 2026-12-08:
+    // columns reversed, « % 49,6 », hints jumbled). Arabic names and pieces
+    // inside still lay out right to left within their own text.
+    <div dir="ltr" lang="fr" className="min-h-screen bg-[#0B1220] text-slate-200 font-sans antialiased px-4 py-5 md:px-8 md:py-8">
       <div className="max-w-6xl mx-auto space-y-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">

@@ -45,7 +45,8 @@ const SAMPLE = {
 test('parseIndicators accepte la forme renvoyée par admin_indicators', () => {
   const i = parseIndicators(SAMPLE);
   assert.equal(i.daily.length, 3);
-  assert.deepEqual(i.daily[2], { day: '2026-12-08', signups: 0, reads: 0, jobs: 4, cutters: 2 });
+  // 027's shape: the figures of 028 are absent and read as null, not 0.
+  assert.deepEqual(i.daily[2], { day: '2026-12-08', signups: 0, reads: 0, images: null, waImages: null, credits: null, jobs: 4, cutters: 2 });
   assert.deepEqual(i.week, SAMPLE.week);
   assert.deepEqual(i.users[0], {
     userId: '00000000-0000-0000-0000-00000000000a',
@@ -113,9 +114,42 @@ test('jobsPerCutter : débitages par client qui a débité ce jour-là', () => {
   assert.equal(jobsPerCutter({ jobs: 0, cutters: 0 }), null);
 });
 
-test('dailyTotals additionne inscrits, photos et débitages', () => {
-  assert.deepEqual(dailyTotals(parseIndicators(SAMPLE).daily), { signups: 1, reads: 1, jobs: 7 });
-  assert.deepEqual(dailyTotals([]), { signups: 0, reads: 0, jobs: 0 });
+// 028's shape, captured from a PGlite run of 027 then 028.
+const SAMPLE_028 = {
+  ...SAMPLE,
+  daily: [
+    { day: '2026-12-06', signups: 1, reads: 1, images: 3, wa_images: 0, credits: 2, jobs: 2, cutters: 2 },
+    { day: '2026-12-07', signups: 0, reads: 0, images: 0, wa_images: 1, credits: 0, jobs: 1, cutters: 1 },
+    { day: '2026-12-08', signups: 0, reads: 2, images: 6, wa_images: 1, credits: 3, jobs: 4, cutters: 2 },
+  ],
+};
+
+test('parseIndicators lit les images et les crédits par jour de la migration 028', () => {
+  const i = parseIndicators(SAMPLE_028);
+  assert.deepEqual(i.daily[2], { day: '2026-12-08', signups: 0, reads: 2, images: 6, waImages: 1, credits: 3, jobs: 4, cutters: 2 });
+  assert.equal(parseIndicators({ ...SAMPLE_028, daily: [{ ...SAMPLE_028.daily[0], images: -1 }] }), null);
+  assert.equal(parseIndicators({ ...SAMPLE_028, daily: [{ ...SAMPLE_028.daily[0], credits: 'abc' }] }), null);
+});
+
+test('dailyTotals additionne inscrits, analyses, images, crédits et débitages', () => {
+  assert.deepEqual(dailyTotals(parseIndicators(SAMPLE_028).daily), {
+    signups: 1,
+    reads: 3,
+    jobs: 7,
+    images: 9,
+    waImages: 2,
+    credits: 5,
+  });
+  // Before 028 the new figures have no total, never a false 0.
+  assert.deepEqual(dailyTotals(parseIndicators(SAMPLE).daily), {
+    signups: 1,
+    reads: 1,
+    jobs: 7,
+    images: null,
+    waImages: null,
+    credits: null,
+  });
+  assert.deepEqual(dailyTotals([]), { signups: 0, reads: 0, jobs: 0, images: 0, waImages: 0, credits: 0 });
 });
 
 test('sourceLabel : un compte sans étiquette est « Sans provenance », une source inconnue garde son nom', () => {
@@ -210,7 +244,52 @@ test('027 : les fenêtres annoncées par la page', () => {
   assert.match(fn, /'complete', mo\.ends_at \+ interval '30 days' <= now\(\)/);
 });
 
+const SQL_028 = fs.readFileSync(path.join(ROOT, 'supabase/migrations/028_admin_indicators_images.sql'), 'utf8');
+const fn028 = () => flat(SQL_028).find((s) => /CREATE OR REPLACE FUNCTION public\.admin_indicators\(\)/i.test(s));
+
+test('028 : même fonction, mêmes droits, lecture seule', () => {
+  const statements = flat(SQL_028);
+  assert.equal(statements[0].toUpperCase(), 'BEGIN');
+  assert.equal(statements[statements.length - 1].toUpperCase(), 'COMMIT');
+  const fn = fn028();
+  assert.match(fn, /SECURITY DEFINER/);
+  assert.match(fn, /SET search_path = public, pg_temp/);
+  assert.ok(statements.includes('REVOKE ALL ON FUNCTION public.admin_indicators() FROM PUBLIC, anon, authenticated'));
+  assert.ok(statements.includes('GRANT EXECUTE ON FUNCTION public.admin_indicators() TO service_role'));
+  assert.doesNotMatch(SQL_028, /\b(CREATE|ALTER|DROP) (TABLE|INDEX)\b/i);
+  assert.doesNotMatch(fn, /\b(INSERT INTO|UPDATE|DELETE FROM)\b/i);
+});
+
+test('028 : images comptées comme sheets_read de public_stats, crédits comme admin_kpis', () => {
+  const fn = fn028();
+  assert.match(fn, /'images', \( SELECT COALESCE\(sum\(g\.reads_used\), 0\) FROM public\.scan_groups g/);
+  assert.match(fn, /COALESCE\(\(SELECT min\(g\.created_at\) FROM public\.scan_groups g\), 'infinity'::timestamptz\)/);
+  assert.match(fn, /'wa_images', \( SELECT count\(\*\) FROM public\.whatsapp_photo_reads w WHERE w\.status = 'ok'/);
+  assert.match(fn, /'credits', \( SELECT COALESCE\(-sum\(t\.amount\), 0\) FROM public\.credit_transactions t WHERE t\.type = 'usage'/);
+});
+
+test('028 reprend 027 à l’identique hors des trois chiffres ajoutés', () => {
+  const without = (fn) =>
+    fn
+      .replace(/'images', \(.*?\), 'wa_images', \(.*?\), 'credits', \(.*?d\.day \), /, '')
+      .replace(/ -- [^']*?(?= AND)/g, '');
+  assert.equal(without(fn028()), without(fn027()));
+});
+
 // ─── page ───────────────────────────────────────────────────────────────────
+
+test('le back office s’affiche de gauche à droite, même quand le site est en arabe', () => {
+  const layout = fs.readFileSync(path.join(ROOT, 'src/app/(site)/admin/(secure)/layout.tsx'), 'utf8');
+  assert.match(layout, /<div dir="ltr" lang="fr" className="min-h-screen/);
+});
+
+test('la colonne des analyses dit ce qu’elle compte, à côté des images et des crédits', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'src/app/(site)/admin/(secure)/indicateurs/page.tsx'), 'utf8');
+  assert.doesNotMatch(page, /Photos lues/);
+  assert.match(page, /<th className=\{numHead\}>Analyses photo<\/th>\s*<th className=\{numHead\}>Images lues<\/th>\s*<th className=\{numHead\}>Crédits consommés<\/th>/);
+  assert.match(page, /<Images site=\{row\.images\} whatsapp=\{row\.waImages\} \/>/);
+  assert.match(page, /\{dash\(row\.credits\)\}/);
+});
 
 test('la page Indicateurs est réservée à l’admin et figure dans le menu', () => {
   const page = fs.readFileSync(path.join(ROOT, 'src/app/(site)/admin/(secure)/indicateurs/page.tsx'), 'utf8');
