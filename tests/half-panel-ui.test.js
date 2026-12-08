@@ -128,10 +128,9 @@ test('the atelier no longer renders HalfPanelChoice, and drops a saved half opti
 
 test('the plan draws the sheet of the plan, not the panel card', () => {
   const src = read('src/app/(site)/atelier/page.tsx');
-  // Only the half sheet reads the plan's size: a 1D bar result has `height: 1`,
-  // and a whole sheet keeps drawing as it always did.
-  assert.match(src, /const halfPlanSheet = result\?\.halfPanel\?\.sheetIndex === activeSheetIndex \? currentSheet : null;/);
-  assert.match(src, /const planSheetSize = \{ width: halfPlanSheet\?\.width \?\? activeSheet\.width, height: halfPlanSheet\?\.height \?\? activeSheet\.height \}/);
+  // Each sheet reads the plan's size through planSheetSizeOf (the half panel
+  // included); a 1D bar result has `height: 1` and keeps the card's size there.
+  assert.match(src, /const planSheetSize = result \? planSheetSizeOf\(result, activeSheetIndex, activeSheet\) : \{ width: activeSheet\.width, height: activeSheet\.height \};/);
   const start = src.indexOf('data-testid="cut-plan-frame"');
   const end = src.indexOf('data-testid="cost-detail"');
   assert.ok(start > 0 && end > start);

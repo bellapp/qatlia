@@ -67,6 +67,7 @@ import { PiecesManager } from '@/components/PiecesManager';
 import { SheetTabs } from '@/components/SheetTabs';
 import { StockRows } from '@/components/atelier/StockRows';
 import { panelCount } from '@/lib/cutting/half-panel';
+import { planSheetSizeOf } from '@/lib/cutting/plan-sheet-size';
 import { parseStockQuantity, restoreStock, stockForRun, withoutQuantity, type StockRow } from '@/lib/cutting/stock-rows';
 import { panelCountLabel } from '@/lib/panel-count-label';
 import { PlanFindBar } from '@/components/PlanFindBar';
@@ -1903,6 +1904,8 @@ const commitPanelName = () => {
             width: activeSheet.width,
             height: activeSheet.height,
           },
+          // Each sheet at its own size, as the plan draws it.
+          sheets: result.sheets.map((_, index) => planSheetSizeOf(result, index, activeSheet)),
           placedPieces: result.placedPieces,
         }),
       });
@@ -1986,11 +1989,10 @@ const commitPanelName = () => {
     usedArea: result.totalAreaUsed,
   } : null);
   const currentSheetPieces = currentSheet ? [...currentSheet.pieces].sort((a, b) => a.pieceNumber - b.pieceNumber) : [];
-  // The half panel is drawn at its own size, smaller than the card's panel.
-  // Every other sheet keeps the card's size, as before: a 1D bar result says
-  // `height: 1`, which would squash the drawing to a line.
-  const halfPlanSheet = result?.halfPanel?.sheetIndex === activeSheetIndex ? currentSheet : null;
-  const planSheetSize = { width: halfPlanSheet?.width ?? activeSheet.width, height: halfPlanSheet?.height ?? activeSheet.height };
+  // Each sheet is drawn at its own size: a plan can mix panels (the main one,
+  // the stock rows, a half panel). Where the plan says nothing, the card's
+  // size, as before; a 1D bar result (`height: 1`) keeps it too.
+  const planSheetSize = result ? planSheetSizeOf(result, activeSheetIndex, activeSheet) : { width: activeSheet.width, height: activeSheet.height };
 
   // What each cost total is made of, regrouped from the input the optimizer
   // priced (src/lib/cost-detail.ts) — the same detail the PDF report prints.
