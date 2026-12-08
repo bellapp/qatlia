@@ -232,6 +232,24 @@ test('a saved limited stock comes back: main quantity, rows, main first', () => 
   assert.deepEqual(back.rows, ROWS);
 });
 
+test('a job left in the tab (draft) comes back with its limited stock', () => {
+  const { buildPersistedProjectPayload } = loadTsModule('src/lib/projects/persistence-payload.ts');
+  const { stockForRun, restoreStock } = loadTsModule('src/lib/cutting/stock-rows.ts');
+  const { buildAtelierDraft, writeAtelierDraft, readAtelierDraft } = loadTsModule('src/lib/atelier-draft.ts');
+  const main = { id: 's0', width: 208, height: 278, kerf: 0, quantity: 3 };
+  const run = stockForRun(main, ROWS, '2d');
+  const payload = buildPersistedProjectPayload(payloadInput({
+    sheets: run.sheets, sheet: run.sheets[0], options: { kerfWidth: 0, stockLimits: true }, stockRows: ROWS,
+  }));
+  const data = new Map();
+  const store = { getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) };
+  const draft = buildAtelierDraft({ payload, hasPlan: false, plannedPieces: null, cutMode: '2d', projectId: null, localProjectId: null, restoredAt: null, keptAt: 1 });
+  assert.equal(writeAtelierDraft(store, draft), 'full');
+  const back = restoreStock(readAtelierDraft(store).project);
+  assert.equal(back.main.quantity, 3);
+  assert.deepEqual(back.rows, ROWS);
+});
+
 test('the cloud save keeps valid stockRows and drops malformed ones', () => {
   const { pickProjectHistoryMetadata } = loadTsModule('src/lib/projects/history-metadata.ts');
   assert.deepEqual(pickProjectHistoryMetadata({ stockRows: ROWS }).stockRows, ROWS);
