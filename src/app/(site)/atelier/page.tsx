@@ -2038,9 +2038,6 @@ const commitPanelName = () => {
             <div className="leading-tight">
               <div className="flex items-center gap-2">
                 <span className="font-display font-extrabold text-[17px] tracking-tight text-slate-900 dark:text-white">QatliA</span>
-                <span className="hidden sm:inline text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-brand-400/10 text-brand-400 border border-brand-500/20 tracking-wide">
-                  PRO
-                </span>
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-400 hidden sm:block -mt-0.5">{t('atelier.header.tagline')}</p>
             </div>

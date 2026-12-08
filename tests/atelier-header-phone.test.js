@@ -9,7 +9,7 @@ const { renderComponent } = require('./helpers/render-component');
 // overlapped: the toolbar (2D/1D, language, Guide, theme, credits) needs about
 // 394 px and had 91 px at 360 px wide, so it scrolled and its first button was
 // cut flush against « Connexion ». Below `sm` the language shows its flag, the
-// Guide its icon, 2D/1D moves to the end, the PRO tag hides, and the toolbar
+// Guide its icon, 2D/1D moves to the end, the PRO tag is gone, and the toolbar
 // fades out at its end so a cut button reads as « more to scroll ». Measured
 // on qatlia.ma: language and Guide then show whole at 360 px in fr, en and ar.
 
@@ -27,12 +27,14 @@ test('the toolbar fades at its end on a phone, in both directions', () => {
   assert.ok(classes.includes('max-sm:pe-5'), 'the last button can scroll clear of the fade');
 });
 
-test('on a phone 2D/1D goes last and the PRO tag hides', () => {
+test('on a phone 2D/1D goes last', () => {
   const mode = header.match(/<div dir="ltr" className="[^"]*">/);
   assert.ok(classesOf(mode[0]).includes('max-sm:order-last'));
-  const pro = header.slice(0, header.indexOf('PRO'));
-  assert.ok(classesOf(pro.slice(pro.lastIndexOf('<span'))).includes('hidden'), 'hidden on a phone');
-  assert.ok(classesOf(pro.slice(pro.lastIndexOf('<span'))).includes('sm:inline'), 'shown from sm');
+});
+
+test('the header shows QatliA without a PRO tag (owner, 2026-12-08)', () => {
+  assert.match(header, />QatliA<\/span>/);
+  assert.doesNotMatch(header, /\bPRO\b/);
 });
 
 test('the atelier asks for the compact language button', () => {
