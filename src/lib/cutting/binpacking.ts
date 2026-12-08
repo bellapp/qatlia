@@ -2210,7 +2210,10 @@ function withHalfLastPanel(
   if (plan.sheets.length === 0) return plan;
   const sheetIndex = plan.sheets.length - 1;
   const lastSheet = plan.sheets[sheetIndex];
-  const halfSheet: Sheet = { ...fullSheet, ...halfPanelSize(fullSheet, cut), half: cut };
+  // A J half keeps the whole panel's profile width, whatever its own width.
+  const halfSheet: Sheet = fullSheet.hasHandleProfile
+    ? { ...fullSheet, ...halfPanelSize(fullSheet, cut), half: cut, handleProfileWidth: handleProfileWidthOf(fullSheet) }
+    : { ...fullSheet, ...halfPanelSize(fullSheet, cut), half: cut };
 
   // The last sheet's pieces, each found once among the expanded items: two
   // rows may share an id, their original index tells them apart.
@@ -2227,20 +2230,14 @@ function withHalfLastPanel(
     ? Math.min(...lastSheet.pieces.map((piece) => piece.pieceNumber))
     : plan.placedPieces.length + 1;
 
-  let best: SheetPackingCandidate | null = null;
-  for (const strategy of [...PACKING_STRATEGIES, ...FILLED_BAND_STRATEGIES]) {
-    const candidate = packSheetWithStrategy(toLay, halfSheet, strategy, sheetIndex, firstNumber);
-    if (!best
-      || candidate.remaining.length < best.remaining.length
-      || (candidate.remaining.length === best.remaining.length && candidate.usedArea > best.usedArea)) {
-      best = candidate;
-    }
-  }
-  if (!best) return plan;
+  const laid = fullSheet.hasHandleProfile
+    ? layHandleHalf(toLay, halfSheet, sheetIndex, firstNumber, options, defaultMaterial)
+    : layPlainHalf(toLay, halfSheet, sheetIndex, firstNumber, options, defaultMaterial);
+  if (!laid) return plan;
 
   const lastPieces = new Set(lastSheet.pieces);
   const keptPlaced = plan.placedPieces.filter((piece) => !lastPieces.has(piece));
-  const leftOver = best.remaining.map((item) => ({
+  const leftOver = laid.remaining.map((item) => ({
     ...item,
     unplacedReasonCode: 'half_panel' as const,
     unplacedReason: UNPLACED_REASON_TEXT.half_panel,
@@ -2249,7 +2246,7 @@ function withHalfLastPanel(
   const areaUsedBefore = plan.totalAreaUsed - lastSheet.usedArea;
   const areaAvailableBefore = plan.totalAreaAvailable - (lastSheet.width * lastSheet.height);
 
-  if (best.pieces.length === 0) {
+  if (!laid.sheet) {
     return {
       sheets: plan.sheets.slice(0, sheetIndex),
       placedPieces: keptPlaced,
@@ -2259,14 +2256,58 @@ function withHalfLastPanel(
     };
   }
 
-  const halfResult = buildSheetResult(halfSheet, sheetIndex, defaultMaterial, best.pieces, best.usedArea, best.freeRects, options, best.cuts);
   return {
-    sheets: [...plan.sheets.slice(0, sheetIndex), halfResult],
-    placedPieces: [...keptPlaced, ...best.pieces],
+    sheets: [...plan.sheets.slice(0, sheetIndex), laid.sheet],
+    placedPieces: [...keptPlaced, ...laid.sheet.pieces],
     unplacedPieces,
-    totalAreaUsed: areaUsedBefore + best.usedArea,
+    totalAreaUsed: areaUsedBefore + laid.usedArea,
     totalAreaAvailable: areaAvailableBefore + (halfSheet.width * halfSheet.height),
   };
+}
+
+/** The last sheet laid again on the half: its sheet (null when nothing fits), and what is left over. */
+interface HalfLay { sheet: SheetResult | null; usedArea: number; remaining: ExpandedPiece[] }
+
+// A plain panel: every packing strategy, the one leaving the fewest pieces wins,
+// then the one using the most area.
+function layPlainHalf(
+  toLay: ExpandedPiece[], halfSheet: Sheet, sheetIndex: number, firstNumber: number,
+  options: OptimizationOptions, defaultMaterial: MaterialType,
+): HalfLay | null {
+  let best: SheetPackingCandidate | null = null;
+  for (const strategy of [...PACKING_STRATEGIES, ...FILLED_BAND_STRATEGIES]) {
+    const candidate = packSheetWithStrategy(toLay, halfSheet, strategy, sheetIndex, firstNumber);
+    if (!best
+      || candidate.remaining.length < best.remaining.length
+      || (candidate.remaining.length === best.remaining.length && candidate.usedArea > best.usedArea)) {
+      best = candidate;
+    }
+  }
+  if (!best) return null;
+  if (best.pieces.length === 0) return { sheet: null, usedArea: 0, remaining: best.remaining };
+  return {
+    sheet: buildSheetResult(halfSheet, sheetIndex, defaultMaterial, best.pieces, best.usedArea, best.freeRects, options, best.cuts),
+    usedArea: best.usedArea,
+    remaining: best.remaining,
+  };
+}
+
+// A J panel: the J layout on the half, one sheet at most (`profilesOf` reads
+// which profiles it keeps). Whatever it leaves, too wide for a vertical half
+// included, is left by the half: the piece goes back to its typed measures.
+function layHandleHalf(
+  toLay: ExpandedPiece[], halfSheet: Sheet, sheetIndex: number, firstNumber: number,
+  options: OptimizationOptions, defaultMaterial: MaterialType,
+): HalfLay | null {
+  const laid = renumberPlan(
+    runHandlePanelPlan(toLay, halfSheet, { ...options, singleSheetOnly: true }, defaultMaterial),
+    sheetIndex, firstNumber - 1,
+  );
+  if (laid.sheets.length > 1) return null; // never expected: keep the whole panel
+  // Its own reason (oversize, handle_both_sides) is replaced by half_panel.
+  const remaining = laid.unplacedPieces.map(handlePieceAsRead);
+  const sheet = laid.sheets[0] ?? null;
+  return { sheet, usedArea: sheet ? laid.totalAreaUsed : 0, remaining };
 }
 
 interface EvaluatedMaterialGroup {
@@ -2689,10 +2730,10 @@ export function optimizeCutting2D(
     : mergedOptions.considerMaterial
       ? runMaterialGroupedSearch(allExpanded, sheets, mergedOptions, defaultMat)
       : runStrategySearch(allExpanded, sheets, mergedOptions, defaultMat);
-  // A plain panel, one stock entry: the last sheet may be a half panel.
+  // One stock entry, plain or J: the last sheet may be a half panel.
   const halfCut = mergedOptions.halfLastPanel;
-  const finalPlan = isHalfCut(halfCut) && !handleSheet && sheets.length === 1
-    ? withHalfLastPanel(searchedPlan, allExpanded, sheets[0], halfCut, mergedOptions, defaultMat)
+  const finalPlan = isHalfCut(halfCut) && sheets.length === 1
+    ? withHalfLastPanel(searchedPlan, allExpanded, handleSheet ?? sheets[0], halfCut, mergedOptions, defaultMat)
     : searchedPlan;
   const lastSheet = finalPlan.sheets[finalPlan.sheets.length - 1];
   const halfPanel = lastSheet?.half
