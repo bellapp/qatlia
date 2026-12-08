@@ -377,6 +377,31 @@ test('inboundAfter is empty for a message not stored, and rethrows database erro
   await assert.rejects(() => inboundAfter(fakeDb((q) => (q.single === 'maybe' ? ok({ id: 1 }) : fail('XX000'))), '1', 'wamid.X'));
 });
 
+// عمر, 08/12/2026: his panel typed while his photo was read, then the plan on 278 × 208.
+test('inboundTextsSince gives what the contact typed or said since an instant, oldest first', async () => {
+  const { inboundTextsSince } = load('src/lib/whatsapp/store.ts');
+  const rows = [
+    { kind: 'text', body: 'اللوحة 280 على 210' },
+    { kind: 'image', body: null },
+    { kind: 'audio', body: 'البانو ديالي 244 على 122' },
+    { kind: 'audio', body: null },
+    { kind: 'button', body: 'Oui' },
+  ];
+  const db = fakeDb(() => ok(rows));
+  const since = new Date('2026-12-08T10:00:00.000Z');
+  assert.deepEqual(await inboundTextsSince(db, '212600000000', since), ['اللوحة 280 على 210', 'البانو ديالي 244 على 122']);
+  const q = db.queries[0];
+  assert.equal(q.table, 'whatsapp_messages');
+  assert.deepEqual(q.filters, [
+    ['eq', 'wa_id', '212600000000'],
+    ['eq', 'direction', 'user'],
+    ['gte', 'created_at', '2026-12-08T10:00:00.000Z'],
+  ]);
+  assert.deepEqual(q.orders, [['id', { ascending: true }]]);
+  assert.deepEqual(await inboundTextsSince(fakeDb(() => ok(null)), '1', since), []);
+  await assert.rejects(() => inboundTextsSince(fakeDb(() => fail('XX000')), '1', since));
+});
+
 test('setInboundBody writes the transcript on the inbound row only', async () => {
   const { setInboundBody } = load('src/lib/whatsapp/store.ts');
   const db = fakeDb(() => ok());

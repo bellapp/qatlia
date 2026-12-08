@@ -154,10 +154,12 @@ test('no plan to change (none, expired), or a failing lookup: the assistant answ
   assert.equal(state.images.length + state.delivered.length, 0);
 });
 
-test('the panel the plan was already made on, either way round: nothing changes', async () => {
+// A panel typed while the photo was read is the one its plan was made on (photo.ts): the webhook says no more.
+test('the panel the plan was already made on, either way round: nothing changes, and it says so', async () => {
   reset();
-  assert.equal(await run('208x278'), 'fallback');
+  assert.equal(await run('208x278'), 'unchanged');
   assert.equal(state.replans.length, 0);
+  assert.equal(state.delivered?.length ?? 0, 0);
 });
 
 test('a list too long to plan here, or pieces bigger than the panel: the assistant answers', async () => {

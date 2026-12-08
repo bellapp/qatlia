@@ -29,6 +29,9 @@ function reset() {
     claims: new Set(),
     claimCalls: [],
     delivered: [],
+    texts: [],
+    textsError: null,
+    textsCalls: [],
   });
 }
 reset();
@@ -77,6 +80,11 @@ stubModule('@/lib/whatsapp/store', {
     if (state.claims.has(row.wamid)) return false;
     state.claims.add(row.wamid);
     return true;
+  },
+  inboundTextsSince: async (db, waId, since) => {
+    state.textsCalls.push({ waId, since });
+    if (state.textsError) throw state.textsError;
+    return state.texts;
   },
 });
 
@@ -639,6 +647,63 @@ test('a panel read in mm or out of range falls back to the default panel', async
   await run();
   assert.deepEqual(state.completed[0].summary.sheet, { height: 278, width: 208 });
   assert.equal(state.completed[0].sheet, null);
+});
+
+// عمر, 08/12/2026: « اللوحة 280 على 122 » typed while his photo was read, then a plan on 278 × 208.
+test('a panel typed or said around the photo is the one planned on, over the panel read on the sheet', async () => {
+  reset();
+  state.read = { status: 'ok', pieces: [{ name: '', height: 50, width: 40, quantity: 2 }], sheet: { height: 250, width: 183 } };
+  state.texts = ['السلام', 'اللوحة ديالي 280 على 122'];
+  await run();
+  assert.deepEqual(state.textsCalls, [{ waId: WA, since: new Date(NOW.getTime() - 30 * 60_000) }]);
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 280, width: 122 });
+  assert.deepEqual(state.completed[0].sheet, { height: 280, width: 122 });
+});
+
+test('of several panels typed, the last one is planned on', async () => {
+  reset();
+  state.texts = ['280 على 210', 'سمح ليا، 244x122'];
+  await run();
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 244, width: 122 });
+});
+
+test('no panel typed, or a lookup that fails: the panel read on the sheet, else the default', async () => {
+  reset();
+  state.texts = ['عندي 210* 140', 'شحال الثمن؟'];
+  await run();
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 278, width: 208 });
+
+  reset();
+  state.read = { status: 'ok', pieces: [{ name: '', height: 50, width: 40, quantity: 2 }], sheet: { height: 250, width: 183 } };
+  state.textsError = new Error('db down');
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await run();
+  } finally {
+    console.error = original;
+  }
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 250, width: 183 });
+});
+
+test('the read again looks for a typed panel from when the photo came', async () => {
+  reset();
+  const photoAt = new Date(NOW.getTime() - 3 * 60_000);
+  await handlePhoto({
+    clock: () => 0,
+    db: {},
+    config: CONFIG,
+    event: event(),
+    lang: 'ar',
+    now: NOW,
+    retry: true,
+    photosSince: photoAt,
+    deliver: async (text, kind) => {
+      state.delivered.push({ text, kind });
+      return true;
+    },
+  });
+  assert.deepEqual(state.textsCalls[0].since, new Date(photoAt.getTime() - 30 * 60_000));
 });
 
 test('once the read is stored, a failing result message never turns it into a failure', async () => {

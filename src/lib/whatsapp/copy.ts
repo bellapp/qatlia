@@ -510,6 +510,17 @@ const EXAMPLE_CAPTION: Record<Lang, string> = {
   fr: '📸 Comme celle-ci : la liste des pièces (longueur × largeur × nombre). Prenez-la en photo avec votre téléphone et envoyez-la-moi ici.',
 };
 
+/**
+ * A panel size typed while the photo is read: its plan is made on it
+ * (src/lib/whatsapp/photo.ts). عمر, 08/12/2026: his went unanswered.
+ */
+export function panelNoted(lang: Lang, panel: { height: number; width: number }): string {
+  const [h, w] = [Math.round(panel.height), Math.round(panel.width)];
+  return lang === 'ar'
+    ? `✅ مفهوم، اللوحة ديالك ${h}×${w}. المخطط غادي يتحسب عليها.`
+    : `✅ Noté : votre panneau fait ${h} × ${w} cm. Le plan sera fait sur ce panneau.`;
+}
+
 /** The example's caption, in the greeting's languages: the contact's first when both. */
 export function exampleCaption(lang: Lang, bilingual: boolean): string {
   if (!bilingual) return EXAMPLE_CAPTION[lang];

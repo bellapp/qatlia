@@ -298,6 +298,24 @@ export async function countInboundMessages(db: SupabaseClient, waId: string, kin
 }
 
 /**
+ * What this contact typed or said (a voice note's transcript) since `since`,
+ * oldest first: the photo's plan takes a panel given there (panel-change.ts).
+ */
+export async function inboundTextsSince(db: SupabaseClient, waId: string, since: Date): Promise<string[]> {
+  const { data, error } = await db
+    .from(MESSAGES)
+    .select('kind, body')
+    .eq('wa_id', waId)
+    .eq('direction', 'user')
+    .gte('created_at', since.toISOString())
+    .order('id', { ascending: true });
+  if (error) raise(error, 'read inbound texts');
+  return ((data ?? []) as Array<{ kind: string; body: string | null }>)
+    .filter((row) => (row.kind === 'text' || row.kind === 'audio') && row.body)
+    .map((row) => row.body as string);
+}
+
+/**
  * Writes the text of an inbound message stored without one: the transcript of
  * a voice note, so the assistant reads it in the history like a typed message.
  */

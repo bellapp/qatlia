@@ -32,7 +32,8 @@ import { classifyPhoto, readCutList, type ReadPiece, type ReadSheet } from '@/li
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { MAX_BOT_PIECES, planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
 import type { PlanCard } from '@/lib/whatsapp/send';
-import { countBotMessages, recordOutbound } from '@/lib/whatsapp/store';
+import { countBotMessages, inboundTextsSince, recordOutbound } from '@/lib/whatsapp/store';
+import { panelSizeInMessage } from '@/lib/whatsapp/panel-change';
 
 export type PhotoOutcome = 'handled' | 'hint' | 'silent';
 export { MAX_BOT_PIECES };
@@ -72,6 +73,8 @@ const CLOCK_SKEW_MS = 5_000;
  * answer got nothing at all (🤲, 28/11/2026).
  */
 const ALREADY_COOLDOWN_MS = 60 * 1000;
+/** A panel typed or said this long before the photo, or since, is the one planned on (typedPanel). */
+const TYPED_PANEL_WINDOW_MS = 30 * 60 * 1000;
 
 const describe = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error');
 
@@ -317,9 +320,32 @@ export async function handlePhoto(input: {
     return await failOurs('threw');
   }
 
+  // A panel the prospect typed or said around the photo outranks the one read on the sheet.
+  const typed = await typedPanel(db, event.waId, input.photosSince ?? now);
+  if (typed) read = { ...read, sheet: typed };
+
   const outcome = await planAndAnswer({ db, readId, read, lang, now, deliver, deliverImage, fail });
   if (!failed) await sayOthersWaiting(db, event.waId, lang, now, input.photosSince ?? now, deliver);
   return outcome;
+}
+
+/**
+ * The last panel size the prospect typed or said from TYPED_PANEL_WINDOW_MS
+ * before the photo until now; null when none, or when the lookup fails.
+ * عمر, 08/12/2026: « اللوحة 280 على 122 » typed while his photo was read, and
+ * the plan came on 278 × 208.
+ */
+async function typedPanel(db: SupabaseClient, waId: string, photoAt: Date): Promise<ReadSheet | null> {
+  try {
+    const texts = await inboundTextsSince(db, waId, new Date(photoAt.getTime() - TYPED_PANEL_WINDOW_MS));
+    for (const text of [...texts].reverse()) {
+      const panel = panelSizeInMessage(text);
+      if (panel) return panel;
+    }
+  } catch (error) {
+    console.error('[whatsapp] typed panel lookup failed', describe(error));
+  }
+  return null;
 }
 
 /** A failure text: always tried, never throws. */
