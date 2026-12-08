@@ -363,7 +363,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {showEmailForm && (
         <div className="relative flex items-center">
           <div className="border-t border-studio-border w-full" />
-          <span className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-studio-panel">{t('auth.orEmail')}</span>
+          <span className="shrink-0 whitespace-nowrap px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-studio-panel">{t('auth.orEmail')}</span>
         </div>
         )}
 
