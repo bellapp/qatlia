@@ -47,12 +47,13 @@ test('atelier draws the sheet bands with planProfileWidth', () => {
   // Under the plan condition, called with the result, not its pieces.
   assert.match(SVG.slice(0, at), /\{isHandlePlanSheet\(result, activeSheetIndex\) && \(\s*<g\s*$/);
   const block = SVG.slice(at, SVG.indexOf('</g>', at));
-  assert.match(block, /x="0"/);
-  // The width is read from the plan once, then used by both bands.
+  // One band per side of the plan: the left one at x=0, the right one at the edge.
+  assert.match(block, /x=\{side === 'left' \? 0 : /);
+  // The width is read from the plan once, then used by every band.
   assert.equal((SOURCE.match(/planProfileWidth\(result\)/g) || []).length, 1);
   assert.match(SOURCE, /const planBandWidth = result \? planProfileWidth\(result\) : 0;/);
-  assert.match(block, /x=\{planSheetSize\.width - planBandWidth\}/);
-  assert.equal((block.match(/width=\{planBandWidth\}/g) || []).length, 2);
+  assert.match(block, /planSheetSize\.width - planBandWidth/);
+  assert.equal((block.match(/width=\{planBandWidth\}/g) || []).length, 1);
   assert.doesNotMatch(block, /1\.2/);
   // The strip on a handle piece stays 1.2 cm, the constant the PDF uses too.
   const strip = SVG.slice(SVG.indexOf('data-testid="piece-handle-strip"'));

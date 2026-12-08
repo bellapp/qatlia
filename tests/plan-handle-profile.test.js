@@ -31,16 +31,18 @@ test('the handle legend follows the computed plan too, not the panel card', () =
   assert.match(SOURCE, /import \{[^}]*\bisHandlePlanSheet\b[^}]*\} from '@\/lib\/cutting\/handle-panel'/);
 });
 
-test('the two bands sit at x=0 and at the right edge, as wide as the plan says, over the sheet height', () => {
+test('a band per side the plan says, at x=0 or at the right edge, as wide as the plan says, over the sheet height', () => {
   const at = SVG.indexOf('data-testid="sheet-handle-profile"');
   const block = SVG.slice(at, SVG.indexOf('</g>', at));
-  assert.match(block, /x="0"/);
+  // One rect per side of planHandleSides: left at x=0, right at the right edge.
+  assert.match(block, /planHandleSides\(result, activeSheetIndex\)\.map\(\(side\) =>/);
+  assert.match(block, /x=\{side === 'left' \? 0 : /);
   // planBandWidth is planProfileWidth(result), read once above the JSX.
   assert.match(SOURCE, /const planBandWidth = result \? planProfileWidth\(result\) : 0;/);
   // planSheetSize: the sheet as drawn (a half panel is smaller than the card's).
-  assert.match(block, /x=\{planSheetSize\.width - planBandWidth\}/);
-  assert.equal((block.match(/width=\{planBandWidth\}/g) || []).length, 2);
-  assert.equal((block.match(/height=\{planSheetSize\.height\}/g) || []).length, 2);
+  assert.match(block, /planSheetSize\.width - planBandWidth/);
+  assert.equal((block.match(/width=\{planBandWidth\}/g) || []).length, 1);
+  assert.equal((block.match(/height=\{planSheetSize\.height\}/g) || []).length, 1);
   assert.match(block, /#334155/);
   assert.match(block, /#94A3B8/);
   assert.match(block, /pointerEvents="none"/);

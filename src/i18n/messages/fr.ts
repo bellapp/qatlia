@@ -377,6 +377,8 @@ export const fr = {
       halfCutAria: 'Sens du demi-panneau',
       halfHorizontal: 'Horizontal',
       halfVertical: 'Vertical',
+      halfTwoHandles: '2 poignées',
+      halfOneHandle: '1 poignée',
       heightLabel: 'Hauteur (Y) — {unit}',
       widthLabel: 'Largeur (X) — {unit}',
       lengthLabel: 'Longueur ({unit})',

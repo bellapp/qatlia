@@ -140,12 +140,12 @@ test('HalfPanelChoice: a box, a group of two direction buttons with an icon and 
   assert.ok(!/scale-x/.test(src), 'no scale-x flip');
 });
 
-test('page.tsx shows the half panel box only on a plain 2D panel', () => {
+test('page.tsx shows the half panel box on a 2D panel (the J case is in half-panel-j-ui.test.js)', () => {
   const src = read('src/app/(site)/atelier/page.tsx');
   assert.match(src, /import \{ HalfPanelChoice \} from '@\/components\/atelier\/HalfPanelChoice'/);
   const use = src.indexOf('<HalfPanelChoice');
   assert.ok(use > 0, 'HalfPanelChoice is rendered');
-  assert.match(src.slice(use - 120, use), /\{cutMode !== '1d' && !activeSheet\.hasHandleProfile && \(\s*$/);
+  assert.match(src.slice(use - 120, use), /\{cutMode !== '1d' && \(\s*$/);
   const call = src.slice(use, src.indexOf('/>', use));
   assert.match(call, /sheet=\{activeSheet\}/);
   assert.match(call, /value=\{options\.halfLastPanel\}/);
