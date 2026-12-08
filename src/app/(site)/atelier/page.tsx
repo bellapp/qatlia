@@ -2958,6 +2958,7 @@ const commitPanelName = () => {
                       onSelect={(index) => setActiveSheetIndex(Math.max(0, Math.min(result.sheetsUsed - 1, index)))}
                       mode={result.cutMode === '1d' ? '1d' : '2d'}
                       marked={locatedSheets}
+                      halfIndex={result.halfPanel?.sheetIndex}
                     />
                   </div>
 
@@ -2981,6 +2982,19 @@ const commitPanelName = () => {
                       The two overlays belong to the frame: as absolute
                       children of the scrolling box they scrolled away with
                       the zoomed plan, taking the zoom-out button with them. */}
+                  {/* The half panel, said at the top of the plan: the readout
+                      at its bottom sits off-screen on a long plan (owner
+                      report, 2026-12-08). A band, not an overlay, so it never
+                      covers the measures drawn along the top edge. */}
+                  {result.halfPanel?.sheetIndex === activeSheetIndex && (
+                    <div data-testid="cut-plan-half-label" className="flex items-center gap-2 px-3 py-1.5 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900/60 text-[12px] font-bold text-amber-800 dark:text-amber-200">
+                      <span className="flex h-5 min-w-5 items-center justify-center rounded bg-amber-500 px-1 text-[12px] leading-none text-white" aria-hidden="true">½</span>
+                      <span>{t('atelier.plan.halfPanel')}</span>
+                      <span dir="ltr" className="font-mono font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                        {formatDisplayValue(planSheetSize.height, displayUnit)} × {formatDisplayValue(planSheetSize.width, displayUnit)} {displayUnit}
+                      </span>
+                    </div>
+                  )}
                   <div dir="ltr" data-testid="cut-plan-frame" className="relative">
                     {/* Zoom controls — floating instrument control, pinned to the
                         frame (not the toolbar) so it stays reachable while the

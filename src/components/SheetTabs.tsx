@@ -16,6 +16,8 @@ interface SheetTabsProps {
   mode: '1d' | '2d';
   /** « Voir sur le plan »: the panels holding the located piece get a small amber dot. */
   marked?: readonly number[];
+  /** The half panel the plan ends with, if any: its chip carries « ½ ». */
+  halfIndex?: number;
 }
 
 /**
@@ -34,7 +36,7 @@ export function sheetYield(wasteRate: number | undefined): number {
  * a phone. The chip carries only the number below `sm` and "Panneau N" above;
  * its accessible name is always the full label.
  */
-export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = [] }: SheetTabsProps) {
+export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = [], halfIndex }: SheetTabsProps) {
   const { t } = useLocale();
   const rowRef = useRef<HTMLDivElement>(null);
   const count = wasteRates.length;
@@ -84,7 +86,10 @@ export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = []
         {wasteRates.map((wasteRate, i) => {
           const usage = sheetYield(wasteRate);
           const active = i === activeIndex;
-          const label = t(labelKey, { index: i + 1 });
+          const isHalf = i === halfIndex;
+          const label = isHalf
+            ? `${t(labelKey, { index: i + 1 })} · ${t('atelier.plan.halfPanel')}`
+            : t(labelKey, { index: i + 1 });
           const isMarked = marked.includes(i);
           return (
             <button
@@ -92,6 +97,7 @@ export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = []
               type="button"
               data-sheet-tab={i}
               data-marked={isMarked ? 'true' : undefined}
+              data-half={isHalf ? 'true' : undefined}
               onClick={() => onSelect(i)}
               aria-label={isMarked ? `${label} · ${t('atelier.locate.tabMark')}` : label}
               aria-current={active ? 'true' : undefined}
@@ -104,7 +110,11 @@ export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = []
             >
               <span className="text-[11px] font-bold leading-none" aria-hidden="true">
                 <span className="sm:hidden" dir="ltr">{i + 1}</span>
-                <span className="hidden sm:inline">{label}</span>
+                <span className="hidden sm:inline">{t(labelKey, { index: i + 1 })}</span>
+                {/* The half panel, seen from the row without opening it. */}
+                {isHalf && (
+                  <span data-testid="sheet-tab-half" className="ms-1">½</span>
+                )}
                 {/* Amber, ringed so it still reads on the amber active chip. */}
                 {isMarked && (
                   <span
