@@ -298,17 +298,21 @@ export function handleHalfProfiles(cut: HalfCut): 'both' | 'left' {
 
 /**
  * The profile sides plan sheet `sheetIndex` keeps: none when it is not a handle
- * sheet, only the left one on the half panel cut vertically, both otherwise.
+ * sheet, only the left one on the half panel cut vertically or on a stock row
+ * that keeps a single profile (`handleProfiles` 'left', limited stock), both
+ * otherwise.
  */
 export function planHandleSides(
   result: {
     handleProfileWidth?: number | null;
     halfPanel?: { sheetIndex: number; cut: string } | null;
     placedPieces: ReadonlyArray<{ sheetIndex: number; handleSide?: HandleSide | null }>;
+    sheets?: ReadonlyArray<{ handleProfiles?: string | null }>;
   },
   sheetIndex: number,
 ): HandleSide[] {
   if (!isHandlePlanSheet(result, sheetIndex)) return [];
+  if (result.sheets?.[sheetIndex]?.handleProfiles === 'left') return ['left'];
   if (result.halfPanel?.sheetIndex === sheetIndex && result.halfPanel.cut === 'vertical') return ['left'];
   return ['left', 'right'];
 }

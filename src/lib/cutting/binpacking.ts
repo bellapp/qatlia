@@ -334,7 +334,11 @@ export interface SheetResult {
   stockIndex?: number;
   /** Limited stock only: this sheet is an extra stock row (see `Sheet.stockRow`). */
   stockRow?: boolean;
-  /** Limited stock on a handle panel (J) only: the handle profiles this sheet keeps, both on a main panel (see `Sheet.handleProfiles`). */
+  /**
+   * Limited stock on a handle panel (J) only: the handle profiles this sheet keeps,
+   * both on a main panel (see `Sheet.handleProfiles`). Absent on a sheet laid
+   * without its profiles (a stock entry opened for pieces without a handle).
+   */
   handleProfiles?: 'both' | 'left';
 }
 export interface MaterialStats { material: MaterialType; sheetsUsed: number; totalPieces: number; usedArea: number; wasteRate: number; }
@@ -421,10 +425,18 @@ export function repriceCostingInput(
     material: {
       ...input.material,
       sheets: input.material.sheets.map((line) => {
-        if (!sheet || !isThisSheet(line)) return line;
+        const isRowOfThisSheet = !!sheet && line.stockRow === true && line.widthCm !== undefined && line.heightCm !== undefined
+          && line.material === (sheet.material || 'mdf');
+        if (!sheet || !(isRowOfThisSheet || isThisSheet(line))) return line;
         const { color: _previousColor, ...rest } = line;
         void _previousColor;
         const color = sheet.color?.trim().slice(0, 60);
+        // A stock row of the list is priced by area from the main panel's price.
+        if (isRowOfThisSheet) {
+          const mainPrice = sheetPricing(sheet, undefined, prices.currency).value;
+          const price = stockRowPrice(mainPrice, sheet, { width: line.widthCm!, height: line.heightCm! });
+          return { ...rest, pricing: { mode: 'per_sheet', value: price }, ...(color ? { color } : {}) };
+        }
         const wholePricing = sheetPricing(sheet, undefined, prices.currency);
         const pricing: StockPricing = line.half === true
           ? { mode: 'per_sheet', value: halfPanelPrice(wholePricing.value) }
@@ -1607,12 +1619,12 @@ function buildSheetResult(sheet: Sheet, sheetIndex: number, defaultMaterial: Mat
 }
 
 /** A sheet of a limited stock plan says which stock entry it came from (see `reorderByStock`). */
-function withStockEntry(result: SheetResult, panel: FiniteStockPanel): SheetResult {
+function withStockEntry(result: SheetResult, panel: FiniteStockPanel, keepsProfiles = true): SheetResult {
   return {
     ...result,
     stockIndex: panel.stockIndex,
     ...(panel.sheet.stockRow ? { stockRow: true } : {}),
-    ...(panel.sheet.hasHandleProfile ? { handleProfiles: profilesOf(panel.sheet) } : {}),
+    ...(keepsProfiles && panel.sheet.hasHandleProfile ? { handleProfiles: profilesOf(panel.sheet) } : {}),
   };
 }
 
@@ -3049,7 +3061,8 @@ function walkLimitedHandleStock(
       continue;
     }
     noHandle = extra.unplacedPieces;
-    sheets.push(withStockEntry(extra.sheets[0], panel));
+    // Laid without its profiles (they are ripped off): no handle band on this sheet.
+    sheets.push(withStockEntry(extra.sheets[0], panel, false));
     position += 1;
   }
 

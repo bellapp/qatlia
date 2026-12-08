@@ -99,6 +99,18 @@ test('pieces without a handle fill the J sheets, then unused stock entries, neve
   assert.ok(r.unplacedPieces.every((u) => u.unplacedReasonCode === 'no_stock_left'));
 });
 
+test('J limits: a stock entry opened for pieces without a handle keeps no handle profiles', () => {
+  const r = optimizeCutting2D([...handlePieces(1), ...noHandlePieces(30)], [{ ...J_MAIN, quantity: 2 }, J_ROW_LEFT], { stockLimits: true });
+  const bare = r.sheets.filter((s) => !s.pieces.some((p) => p.handleSide));
+  assert.ok(bare.length > 0, 'not vacuous: a sheet holds no handle piece');
+  for (const sheet of bare) {
+    assert.equal(typeof sheet.stockIndex, 'number');
+    assert.equal(sheet.handleProfiles, undefined);
+  }
+  const withHandle = r.sheets.filter((s) => s.pieces.some((p) => p.handleSide));
+  assert.ok(withHandle.length > 0 && withHandle.every((s) => s.handleProfiles !== undefined), 'a sheet with handle pieces keeps its profiles');
+});
+
 test('J limited plan order and numbering follow the stock list', () => {
   const r = optimizeCutting2D(mixedHandleJob(), [J_MAIN, J_ROW_BOTH, J_ROW_LEFT], { stockLimits: true });
   const order = r.sheets.map((s) => s.stockIndex);

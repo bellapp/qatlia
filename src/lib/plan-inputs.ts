@@ -52,6 +52,9 @@ export function planInputsKey({ pieces, sheets, options, cutMode }: PlanInputs):
     // profile; since then it is the second. Only on a handle panel, so such a
     // plan (saved in a draft) reads as outdated and a project without one keeps its key.
     ...(s.hasHandleProfile ? ['handleAlongWidth'] : []),
+    // Limited stock (« Quantité panneaux »): the quantity, whether it is a row of
+    // the list, and the profiles it keeps. Only then, so today's key is unchanged.
+    ...(options.stockLimits ? ['limits', s.quantity ?? 'any', !!s.stockRow, s.handleProfiles ?? ''] : []),
   ]);
   const optionKey = [
     options.kerfWidth, !!options.singleSheetOnly, !!options.considerMaterial, !!options.edgeBanding, !!options.grainDirection,
@@ -59,6 +62,8 @@ export function planInputsKey({ pieces, sheets, options, cutMode }: PlanInputs):
     options.laborPricing ?? null,
     // Only when ticked: the key of a project without a half panel does not change.
     ...(options.halfLastPanel ? ['half', options.halfLastPanel] : []),
+    // Only when true: the key of a run without limits does not change.
+    ...(options.stockLimits ? ['stockLimits'] : []),
   ];
   return digest(JSON.stringify([pieceKeys.sort(), sheetKeys, optionKey, cutMode]));
 }
