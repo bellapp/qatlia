@@ -12,6 +12,7 @@
 // imports this module, a runtime import back would be a cycle).
 
 import type { EdgeBandingConfig } from './binpacking';
+import type { HalfCut } from './half-panel';
 
 export type HandleSide = 'left' | 'right';
 
@@ -274,6 +275,31 @@ export function isHandlePlanSheet(
 ): boolean {
   if (hasPlanProfileWidth(result.handleProfileWidth)) return true;
   return result.placedPieces.some((p) => p.sheetIndex === sheetIndex && !!p.handleSide);
+}
+
+/**
+ * Which profiles a half panel keeps: a horizontal cut (across the height) leaves
+ * both, a vertical cut (along it) leaves only the left one.
+ */
+export function handleHalfProfiles(cut: HalfCut): 'both' | 'left' {
+  return cut === 'vertical' ? 'left' : 'both';
+}
+
+/**
+ * The profile sides plan sheet `sheetIndex` keeps: none when it is not a handle
+ * sheet, only the left one on the half panel cut vertically, both otherwise.
+ */
+export function planHandleSides(
+  result: {
+    handleProfileWidth?: number | null;
+    halfPanel?: { sheetIndex: number; cut: string } | null;
+    placedPieces: ReadonlyArray<{ sheetIndex: number; handleSide?: HandleSide | null }>;
+  },
+  sheetIndex: number,
+): HandleSide[] {
+  if (!isHandlePlanSheet(result, sheetIndex)) return [];
+  if (result.halfPanel?.sheetIndex === sheetIndex && result.halfPanel.cut === 'vertical') return ['left'];
+  return ['left', 'right'];
 }
 
 /**
