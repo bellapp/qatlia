@@ -13,6 +13,7 @@ import {
   buildProjectUnitPersistenceMetadata,
 } from '@/lib/units';
 import type { ScanSheet } from './scan-sheets';
+import type { StockRow } from '@/lib/cutting/stock-rows';
 
 export interface PersistedProjectPayloadInput {
   name: string;
@@ -29,6 +30,8 @@ export interface PersistedProjectPayloadInput {
   pieces: Piece[];
   options: OptimizationOptions;
   result: OptimizationResult;
+  /** The other panels in stock (« Quantité panneaux »), kept apart from `sheets` even when hidden. */
+  stockRows?: StockRow[];
   /**
    * The artisan's display unit at save time, and whether this record still
    * traces back to a legacy (pre-metadata) save. Geometry above always
@@ -50,6 +53,8 @@ export interface PersistedProjectPayload extends ProjectUnitPersistenceMetadata 
   pieces: Piece[];
   options: OptimizationOptions;
   result: OptimizationResult;
+  /** Present only when the list has a line. */
+  stockRows?: StockRow[];
 }
 
 /**
@@ -70,6 +75,7 @@ export function buildPersistedProjectPayload(
     pieces: input.pieces,
     options: input.options,
     result: input.result,
+    ...(input.stockRows && input.stockRows.length > 0 ? { stockRows: input.stockRows } : {}),
     ...buildProjectUnitPersistenceMetadata(input.displayUnit, input.migratedFromLegacyUnit),
   };
 }

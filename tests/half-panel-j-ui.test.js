@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { loadTsModule } = require('./helpers/load-ts-module');
 
-// « Débitage avec demi-panneau » on a J handle panel: the box is there, the icon
-// draws the profile bands, the button says how many handles the half keeps, and
-// the plan draws one band per profile the sheet carries.
+// « Débitage avec demi-panneau » on a J handle panel: the box is gone from the
+// atelier (« Quantité panneaux » replaced it); the handle texts and the icon
+// geometry stay, and the plan draws one band per profile the sheet carries.
 // Source-text assertions, like tests/half-panel-ui.test.js.
 
 const ROOT = path.resolve(__dirname, '..');
@@ -31,41 +31,14 @@ test('the two handle texts exist in fr, en and ar', () => {
   }
 });
 
-test('page.tsx shows the box on every 2D panel, J included, and passes hasHandleProfile', () => {
+test('the atelier no longer renders HalfPanelChoice, on a J panel either', () => {
   const src = read('src/app/(site)/atelier/page.tsx');
-  const use = src.indexOf('<HalfPanelChoice');
-  assert.ok(use > 0, 'HalfPanelChoice is rendered');
-  const before = src.slice(use - 120, use);
-  assert.match(before, /\{cutMode !== '1d' && \(\s*$/);
-  assert.ok(!/hasHandleProfile/.test(before), 'no condition on the J handle');
-  assert.ok(!src.includes('not yet\n                  for a J handle panel'), 'the « not yet for a J » comment is gone');
-  assert.ok(!/not yet\s+for a J handle panel/.test(src), 'the « not yet for a J » comment is gone');
-  const call = src.slice(use, src.indexOf('/>', use));
-  assert.match(call, /sheet=\{activeSheet\}/);
+  assert.ok(!src.includes('<HalfPanelChoice'), 'the box is gone');
+  // A J panel gets the stock list instead: each line names its handles (tests/stock-rows-ui.test.js).
+  assert.match(src, /<StockRows/);
 });
 
-test('HalfPanelChoice: ticking gives vertical on a J panel too, no J-specific default', () => {
-  const src = read('src/components/atelier/HalfPanelChoice.tsx');
-  assert.match(src, /onChange\(e\.target\.checked \? 'vertical' : undefined\)/);
-  assert.match(src, /hasHandleProfile\?: boolean/);
-});
-
-test('HalfPanelChoice: on a J panel the button names the handles and the size comes from halfPanelSize', () => {
-  const src = read('src/components/atelier/HalfPanelChoice.tsx');
-  assert.match(src, /atelier\.stock\.halfTwoHandles/);
-  assert.match(src, /atelier\.stock\.halfOneHandle/);
-  assert.match(src, /sheet\.hasHandleProfile/);
-  assert.match(src, /cut === 'horizontal' \? 'atelier\.stock\.halfTwoHandles' : 'atelier\.stock\.halfOneHandle'/);
-  assert.match(src, /halfPanelSize\(sheet, cut\)/);
-  // The icon stays geometry: never mirrored in RTL.
-  assert.ok(!/rtl:/.test(src), 'no rtl: variant');
-  assert.ok(!/scale-x/.test(src), 'no scale-x flip');
-});
-
-test('HalfPanelChoice: the J icon is drawn at the typed proportion, with the profile bands', () => {
-  const src = read('src/components/atelier/HalfPanelChoice.tsx');
-  assert.match(src, /halfIconGeometry\(sheet, cut\)/);
-  assert.match(src, /geometry\.bands\.map\(/);
+test('the J half icon is drawn at the typed proportion, with the profile bands', () => {
   const { halfIconGeometry } = loadTsModule('src/components/atelier/half-icon-geometry.ts');
   // Plain panel: standing up, as before.
   const plain = halfIconGeometry({ width: 278, height: 208 }, 'vertical');

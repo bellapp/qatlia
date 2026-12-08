@@ -31,9 +31,31 @@ export function stockRowPrice(
   return roundCurrency((mainPrice * (row.width * row.height)) / (main.width * main.height));
 }
 
-function withoutQuantity(sheet: Sheet): Sheet {
+/** The panel without a quantity: as many as needed. The atelier's default panel starts so. */
+export function withoutQuantity(sheet: Sheet): Sheet {
   const { quantity: _quantity, ...rest } = sheet;
+  void _quantity;
   return rest;
+}
+
+/**
+ * A quantity as typed: an integer from 1 to 100, or `null` when the field is
+ * empty (no limit on the main panel). Anything else is `'invalid'`, and the
+ * field goes back to its previous value.
+ */
+export function parseStockQuantity(raw: string): number | null | 'invalid' {
+  const text = raw.trim();
+  if (text === '') return null;
+  if (!/^\d+$/.test(text)) return 'invalid';
+  const value = Number(text);
+  return value >= 1 && value <= MAX_ROW_QUANTITY ? value : 'invalid';
+}
+
+/** A new line of the list: the main panel halved along its width, one of it, an id no line has. */
+export function newStockRow(main: { width: number; height: number }, rows: readonly StockRow[]): StockRow {
+  const taken = rows.map((row) => Number(/^row-(\d+)$/.exec(row.id)?.[1] ?? 0));
+  const next = Math.max(0, ...taken) + 1;
+  return { id: `row-${next}`, width: main.width / 2, height: main.height, quantity: 1 };
 }
 
 // What a row takes from the main panel; a key the panel does not have is not set.

@@ -106,7 +106,9 @@ test('the history reopens a project with no saved data through restoreSeedFromRo
   const fs = require('node:fs');
   const path = require('node:path');
   const atelier = fs.readFileSync(path.resolve('src/app/(site)/atelier/page.tsx'), 'utf8');
-  assert.match(atelier, /if \(parsed\.sheet\) setSheets\(\[restoreSheet\(parsed\.sheet\)\]\);/);
+  // The single `sheet` of such a seed is the main panel when there is no `sheets` list (restoreStock).
+  assert.match(atelier, /restoreStock\(\{\s*sheet: parsed\.sheet,/);
+  assert.match(atelier, /if \(stock\.main\) setSheets\(\[restoreSheet\(stock\.main\)\]\);/);
   assert.match(atelier, /typeof parsed\.projectName === 'string' && parsed\.projectName\.trim\(\)/);
 });
 

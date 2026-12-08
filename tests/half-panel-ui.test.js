@@ -4,8 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { loadTsModule } = require('./helpers/load-ts-module');
 
-// « Débitage avec demi-panneau » on screen: the box and the choice of direction
-// on the panel card, the half on the plan, the count and the price detail.
+// « Débitage avec demi-panneau » on screen: the box is gone from the panel card
+// (« Quantité panneaux » replaced it); a saved plan with a half still shows it
+// on the plan, in the count and in the price detail.
 // Source-text assertions, like tests/panel-handle-profile-ui.test.js.
 
 const ROOT = path.resolve(__dirname, '..');
@@ -113,56 +114,16 @@ test('panelCountLabel counts the half with the real catalogs', () => {
   assert.equal(label('ar', 1, true), 'نص لوح');
 });
 
-test('HalfPanelChoice: a box, a group of two direction buttons with an icon and the half size', () => {
-  const src = read('src/components/atelier/HalfPanelChoice.tsx');
-  assert.match(src, /type="checkbox"/);
-  assert.match(src, /checked=\{value !== undefined\}/);
-  assert.match(src, /aria-label=\{t\('atelier\.stock\.halfToggleAria'\)\}/);
-  assert.match(src, /t\('atelier\.stock\.halfToggle'\)/);
-  // Ticked, the default direction is vertical; unticked, the option goes (undefined, never null).
-  assert.match(src, /onChange\(e\.target\.checked \? 'vertical' : undefined\)/);
-  assert.ok(!/\bnull\b/.test(src), 'the option is never set to null');
-  assert.match(src, /role="group"/);
-  assert.match(src, /aria-label=\{t\('atelier\.stock\.halfCutAria'\)\}/);
-  assert.match(src, /<button/);
-  assert.match(src, /aria-pressed=\{value === cut\}/);
-  assert.match(src, /atelier\.stock\.halfHorizontal/);
-  assert.match(src, /atelier\.stock\.halfVertical/);
-  assert.match(src, /aria-label=\{label\}/);
-  assert.match(src, /title=\{label\}/);
-  assert.match(src, /<svg/);
-  assert.match(src, /halfPanelSize\(sheet, cut\)/);
-  assert.match(src, /formatDisplayValue\(/);
-  assert.match(src, /dir="ltr"/);
-  assert.match(src, /bg-brand-400 text-slate-950/);
-  // The icon is geometry: never mirrored in RTL.
-  assert.ok(!/rtl:/.test(src), 'no rtl: variant');
-  assert.ok(!/scale-x/.test(src), 'no scale-x flip');
-});
-
-test('page.tsx shows the half panel box on a 2D panel (the J case is in half-panel-j-ui.test.js)', () => {
+// « Quantité panneaux » replaced the box (2026-12-08): a half is a line of the
+// stock list. Old plans with a half still show it (tests below).
+test('the atelier no longer renders HalfPanelChoice, and drops a saved half option', () => {
   const src = read('src/app/(site)/atelier/page.tsx');
-  assert.match(src, /import \{ HalfPanelChoice \} from '@\/components\/atelier\/HalfPanelChoice'/);
-  const use = src.indexOf('<HalfPanelChoice');
-  assert.ok(use > 0, 'HalfPanelChoice is rendered');
-  assert.match(src.slice(use - 120, use), /\{cutMode !== '1d' && \(\s*$/);
-  const call = src.slice(use, src.indexOf('/>', use));
-  assert.match(call, /sheet=\{activeSheet\}/);
-  assert.match(call, /value=\{options\.halfLastPanel\}/);
-  assert.match(call, /displayUnit=\{displayUnit\}/);
-  // After the J handle row.
-  assert.ok(use > src.indexOf("t('atelier.stock.handleToggle')"));
-});
-
-test('page.tsx drops the half option key when unticked, and a stored non-direction value', () => {
-  const src = read('src/app/(site)/atelier/page.tsx');
-  const use = src.indexOf('<HalfPanelChoice');
-  const call = src.slice(use, src.indexOf('/>', use));
-  // The key is taken out, never left as undefined or null.
-  assert.match(call, /halfLastPanel: _previousHalf/);
-  // Restored drafts and the request go through optionsWithoutStockOverride: it keeps only a real direction.
+  assert.ok(!src.includes('<HalfPanelChoice'), 'the box is gone');
+  assert.ok(!src.includes('HalfPanelChoice'), 'not imported either');
+  // Restored drafts and the request go through optionsWithoutStockOverride: the half option never comes back.
   const helper = src.slice(src.indexOf('const optionsWithoutStockOverride'), src.indexOf('Vision extraction returns raw'));
-  assert.match(helper, /isHalfCut\(/);
+  assert.match(helper, /halfLastPanel: _half/);
+  assert.ok(!/isHalfCut\(/.test(helper));
 });
 
 test('the plan draws the sheet of the plan, not the panel card', () => {
@@ -191,7 +152,7 @@ test('the plan draws the sheet of the plan, not the panel card', () => {
   assert.match(config, /xs: '400px'/);
 });
 
-test('page.tsx counts the half, names the unplaced reason, the hint and the half price line', () => {
+test('page.tsx counts the half, names the unplaced reason and the half price line of an old plan', () => {
   const src = read('src/app/(site)/atelier/page.tsx');
   assert.ok(!src.includes("tn('atelier.cost.sheetsCount', result.sheetsUsed)"));
   const counts = src.match(/panelCountLabel\(t, tn, 'atelier\.cost\.sheetsCount', result\.sheetsUsed, !!result\.halfPanel\)/g) || [];
@@ -200,6 +161,7 @@ test('page.tsx counts the half, names the unplaced reason, the hint and the half
   // The sheets tile: « ½ » alone, or « 3½ ».
   assert.match(src, /`\$\{[^`]*whole[^`]*\}½`/);
   assert.match(src, /u\.unplacedReasonCode === 'half_panel'[\s\S]{0,80}t\('atelier\.unplaced\.halfPanel'\)/);
-  assert.match(src, /result\.unplacedPieces\.some\(\(u\) => u\.unplacedReasonCode === 'half_panel'\)[\s\S]{0,300}t\('atelier\.unplaced\.halfPanelHint'\)/);
+  // The hint said to untick the box, which is gone: no longer shown.
+  assert.ok(!src.includes("t('atelier.unplaced.halfPanelHint')"));
   assert.match(src, /panel\.half \? t\('atelier\.cost\.detail\.halfPanel'\) : t\('atelier\.cost\.detail\.panel'\)/);
 });

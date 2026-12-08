@@ -15,6 +15,7 @@ import { isOwnScanPath } from './scan-image';
 import { SCAN_THUMB_MAX_CHARS, sanitizeScanThumb } from './scan-thumb';
 import { isUuid } from '@/lib/billing/grant';
 import { sanitizeScanSheets, type ScanSheet } from './scan-sheets';
+import { restoreStock, type StockRow } from '@/lib/cutting/stock-rows';
 
 export { SCAN_THUMB_MAX_CHARS, sanitizeScanThumb };
 
@@ -54,6 +55,8 @@ export interface ProjectHistoryMetadata {
   /** The scan group the project's photos were read in (migration 018). */
   scanGroup?: string;
   sheets?: unknown[];
+  /** The other panels in stock (« Quantité panneaux »): well-formed lines only, 20 at most. */
+  stockRows?: StockRow[];
 }
 
 /**
@@ -78,5 +81,7 @@ export function pickProjectHistoryMetadata(body: unknown, ownerId?: string): Pro
   if (isUuid(source.scanGroup)) metadata.scanGroup = source.scanGroup as string;
   const sheets = sanitizeSheets(source.sheets);
   if (sheets) metadata.sheets = sheets;
+  const stockRows = restoreStock({ stockRows: source.stockRows }).rows;
+  if (stockRows.length > 0) metadata.stockRows = stockRows;
   return metadata;
 }
