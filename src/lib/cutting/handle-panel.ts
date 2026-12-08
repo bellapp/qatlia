@@ -18,7 +18,13 @@ export type HandleSide = 'left' | 'right';
 
 /** As laid: height runs along the panel height (the piece's second measure), width across (its first). */
 export interface HandleItem { id: string; height: number; width: number }
-export interface HandleSheetSpec { width: number; height: number; kerf: number; margin: number }
+/**
+ * The profiles a sheet carries: both (a whole panel, a half cut across), or the
+ * left one only (a half cut along the height, see `handleHalfProfiles`).
+ */
+export type HandleProfiles = 'both' | 'left';
+/** `profiles` absent: both. */
+export interface HandleSheetSpec { width: number; height: number; kerf: number; margin: number; profiles?: HandleProfiles }
 export interface HandlePlacement { id: string; x: number; y: number; width: number; height: number; side: HandleSide }
 export interface HandleRect { x: number; y: number; width: number; height: number }
 /** 'vertical' = a saw line parallel to the panel height. */
@@ -70,18 +76,20 @@ export function handleProfileWidthOf(sheet: { width: number; handleProfileWidth?
  * rect clear of both profiles is returned as is; one left empty is dropped.
  * `source` is the rect it came from, `clippedLeft` / `clippedRight` whether
  * that side moved (each costs a rip to free its profile), `clipped` either.
+ * With the left profile only (`profiles: 'left'`), the right side is never cut.
  */
 export function clipToProfileZone(
   rects: HandleRect[],
-  spec: { width: number; profileWidth: number; kerf: number },
+  spec: { width: number; profileWidth: number; kerf: number; profiles?: HandleProfiles },
 ): { rect: HandleRect; source: HandleRect; clipped: boolean; clippedLeft: boolean; clippedRight: boolean }[] {
   const { width, profileWidth: p, kerf } = spec;
+  const rightProfile = spec.profiles !== 'left';
   const out: { rect: HandleRect; source: HandleRect; clipped: boolean; clippedLeft: boolean; clippedRight: boolean }[] = [];
   for (const source of rects) {
     let left = source.x;
     let right = source.x + source.width;
     const clippedLeft = left < p - 1e-9;
-    const clippedRight = right > width - p + 1e-9;
+    const clippedRight = rightProfile && right > width - p + 1e-9;
     if (clippedLeft) left = p + kerf;
     if (clippedRight) right = width - p - kerf;
     if (right - left <= EPS) continue;
@@ -235,10 +243,13 @@ export function layoutHandleSheets(
   const free = buildBands(fitting, usableHeight, sheet.kerf)
     .sort((a, b) => b.width - a.width);
 
+  // With the left profile only, a sheet holds one band, against x = 0.
   const sheets: HandleSheetLayout[] = [];
   while (free.length > 0 && sheets.length < maxSheets) {
     const left = free.shift() as Band;
-    const rightIndex = free.findIndex((b) => left.width + sheet.kerf + b.width <= sheet.width + EPS);
+    const rightIndex = sheet.profiles === 'left'
+      ? -1
+      : free.findIndex((b) => left.width + sheet.kerf + b.width <= sheet.width + EPS);
     const right = rightIndex >= 0 ? free.splice(rightIndex, 1)[0] : null;
     sheets.push(buildSheet(left, right, sheet));
   }

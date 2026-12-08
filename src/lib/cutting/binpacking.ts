@@ -10,7 +10,7 @@ import {
   type EdgeSegmentCostLine,
 } from '@/lib/costing';
 import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
-import { clipToProfileZone, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleSide } from '@/lib/cutting/handle-panel';
+import { clipToProfileZone, handleHalfProfiles, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleProfiles, type HandleSide } from '@/lib/cutting/handle-panel';
 import { HALF_CUTS, halfPanelPrice, halfPanelSize, isHalfCut, type HalfCut } from '@/lib/cutting/half-panel';
 
 // Single source of truth for supported material types, shared by the API
@@ -2438,6 +2438,11 @@ function handlePieceAsRead(item: ExpandedPiece): ExpandedPiece {
   return { ...item, height: item.originalHeight, width: item.originalWidth };
 }
 
+/** The profiles a handle sheet keeps: a half reads it from its cut, a whole panel has both. */
+function profilesOf(sheet: Sheet): HandleProfiles {
+  return sheet.half ? handleHalfProfiles(sheet.half) : 'both';
+}
+
 // Handle panel (panneau à poignée intégrée J): every piece with a handle lies
 // against one of the two profiled edges, in two bands per sheet (see
 // handle-panel.ts). The plan search and the priority options do not apply to
@@ -2450,7 +2455,7 @@ function layOutHandlePieces(
   // Laid out by position in `items`, so two pieces sharing an id stay apart.
   const layout = layoutHandleSheets(
     items.map(({ height, width }, index) => ({ id: String(index), height, width })),
-    { width: sheet.width, height: sheet.height, kerf: Math.max(0, sheet.kerf || 0), margin: Math.max(0, sheet.margin || 0) },
+    { width: sheet.width, height: sheet.height, kerf: Math.max(0, sheet.kerf || 0), margin: Math.max(0, sheet.margin || 0), profiles: profilesOf(sheet) },
     options.singleSheetOnly ? 1 : Number.POSITIVE_INFINITY,
   );
   let pieceNumber = 1;
@@ -2514,7 +2519,7 @@ function fillHandleSheetFreeZones(
 ): { sheet: SheetResult; remaining: ExpandedPiece[] } | null {
   const kerf = Math.max(0, sheet.kerf || 0);
   const margin = Math.max(0, sheet.margin || 0);
-  const zones = clipToProfileZone(laidFreeRects, { width: sheet.width, profileWidth, kerf })
+  const zones = clipToProfileZone(laidFreeRects, { width: sheet.width, profileWidth, kerf, profiles: profilesOf(sheet) })
     .map((zone) => {
       const top = Math.max(zone.rect.y, margin);
       const bottom = Math.min(zone.rect.y + zone.rect.height, sheet.height - margin);
@@ -2565,7 +2570,8 @@ function fillHandleSheetFreeZones(
  * out by the ordinary plan search on a virtual panel W − 2 (p + kerf) wide,
  * margin on its four sides, then moved back by p + kerf onto the real panel.
  * Each extra sheet counts the two profile rips over its whole height; the
- * profiles are not offcuts.
+ * profiles are not offcuts. A sheet with the left profile only (a half cut
+ * lengthwise) loses that one: W − (p + kerf) wide, one rip.
  */
 function layOutExtraNoHandleSheets(
   items: ExpandedPiece[],
@@ -2578,7 +2584,8 @@ function layOutExtraNoHandleSheets(
 ): PlanCandidate {
   const kerf = Math.max(0, sheet.kerf || 0);
   const offset = profileWidth + kerf;
-  const virtualWidth = sheet.width - 2 * offset;
+  const profileCount = profilesOf(sheet) === 'left' ? 1 : 2;
+  const virtualWidth = sheet.width - profileCount * offset;
   if (items.length === 0 || virtualWidth <= 1e-9) {
     return { sheets: [], placedPieces: [], unplacedPieces: items, totalAreaUsed: 0, totalAreaAvailable: 0 };
   }
@@ -2592,8 +2599,7 @@ function layOutExtraNoHandleSheets(
     offcuts: s.offcuts.map((offcut) => ({ ...offcut, x: offcut.x + offset })),
     // Ids are given again by `renumberPlan` below.
     cuts: [
-      { id: '', sheetIndex: s.index, axis: 'vertical' as const, lengthCm: sheet.height },
-      { id: '', sheetIndex: s.index, axis: 'vertical' as const, lengthCm: sheet.height },
+      ...Array.from({ length: profileCount }, () => ({ id: '', sheetIndex: s.index, axis: 'vertical' as const, lengthCm: sheet.height })),
       ...s.cuts,
     ],
     wasteRate: fullArea > 0 ? Math.round((1 - s.usedArea / fullArea) * 1000) / 10 : 0,
