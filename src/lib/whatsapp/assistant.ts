@@ -6,10 +6,12 @@
  * never quote a price or a promise the product does not make. The model is
  * reached through OpenRouter, like the photo scan.
  *
- * Pure-ish module: no env reads (the key and model come in as arguments);
+ * Pure-ish module: no env reads (the key and model come in as arguments),
+ * except the owner alert on a key out of credit (`onCreditRefused`);
  * `fetchImpl` defaults to the global fetch so tests can stub the network.
  */
 
+import { isCreditRefusal, reportCreditRefusal } from '@/lib/alerts/owner-alert';
 import { CREDIT_PACKS, formatMAD } from '@/lib/billing/catalog';
 import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, SIGNUP_FREE_CREDITS, VISION_CREDIT_COST } from '@/lib/billing/policy';
 import { fr } from '@/i18n/messages/fr';
@@ -225,8 +227,11 @@ export async function askAssistant(input: {
   freeTry?: boolean;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** OpenRouter refused for credit; default: the owner is told (owner-alert.ts). */
+  onCreditRefused?: () => Promise<void>;
 }): Promise<AssistantReply | null> {
   const fetchImpl = input.fetchImpl ?? fetch;
+  const onCreditRefused = input.onCreditRefused ?? (() => reportCreditRefusal('assistant WhatsApp'));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? ASSISTANT_TIMEOUT_MS);
 
@@ -287,6 +292,7 @@ export async function askAssistant(input: {
   async function readReply(res: Response): Promise<AssistantReply | null | 'cut'> {
     if (!res.ok) {
       console.error(`[whatsapp] assistant: OpenRouter answered ${res.status}`);
+      if (isCreditRefusal(res.status, await res.text().catch(() => ''))) await onCreditRefused();
       return null;
     }
 

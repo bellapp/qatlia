@@ -309,6 +309,9 @@ export async function handlePhoto(input: {
     }
     if (answer.status === 'unreadable') return await fail('read unreadable');
     // Out of time, refused or no provider: nothing to do with the photo. httpStatus 0 is out of time.
+    // Refused for credit (09/12/2026, the key spent): a read again is refused too,
+    // and its failure followed « je la relis » within a second. One text; the owner is told.
+    if (answer.status === 'error' && answer.creditRefused) return await fail('read refused: credit', PHOTO_COPY.ourFault[lang]);
     if (answer.status === 'error') {
       return await failOurs(answer.httpStatus === 0 ? 'read timeout' : `read http ${answer.httpStatus}`);
     }

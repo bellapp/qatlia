@@ -188,6 +188,15 @@ test('classifyPhoto: a list, an unknown kind, a failure or no key give null, nev
   assert.equal(none.bodies.length, 0);
 });
 
+// 09/12/2026: « Key limit exceeded (total limit) », answered 403 for every read.
+test('a key out of credit : error, marked creditRefused', async () => {
+  const body = JSON.stringify({ error: { message: 'Key limit exceeded (total limit). $10.00 of $10.00 used; does not reset.', code: 403 } });
+  const { result } = await read(null, {}, { status: 403, rawBody: body });
+  assert.deepEqual(result, { status: 'error', rateLimited: false, httpStatus: 403, creditRefused: true });
+  const { result: payment } = await read(null, {}, { status: 402, rawBody: JSON.stringify({ error: { message: 'Insufficient credits' } }) });
+  assert.equal(payment.creditRefused, true);
+});
+
 test('upstream rate limit, as the site has always told it (the body says so) : error, rateLimited', async () => {
   const { result } = await read(null, undefined, { status: 429, rawBody: 'code 429: too many requests' });
   assert.deepEqual(result, { status: 'error', rateLimited: true, httpStatus: 429 });

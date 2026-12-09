@@ -11,6 +11,7 @@
  */
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { checkOpenRouterBalance } from '@/lib/alerts/owner-alert';
 import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig, lateCheckMs, type WhatsAppConfig } from '@/lib/whatsapp/config';
 import { verifySignature } from '@/lib/whatsapp/signature';
@@ -759,6 +760,10 @@ export async function POST(request: Request): Promise<Response> {
       console.error('[whatsapp] event failed', describeError(error));
     }
   }
+
+  // At most once an hour, after the messages are answered: the owner is told
+  // before the OpenRouter key runs out (09/12/2026, spent without warning).
+  await checkOpenRouterBalance({ db });
 
   return ok();
 }

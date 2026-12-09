@@ -12,6 +12,7 @@
  * was the photo a drawing of the furniture, or the furniture itself?
  */
 
+import { isCreditRefusal, reportCreditRefusal } from '@/lib/alerts/owner-alert';
 import { isPlaceholder } from '@/lib/billing/config';
 import { edgesFromCounts } from '@/lib/pieces/edge-marks';
 import type { EdgeBandingConfig } from '@/lib/cutting/binpacking';
@@ -56,7 +57,19 @@ export type ReadResult =
   | { status: 'ok'; pieces: ReadPiece[]; sheet: ReadSheet | null; diag?: ReadDiag }
   | { status: 'unreadable'; diag?: ReadDiag }
   | { status: 'unavailable' }
-  | { status: 'error'; rateLimited: boolean; httpStatus: number; diag?: ReadDiag };
+  /** `creditRefused`: OpenRouter refused for lack of credit (owner-alert.ts); reading again cannot help. */
+  | { status: 'error'; rateLimited: boolean; httpStatus: number; creditRefused?: true; diag?: ReadDiag };
+
+/**
+ * The provider's refusal: rate limited as the site has always told it, and,
+ * for a key out of credit, marked and reported to the owner.
+ */
+async function refusal(status: number, errText: string, what: string): Promise<Extract<ReadResult, { status: 'error' }>> {
+  const result = { status: 'error' as const, rateLimited: errText.includes('rate limit') || errText.includes('429'), httpStatus: status };
+  if (!isCreditRefusal(status, errText)) return result;
+  await reportCreditRefusal(what);
+  return { ...result, creditRefused: true };
+}
 
 export const SYSTEM_PROMPT = `Tu es un expert en lecture de fiches de débit pour menuisiers et artisans.
 Tu dois analyser attentivement l'image et extraire les dimensions EXACTES de chaque ligne sous la convention : HAUTEUR (Y) × LARGEUR (X) = QUANTITÉ en CENTIMÈTRES (cm).
@@ -340,10 +353,7 @@ export async function readCutList(
   if (!res.ok) {
     const errText = await res.text();
     console.error('Vision API error:', errText);
-    return withDiag(
-      { status: 'error', rateLimited: errText.includes('rate limit') || errText.includes('429'), httpStatus: res.status },
-      { category: 'http', httpStatus: res.status },
-    );
+    return withDiag(await refusal(res.status, errText, 'lecture des fiches'), { category: 'http', httpStatus: res.status });
   }
 
   // The headers can come long before the body: the deadline may fall here too.
@@ -430,7 +440,7 @@ export async function readTypedCutList(text: string, options: { timeoutMs?: numb
   }
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    return { status: 'error', rateLimited: errText.includes('rate limit') || errText.includes('429'), httpStatus: res.status };
+    return refusal(res.status, errText, 'mesures tapées');
   }
   const data = await res.json().catch(() => null);
   const parsed = extractJson(data?.choices?.[0]?.message?.content || '');

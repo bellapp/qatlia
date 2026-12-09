@@ -793,6 +793,18 @@ for (const read of [{ status: 'error', rateLimited: false, httpStatus: 0 }, { st
   });
 }
 
+// 09/12/2026: the OpenRouter key was spent. Every read was refused at once,
+// read again, refused again: « القراية طوّلات » and « ما قدرتش نقرا » one second apart.
+test('a read refused for credit is not read again : one failed text only', async () => {
+  reset();
+  state.read = { status: 'error', rateLimited: false, httpStatus: 403, creditRefused: true };
+  assert.equal(await runWithRetry(), 'handled');
+  assert.equal(state.retryCalls, 0);
+  assert.deepEqual(state.delivered.map((d) => d.kind), ['photo_reading', 'photo_failed']);
+  assert.equal(state.delivered[1].text, PHOTO_COPY.ourFault.fr);
+  assert.equal(state.failures[0].reason, 'read refused: credit');
+});
+
 test('a download that failed on our side is read again too', async () => {
   reset();
   state.media = { ok: false, reason: 'lookup_failed', status: 500 };

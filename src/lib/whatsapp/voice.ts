@@ -7,6 +7,7 @@
  * be. Logs carry reason codes only: no content, no phone number.
  */
 
+import { isCreditRefusal, reportCreditRefusal } from '@/lib/alerts/owner-alert';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import { fetchMediaDataUrl } from '@/lib/whatsapp/media';
 import { MAX_INBOUND_CHARS } from '@/lib/whatsapp/assistant';
@@ -97,8 +98,11 @@ export async function transcribeVoice(input: {
   model: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** OpenRouter refused for credit; default: the owner is told (owner-alert.ts). */
+  onCreditRefused?: () => Promise<void>;
 }): Promise<TranscribeResult> {
   const fetchImpl = input.fetchImpl ?? fetch;
+  const onCreditRefused = input.onCreditRefused ?? (() => reportCreditRefusal('vocaux WhatsApp'));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? VOICE_TIMEOUT_MS);
 
@@ -131,6 +135,10 @@ export async function transcribeVoice(input: {
 
     if (!res.ok) {
       console.error(`[whatsapp] voice: OpenRouter answered ${res.status}`);
+      if (isCreditRefusal(res.status, await res.text().catch(() => ''))) {
+        await onCreditRefused();
+        return { status: 'error', reason: 'credit' };
+      }
       return { status: 'error', reason: `http_${res.status}` };
     }
 
