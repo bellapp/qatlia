@@ -346,7 +346,7 @@ export const ar: Catalog = {
       removeRow: 'حيّد هاد اللوح',
       rowTooWide: 'عريض على اللوح ديال المقبض، ما يمكنش يكون منو.',
       rowsMax: '20 لوح هو الماكسيموم.',
-      colHeight: 'الارتفاع Y ({unit})',
+      colHeight: 'الطول Y ({unit})',
       colWidth: 'العرض X ({unit})',
       clearQuantity: 'خوّي: قدّ ما خاصّ',
       heightLabel: 'الارتفاع (Y) — {unit}',

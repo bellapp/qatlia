@@ -386,7 +386,7 @@ export const fr = {
       removeRow: 'Retirer ce panneau',
       rowTooWide: 'Plus large que le panneau à poignée : ce morceau ne peut pas en venir.',
       rowsMax: '20 panneaux au plus.',
-      colHeight: 'Haut. Y ({unit})',
+      colHeight: 'Long. Y ({unit})',
       colWidth: 'Larg. X ({unit})',
       clearQuantity: 'Vider : autant que nécessaire',
       heightLabel: 'Hauteur (Y) — {unit}',

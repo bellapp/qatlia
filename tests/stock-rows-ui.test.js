@@ -49,7 +49,7 @@ test('the stock texts are the brief ones, in fr, en and ar', () => {
       removeRow: 'Retirer ce panneau',
       rowTooWide: 'Plus large que le panneau à poignée : ce morceau ne peut pas en venir.',
       rowsMax: '20 panneaux au plus.',
-      colHeight: 'Haut. Y ({unit})',
+      colHeight: 'Long. Y ({unit})',
       colWidth: 'Larg. X ({unit})',
       clearQuantity: 'Vider : autant que nécessaire',
     },
@@ -61,7 +61,7 @@ test('the stock texts are the brief ones, in fr, en and ar', () => {
       removeRow: 'Remove this panel',
       rowTooWide: 'Wider than the handle panel: this piece cannot come from it.',
       rowsMax: '20 panels at most.',
-      colHeight: 'Height Y ({unit})',
+      colHeight: 'Length Y ({unit})',
       colWidth: 'Width X ({unit})',
       clearQuantity: 'Clear: as many as needed',
     },
@@ -73,7 +73,7 @@ test('the stock texts are the brief ones, in fr, en and ar', () => {
       removeRow: 'حيّد هاد اللوح',
       rowTooWide: 'عريض على اللوح ديال المقبض، ما يمكنش يكون منو.',
       rowsMax: '20 لوح هو الماكسيموم.',
-      colHeight: 'الارتفاع Y ({unit})',
+      colHeight: 'الطول Y ({unit})',
       colWidth: 'العرض X ({unit})',
       clearQuantity: 'خوّي: قدّ ما خاصّ',
     },
@@ -103,7 +103,7 @@ test('StockRows: ticked, a table: the panel of the card first, then one line per
   assert.match(html, /data-testid="stock-table-toggle"[^>]*checked=""|checked=""[^>]*data-testid="stock-table-toggle"/);
   assert.ok(html.includes('<table'));
   // Column heads, the measures in the display unit.
-  assert.ok(html.includes('Haut. Y (cm)'));
+  assert.ok(html.includes('Long. Y (cm)'));
   assert.ok(html.includes('Larg. X (cm)'));
   assert.ok(html.includes('>Quantité<'));
   // The panel of the card comes first, its size as text (set in the card), not as fields.
@@ -156,7 +156,7 @@ test('StockRows: the measures follow the display unit (mm)', () => {
   const html = render({ displayUnit: 'mm' });
   for (const value of ['2780.0', '750.0', '2000.0', '900.0']) assert.ok(html.includes(`value="${value}"`), value);
   assert.ok(html.includes('>2080.0<'));
-  assert.ok(html.includes('Haut. Y (mm)'));
+  assert.ok(html.includes('Long. Y (mm)'));
 });
 
 test('StockRows: « Ajouter un panneau », disabled at 20 rows with the limit sentence', () => {
@@ -210,7 +210,7 @@ test('StockRows: the English and Arabic texts', () => {
   const en = render({}, 'en');
   assert.ok(en.includes('Panel quantities'));
   assert.ok(en.includes('Add a panel'));
-  assert.ok(en.includes('Height Y (cm)'));
+  assert.ok(en.includes('Length Y (cm)'));
   const ar = render({ main: J_MAIN, rows: [{ id: 'row-1', width: 104, height: 278, quantity: 1 }] }, 'ar');
   assert.ok(ar.includes('عدد الألواح'));
   assert.ok(ar.includes('زيد لوح'));

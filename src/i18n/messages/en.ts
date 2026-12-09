@@ -342,7 +342,7 @@ export const en: Catalog = {
       removeRow: 'Remove this panel',
       rowTooWide: 'Wider than the handle panel: this piece cannot come from it.',
       rowsMax: '20 panels at most.',
-      colHeight: 'Height Y ({unit})',
+      colHeight: 'Length Y ({unit})',
       colWidth: 'Width X ({unit})',
       clearQuantity: 'Clear: as many as needed',
       heightLabel: 'Height (Y) — {unit}',
