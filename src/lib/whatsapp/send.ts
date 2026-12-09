@@ -38,10 +38,22 @@ export interface PlanCard {
   url: string;
 }
 
+/**
+ * A message template approved by Meta: the only message WhatsApp delivers
+ * outside the 24 hours after the person's last message. `params` fill the
+ * body's variables, in order.
+ */
+export interface TemplateMessage {
+  name: string;
+  language: string;
+  params: readonly string[];
+}
+
 type Message =
   | { body: string; buttons?: readonly MenuButton[] }
   | { image: { link: string; caption: string } }
-  | { card: PlanCard };
+  | { card: PlanCard }
+  | { template: TemplateMessage };
 
 /** One attempt: the message id, or whether trying again is safe. */
 type Attempt = { id: string } | { id: null; retry: boolean };
@@ -69,6 +81,17 @@ export function isBusinessScopedId(id: string): boolean {
 function content(message: Message, previewKey: 'preview_url' | 'previewUrl'): Record<string, unknown> {
   // An image by link: both APIs take the same shape.
   if ('image' in message) return { type: 'image', image: { link: message.image.link, caption: message.image.caption } };
+  if ('template' in message) {
+    const { template } = message;
+    return {
+      type: 'template',
+      template: {
+        name: template.name,
+        language: { code: template.language, policy: 'deterministic' },
+        components: [{ type: 'body', parameters: template.params.map((text) => ({ type: 'text', text })) }],
+      },
+    };
+  }
   if ('card' in message) {
     const { card } = message;
     return {
@@ -250,6 +273,16 @@ export async function sendImage(
   fetchImpl: typeof fetch = fetch,
 ): Promise<string | null> {
   return send(config, to, { image: { link, caption } }, fetchImpl);
+}
+
+/** Sends an approved template. Returns the message id, or `null` on any failure (a template not approved yet included). */
+export async function sendTemplate(
+  config: WhatsAppConfig,
+  to: string,
+  template: TemplateMessage,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+  return send(config, to, { template }, fetchImpl);
 }
 
 /** Sends the picture with its button to `card.url`. Returns the message id, or `null` on any failure. */

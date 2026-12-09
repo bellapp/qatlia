@@ -80,6 +80,22 @@ test('the transcript is capped at 1000 characters', async () => {
   assert.equal(result.text.length, 1000);
 });
 
+// 09/12/2026: nine voice notes « ما سمعتش » in a row, OpenRouter answering 402 then 403 (key spent).
+test('a key out of credit : error « credit », and the owner is told', async () => {
+  const told = [];
+  for (const [status, body] of [[402, { error: { message: 'Insufficient credits' } }], [403, { error: { message: 'Key limit exceeded (total limit)' } }]]) {
+    const result = await quietly(() =>
+      transcribeVoice({ audioBase64: AUDIO, format: 'ogg', apiKey: 'k', model: 'm', fetchImpl: openrouter(() => json(status, body)).impl, onCreditRefused: async () => told.push(status) }),
+    );
+    assert.deepEqual(result.value, { status: 'error', reason: 'credit' });
+  }
+  assert.deepEqual(told, [402, 403]);
+  await quietly(() =>
+    transcribeVoice({ audioBase64: AUDIO, format: 'ogg', apiKey: 'k', model: 'm', fetchImpl: openrouter(() => json(400, { error: 'bad' })).impl, onCreditRefused: async () => told.push(400) }),
+  );
+  assert.deepEqual(told, [402, 403], 'another error is not a credit refusal');
+});
+
 test('an OpenRouter error, a network failure or the deadline : error, with a reason code and no content in the logs', async () => {
   const http = await quietly(() => transcribeVoice({ audioBase64: AUDIO, format: 'ogg', apiKey: 'k', model: 'm', fetchImpl: openrouter(() => json(400, { error: 'unsupported audio' })).impl }));
   assert.deepEqual(http.value, { status: 'error', reason: 'http_400' });

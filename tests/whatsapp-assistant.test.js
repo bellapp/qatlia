@@ -296,6 +296,17 @@ test('a non-2xx status gives null', async () => {
   assert.equal(await ask(f), null);
 });
 
+// 09/12/2026: every typed message got the advisor's fallback, OpenRouter answering 403 (key spent).
+test('a key out of credit gives null, and the owner is told; another error does not tell', async () => {
+  const told = [];
+  const refused = fakeFetch(() => new Response(JSON.stringify({ error: { message: 'Key limit exceeded (total limit)' } }), { status: 403 }));
+  assert.equal(await ask(refused, { onCreditRefused: async () => told.push('credit') }), null);
+  assert.deepEqual(told, ['credit']);
+  const down = fakeFetch(() => new Response('boom', { status: 500 }));
+  assert.equal(await ask(down, { onCreditRefused: async () => told.push('500') }), null);
+  assert.deepEqual(told, ['credit']);
+});
+
 test('a rejecting fetch gives null', async () => {
   const f = async () => {
     throw new Error('network down');
