@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { loadTsModule } = require('./helpers/load-ts-module');
 const { createFakeSupabase } = require('./helpers/fake-supabase');
 const { stubModule, restoreStubs } = require('./helpers/stub-module');
-const { splitStatements } = require('./helpers/sql-inspect');
+const { splitStatements, effectivePrivileges, tablesWithRlsEnabled, parsePolicies } = require('./helpers/sql-inspect');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -11,6 +11,11 @@ const path = require('node:path');
 // run on PGlite while written (stub Supabase tables, malformed options_json
 // rows, client roles denied); these tests pin the text the database receives,
 // the parse, the never-throw read and the rounded « + » display.
+//
+// Since migration 030 public_stats() returns a stored snapshot, computed once
+// a day in the database: through the API the computation of 026 was cancelled
+// by the 8 s statement timeout and the landing page hid its figures. 030 was
+// run on PGlite too (026 then 030, same figures, second run a no-op).
 
 const { roundDownForDisplay, formatStatForDisplay } = loadTsModule('src/lib/stats/display.ts');
 const { AVERAGE_PANEL_PRICE_MAD, reusableOffcutValueMad } = loadTsModule('src/lib/whatsapp/photo-summary.ts');
@@ -282,4 +287,93 @@ test('026 : chutes réutilisables par panneau, plafonnées à la surface libre, 
   const guarded = fn.match(/jsonb_array_elements\( CASE WHEN/g) || [];
   assert.equal(walks.length, 2);
   assert.equal(guarded.length, 2);
+});
+
+// ─── migration 030: the stored snapshot ─────────────────────────────────────
+
+const SQL_030 = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/030_public_stats_snapshot.sql'), 'utf8');
+const SNAPSHOT_TABLE = 'public.public_stats_snapshot';
+const functionOf = (sql, name) =>
+  flat(sql).find((s) => new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\(\\)`, 'i').test(s));
+const bodyOf = (fn) => /\$\$(.*)\$\$/s.exec(fn)[1].trim();
+
+test('030 : une transaction, rejouable', () => {
+  const statements = flat(SQL_030);
+  assert.equal(statements[0].toUpperCase(), 'BEGIN');
+  assert.equal(statements[statements.length - 1].toUpperCase(), 'COMMIT');
+  assert.ok(statements.some((s) => s.startsWith(`CREATE TABLE IF NOT EXISTS ${SNAPSHOT_TABLE}`)));
+  assert.ok(statements.includes('CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog'));
+  // Nothing is created without « OR REPLACE » / « IF NOT EXISTS », nothing is dropped.
+  assert.ok(!statements.some((s) => /^CREATE (FUNCTION|TABLE (?!IF NOT EXISTS))/i.test(s)));
+  assert.ok(!statements.some((s) => /^DROP\b/i.test(s)));
+  assert.doesNotMatch(SQL_030, /FUNCTION public\.(add_credits|consume_credit|ensure_profile|handle_new_user|admin_kpis)\b/i);
+});
+
+test('030 : public_stats() lit la ligne stockée, sans rien recalculer', () => {
+  const fn = functionOf(SQL_030, 'public_stats');
+  assert.ok(fn);
+  assert.match(fn, /RETURNS JSONB/);
+  assert.match(fn, /LANGUAGE sql STABLE SECURITY DEFINER/);
+  assert.match(fn, /SET search_path = public, pg_temp/);
+  assert.equal(bodyOf(fn), 'SELECT s.stats FROM public.public_stats_snapshot s WHERE s.id;');
+  // Same grants as 026: the app's service role, no client role.
+  const statements = flat(SQL_030);
+  assert.ok(statements.includes('REVOKE ALL ON FUNCTION public.public_stats() FROM PUBLIC, anon, authenticated'));
+  assert.ok(statements.includes('GRANT EXECUTE ON FUNCTION public.public_stats() TO service_role'));
+});
+
+test('030 : le calcul de 026 est repris tel quel dans public_stats_compute()', () => {
+  const compute = functionOf(SQL_030, 'public_stats_compute');
+  assert.ok(compute);
+  assert.match(compute, /LANGUAGE sql STABLE SECURITY DEFINER/);
+  assert.match(compute, /SET search_path = public, pg_temp/);
+  assert.equal(bodyOf(compute), bodyOf(functionOf(SQL_026, 'public_stats')));
+});
+
+test('030 : public_stats_refresh() stocke le calcul dans la ligne unique', () => {
+  const statements = flat(SQL_030);
+  const table = statements.find((s) => s.startsWith(`CREATE TABLE IF NOT EXISTS ${SNAPSHOT_TABLE}`));
+  // One row at most: the key is a boolean that can only be TRUE.
+  assert.match(table, /id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK \(id\)/);
+  assert.match(table, /stats JSONB NOT NULL/);
+  const refresh = functionOf(SQL_030, 'public_stats_refresh');
+  assert.ok(refresh);
+  assert.match(refresh, /LANGUAGE sql VOLATILE SECURITY DEFINER/);
+  assert.match(refresh, /SET search_path = public, pg_temp/);
+  assert.match(refresh, /INSERT INTO public\.public_stats_snapshot AS s \(id, stats, refreshed_at\)/);
+  assert.match(refresh, /VALUES \(TRUE, public\.public_stats_compute\(\), now\(\)\)/);
+  assert.match(refresh, /ON CONFLICT \(id\) DO UPDATE SET stats = EXCLUDED\.stats, refreshed_at = EXCLUDED\.refreshed_at/);
+});
+
+test('030 : ni la table, ni le calcul, ni le rafraîchissement pour un rôle de l’API', () => {
+  assert.ok(tablesWithRlsEnabled(SQL_030).has(SNAPSHOT_TABLE));
+  assert.deepEqual(parsePolicies(SQL_030), []);
+  for (const role of ['anon', 'authenticated', 'service_role', 'public']) {
+    assert.deepEqual(effectivePrivileges(SQL_030, SNAPSHOT_TABLE, role), {}, role);
+  }
+  const statements = flat(SQL_030);
+  for (const name of ['public_stats_compute', 'public_stats_refresh']) {
+    assert.ok(
+      statements.includes(`REVOKE ALL ON FUNCTION public.${name}() FROM PUBLIC, anon, authenticated, service_role`),
+      name,
+    );
+  }
+  // The only grant on a function of this migration is public_stats() to the service role.
+  assert.deepEqual(
+    statements.filter((s) => /^GRANT .* ON FUNCTION/i.test(s)),
+    ['GRANT EXECUTE ON FUNCTION public.public_stats() TO service_role'],
+  );
+});
+
+test('030 : rempli à l’application, puis rafraîchi une fois par jour par pg_cron', () => {
+  const statements = flat(SQL_030);
+  const created = statements.findIndex((s) => /^CREATE OR REPLACE FUNCTION public\.public_stats_refresh\(\)/i.test(s));
+  const filled = statements.indexOf('SELECT public.public_stats_refresh()');
+  const scheduled = statements.indexOf(
+    "SELECT cron.schedule('public-stats-refresh', '15 3 * * *', 'SELECT public.public_stats_refresh()')",
+  );
+  assert.ok(created !== -1 && filled > created, 'the snapshot is filled by the migration');
+  assert.ok(scheduled > created, 'the daily job is scheduled by the migration');
+  // One job, by name: applying the migration again replaces it.
+  assert.equal(statements.filter((s) => /cron\.schedule\(/.test(s)).length, 1);
 });

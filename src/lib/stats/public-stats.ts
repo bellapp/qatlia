@@ -11,6 +11,10 @@ import type { PublicStats } from './display';
  * The landing page's key figures, read from public_stats() (migration 026)
  * with the service role, cached one day.
  *
+ * Since migration 030 public_stats() returns a snapshot the database computes
+ * once a day (pg_cron): the read is one row, and no longer runs into the
+ * API's 8 s statement timeout as the on-call computation did.
+ *
  * Server-only: it reaches the service-role client. The UI imports the type and
  * the display helpers from ./display.
  */
