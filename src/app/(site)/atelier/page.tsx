@@ -66,6 +66,7 @@ import { OptionsPanel } from '@/components/OptionsPanel';
 import { PiecesManager } from '@/components/PiecesManager';
 import { SheetTabs } from '@/components/SheetTabs';
 import { StockRows } from '@/components/atelier/StockRows';
+import { PanelPicker } from '@/components/atelier/PanelPicker';
 import { panelCount } from '@/lib/cutting/half-panel';
 import { planSheetSizeOf } from '@/lib/cutting/plan-sheet-size';
 import { restoreStock, stockForRun, stockInUse, stockWasInUse, withoutQuantity, type StockRow } from '@/lib/cutting/stock-rows';
@@ -2432,13 +2433,13 @@ const commitPanelName = () => {
               {/* First in the card: pick a panel of the list (it stays shown), or
                   save the one on the card (see src/lib/atelier-panel-choice.ts). */}
               <div className="flex flex-wrap items-center gap-2 px-4 pt-4">
-                <div className="relative flex-1 min-w-[180px]">
-                  <PackageOpen className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 z-10" aria-hidden="true" />
-                  <select
+                {/* The list opens with a search field: the saved panels are many. */}
+                <PanelPicker
                     value={listPanel?.id ?? ''}
                     aria-label={t('atelier.stock.presetAria')}
-                    onChange={(e) => {
-                      const preset = allPresets.find((p) => p.id === e.target.value);
+                    options={savedPresets.map((p) => ({ id: p.id, name: p.name, details: presetDetails(p) }))}
+                    onPick={(id) => {
+                      const preset = allPresets.find((p) => p.id === id);
                       if (!preset) return;
                       // A saved panel brings its grain, its handle, its colour and its price back.
                       const grain = {
@@ -2470,24 +2471,8 @@ const commitPanelName = () => {
                       setActiveSheetIndex(0);
                       repriceResult({ sheet: nextSheet });
                     }}
-                    className="w-full appearance-none bg-studio-field border border-studio-border hover:border-studio-border-hover rounded-lg py-2 ps-8 pe-3 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500/50 cursor-pointer transition-colors [&>option]:bg-white [&>option]:text-slate-900 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
-                  >
-                    <option value="" disabled>{t('atelier.stock.presetPlaceholder')}</option>
-                    {savedPresets.length > 0 && (
-                      <optgroup label={t('atelier.stock.presetSaved')}>
-                        {savedPresets.map((p) => {
-                          const details = presetDetails(p);
-                          return (
-                            <option key={p.id} value={p.id}>{details ? `${p.name} — ${details}` : p.name}</option>
-                          );
-                        })}
-                      </optgroup>
-                    )}
-                  </select>
-                  <svg className="w-3 h-3 text-slate-400 pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                    <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clipRule="evenodd" />
-                  </svg>
-                </div>
+                />
+
                 <button
                   type="button"
                   onClick={() => void handleSavePreset()}
