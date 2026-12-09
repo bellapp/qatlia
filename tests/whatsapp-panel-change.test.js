@@ -78,6 +78,10 @@ test('the panel sizes prospects typed after their plan are read as panels', () =
     ['Panneau 2440x1220', { height: 244, width: 122 }],
     ['panneau de 244 sur 122', { height: 244, width: 122 }],
     ['244x122', { height: 244, width: 122 }],
+    // mustaphadakhla85, 09/12/2026: a comma between the two sides, not a decimal point.
+    ['الاوحي280,210', { height: 280, width: 210 }],
+    ['280، 122', { height: 280, width: 122 }],
+    ['2,80 x 1,22', { height: 280, width: 122 }],
   ];
   for (const [text, panel] of cases) assert.deepEqual(panelSizeInMessage(text), panel, text);
 });
@@ -95,6 +99,9 @@ test('pieces, a smaller pair, a count or a question are never a panel', () => {
     'بدليه نتا',
     'واش 250/200 درهم؟',
     'prix 280x210 ?',
+    // ibrahim ma, 09/12/2026: two pieces, comma-separated.
+    '300،45،190،45',
+    '280,210,2',
     '',
   ]) {
     assert.equal(panelSizeInMessage(text), null, text);
