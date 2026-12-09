@@ -45,6 +45,12 @@ function Images({ site, whatsapp }: { site: number | null; whatsapp: number | nu
   );
 }
 
+/** A client's credits of the day, in grey under the day's cutting jobs: « 15 cr. ». Nothing when none. */
+function DayCredits({ credits }: { credits: number | null }) {
+  if (credits === null || !(credits > 0)) return null;
+  return <div className="text-[11px] text-slate-500">{credits} cr.</div>;
+}
+
 export default async function AdminIndicatorsPage() {
   await requireAdminPage('/admin/indicateurs');
   const db = getAdminDb();
@@ -145,7 +151,10 @@ export default async function AdminIndicatorsPage() {
         </div>
       </Section>
 
-      <Section title="Débitages par client et par jour" aside="7 derniers jours · les 25 clients qui débitent le plus">
+      <Section
+        title="Débitages par client et par jour"
+        aside="7 derniers jours · les 25 clients qui débitent le plus · en gris, les crédits consommés ce jour-là"
+      >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px]">
             <thead>
@@ -158,11 +167,12 @@ export default async function AdminIndicatorsPage() {
                 ))}
                 <th className={numHead}>Total</th>
                 <th className={numHead}>Par jour</th>
+                <th className={numHead}>Crédits 7 j</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
               {users.length === 0 ? (
-                <EmptyRow colSpan={week.length + 3}>Aucun débitage sur les 7 derniers jours.</EmptyRow>
+                <EmptyRow colSpan={week.length + 4}>Aucun débitage sur les 7 derniers jours.</EmptyRow>
               ) : (
                 users.map((user) => (
                   <tr key={user.userId}>
@@ -175,10 +185,12 @@ export default async function AdminIndicatorsPage() {
                     {user.days.map((jobs, index) => (
                       <td key={week[index]} className={num}>
                         {dash(jobs)}
+                        <DayCredits credits={user.creditDays?.[index] ?? null} />
                       </td>
                     ))}
                     <td className={`${num} font-bold text-slate-200`}>{user.total}</td>
                     <td className={num}>{(user.total / week.length).toLocaleString('fr-FR', { maximumFractionDigits: 1 })}</td>
+                    <td className={`${num} font-bold text-slate-200`}>{dash(user.credits)}</td>
                   </tr>
                 ))
               )}
