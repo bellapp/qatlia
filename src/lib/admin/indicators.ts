@@ -33,6 +33,9 @@ const RawIndicatorsSchema = z.object({
       name: z.string().nullable(),
       total: count,
       days: z.array(count),
+      // Migration 029. Absent before it: the page shows « — ».
+      credits: count.optional(),
+      credit_days: z.array(count).optional(),
     })
   ),
   activation: z.object({
@@ -80,6 +83,10 @@ export interface UserJobsRow {
   total: number;
   /** One figure per day of `Indicators.week`, oldest first. */
   days: number[];
+  /** Credits used over the week; null before migration 029. */
+  credits: number | null;
+  /** Credits used per day of `Indicators.week`; null before migration 029. */
+  creditDays: number[] | null;
 }
 
 export interface Indicators {
@@ -97,6 +104,7 @@ export function parseIndicators(raw: unknown): Indicators | null {
   const r = parsed.data;
   // A row of the per-client table must line up with the days of its header.
   if (r.users.some((u) => u.days.length !== r.week.length)) return null;
+  if (r.users.some((u) => u.credit_days !== undefined && u.credit_days.length !== r.week.length)) return null;
   return {
     daily: r.daily.map((d) => ({
       day: d.day,
@@ -109,7 +117,15 @@ export function parseIndicators(raw: unknown): Indicators | null {
       cutters: d.cutters,
     })),
     week: r.week,
-    users: r.users.map((u) => ({ userId: u.user_id, email: u.email, name: u.name, total: u.total, days: u.days })),
+    users: r.users.map((u) => ({
+      userId: u.user_id,
+      email: u.email,
+      name: u.name,
+      total: u.total,
+      days: u.days,
+      credits: u.credits ?? null,
+      creditDays: u.credit_days ?? null,
+    })),
     activation: {
       signups: r.activation.signups,
       read24h: r.activation.read_24h,

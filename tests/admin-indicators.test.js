@@ -54,6 +54,9 @@ test('parseIndicators accepte la forme renvoyée par admin_indicators', () => {
     name: 'Atelier A',
     total: 4,
     days: [1, 1, 2],
+    // Before 029 a client's credits are unknown, never a false 0.
+    credits: null,
+    creditDays: null,
   });
   assert.deepEqual(i.activation, { signups: 3, read24h: 1, readEver: 1, plan24h: 1, planEver: 2, paid: 1 });
   assert.deepEqual(i.cohorts[1], { month: '2026-12', complete: false, signups: 3, plan7d: 2, paid30d: 1 });
@@ -129,6 +132,26 @@ test('parseIndicators lit les images et les crédits par jour de la migration 02
   assert.deepEqual(i.daily[2], { day: '2026-12-08', signups: 0, reads: 2, images: 6, waImages: 1, credits: 3, jobs: 4, cutters: 2 });
   assert.equal(parseIndicators({ ...SAMPLE_028, daily: [{ ...SAMPLE_028.daily[0], images: -1 }] }), null);
   assert.equal(parseIndicators({ ...SAMPLE_028, daily: [{ ...SAMPLE_028.daily[0], credits: 'abc' }] }), null);
+});
+
+// 029's shape: each client row carries its credits, captured from a PGlite run of 029.
+const SAMPLE_029 = {
+  ...SAMPLE_028,
+  users: [
+    { ...SAMPLE.users[0], credits: 5, credit_days: [1, 0, 4] },
+    { ...SAMPLE.users[1], credits: 0, credit_days: [0, 0, 0] },
+  ],
+};
+
+test('parseIndicators lit les crédits consommés par client de la migration 029', () => {
+  const i = parseIndicators(SAMPLE_029);
+  assert.equal(i.users[0].credits, 5);
+  assert.deepEqual(i.users[0].creditDays, [1, 0, 4]);
+  assert.equal(i.users[1].credits, 0);
+  // A row of credits that does not line up with the days would shift every column.
+  assert.equal(parseIndicators({ ...SAMPLE_029, users: [{ ...SAMPLE_029.users[0], credit_days: [1, 4] }] }), null);
+  assert.equal(parseIndicators({ ...SAMPLE_029, users: [{ ...SAMPLE_029.users[0], credits: -1 }] }), null);
+  assert.equal(parseIndicators({ ...SAMPLE_029, users: [{ ...SAMPLE_029.users[0], credit_days: [1, 'x', 4] }] }), null);
 });
 
 test('dailyTotals additionne inscrits, analyses, images, crédits et débitages', () => {
@@ -276,6 +299,37 @@ test('028 reprend 027 à l’identique hors des trois chiffres ajoutés', () => 
   assert.equal(without(fn028()), without(fn027()));
 });
 
+const SQL_029 = fs.readFileSync(path.join(ROOT, 'supabase/migrations/029_admin_indicators_user_credits.sql'), 'utf8');
+const fn029 = () => flat(SQL_029).find((s) => /CREATE OR REPLACE FUNCTION public\.admin_indicators\(\)/i.test(s));
+
+test('029 : même fonction, mêmes droits, lecture seule', () => {
+  const statements = flat(SQL_029);
+  assert.equal(statements[0].toUpperCase(), 'BEGIN');
+  assert.equal(statements[statements.length - 1].toUpperCase(), 'COMMIT');
+  const fn = fn029();
+  assert.match(fn, /SECURITY DEFINER/);
+  assert.match(fn, /SET search_path = public, pg_temp/);
+  assert.ok(statements.includes('REVOKE ALL ON FUNCTION public.admin_indicators() FROM PUBLIC, anon, authenticated'));
+  assert.ok(statements.includes('GRANT EXECUTE ON FUNCTION public.admin_indicators() TO service_role'));
+  assert.doesNotMatch(SQL_029, /\b(CREATE|ALTER|DROP) (TABLE|INDEX)\b/i);
+  assert.doesNotMatch(fn, /\b(INSERT INTO|UPDATE|DELETE FROM)\b/i);
+});
+
+test('029 : les crédits d’un client sont ses lignes usage, comme les crédits par jour', () => {
+  const fn = fn029();
+  assert.match(fn, /-sum\(t\.amount\) AS credits FROM public\.credit_transactions t, b WHERE t\.type = 'usage'/);
+  assert.match(fn, /AND t\.user_id IN \(SELECT bz\.user_id FROM busiest bz\)/);
+  assert.match(fn, /'credits', \( SELECT COALESCE\(sum\(uc\.credits\), 0\) FROM user_credit_days uc, b WHERE uc\.user_id = bz\.user_id AND uc\.day >= b\.today - 6 \)/);
+  assert.match(fn, /'credit_days', \( SELECT jsonb_agg\( COALESCE\(\(SELECT uc\.credits FROM user_credit_days uc WHERE uc\.user_id = bz\.user_id AND uc\.day = w\.day\), 0\) ORDER BY w\.day \) FROM week w \)/);
+});
+
+test('029 reprend 028 à l’identique hors des crédits par client', () => {
+  const without029 = fn029()
+    .replace(/ -- Credits used per busiest client.*?\), months AS/, ' months AS')
+    .replace(/, 'credits', \( SELECT COALESCE\(sum\(uc\.credits\).*?FROM week w \)(?= \) ORDER BY bz\.total)/, '');
+  assert.equal(without029, fn028());
+});
+
 // ─── page ───────────────────────────────────────────────────────────────────
 
 test('le back office s’affiche de gauche à droite, même quand le site est en arabe', () => {
@@ -289,6 +343,15 @@ test('la colonne des analyses dit ce qu’elle compte, à côté des images et d
   assert.match(page, /<th className=\{numHead\}>Analyses photo<\/th>\s*<th className=\{numHead\}>Images lues<\/th>\s*<th className=\{numHead\}>Crédits consommés<\/th>/);
   assert.match(page, /<Images site=\{row\.images\} whatsapp=\{row\.waImages\} \/>/);
   assert.match(page, /\{dash\(row\.credits\)\}/);
+});
+
+test('le tableau par client montre les crédits du jour en gris et le total des 7 jours', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'src/app/(site)/admin/(secure)/indicateurs/page.tsx'), 'utf8');
+  assert.match(page, /<DayCredits credits=\{user\.creditDays\?\.\[index\] \?\? null\} \/>/);
+  assert.match(page, /<th className=\{numHead\}>Crédits 7 j<\/th>/);
+  assert.match(page, /\{dash\(user\.credits\)\}/);
+  // The empty row spans the client, the days, Total, Par jour and Crédits.
+  assert.match(page, /<EmptyRow colSpan=\{week\.length \+ 4\}>/);
 });
 
 test('la page Indicateurs est réservée à l’admin et figure dans le menu', () => {
