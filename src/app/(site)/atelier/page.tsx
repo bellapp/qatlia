@@ -68,7 +68,7 @@ import { SheetTabs } from '@/components/SheetTabs';
 import { StockRows } from '@/components/atelier/StockRows';
 import { PanelPicker } from '@/components/atelier/PanelPicker';
 import { panelCount } from '@/lib/cutting/half-panel';
-import { planSheetSizeOf } from '@/lib/cutting/plan-sheet-size';
+import { mixedPlanSheetSizes, planSheetSizeOf } from '@/lib/cutting/plan-sheet-size';
 import { restoreStock, stockForRun, stockInUse, stockWasInUse, withoutQuantity, type StockRow } from '@/lib/cutting/stock-rows';
 import { panelCountLabel } from '@/lib/panel-count-label';
 import { PlanFindBar } from '@/components/PlanFindBar';
@@ -1988,6 +1988,10 @@ const commitPanelName = () => {
   // the stock rows, a half panel). Where the plan says nothing, the card's
   // size, as before; a 1D bar result (`height: 1`) keeps it too.
   const planSheetSize = result ? planSheetSizeOf(result, activeSheetIndex, activeSheet) : { width: activeSheet.width, height: activeSheet.height };
+  // A plan of several panel sizes: each tab says which panel it is (Y × X, like the card).
+  const mixedSizes = result ? mixedPlanSheetSizes(result, result.sheetsUsed, activeSheet) : null;
+  const sheetTabSizes = mixedSizes?.map((size) =>
+    `${shortMeasure(formatDisplayValue(size.height, displayUnit))} × ${shortMeasure(formatDisplayValue(size.width, displayUnit))}`) ?? null;
 
   // What each cost total is made of, regrouped from the input the optimizer
   // priced (src/lib/cost-detail.ts) — the same detail the PDF report prints.
@@ -3004,6 +3008,7 @@ const commitPanelName = () => {
                       mode={result.cutMode === '1d' ? '1d' : '2d'}
                       marked={locatedSheets}
                       halfIndex={result.halfPanel?.sheetIndex}
+                      sizes={sheetTabSizes}
                     />
                   </div>
 

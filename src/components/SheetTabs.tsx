@@ -18,6 +18,11 @@ interface SheetTabsProps {
   marked?: readonly number[];
   /** The half panel the plan ends with, if any: its chip carries « ½ ». */
   halfIndex?: number;
+  /**
+   * Each sheet's size as written on its chip (« 278 × 105 »), given only when
+   * the plan mixes panel sizes: it says which panel each tab is.
+   */
+  sizes?: readonly string[] | null;
 }
 
 /**
@@ -36,7 +41,7 @@ export function sheetYield(wasteRate: number | undefined): number {
  * a phone. The chip carries only the number below `sm` and "Panneau N" above;
  * its accessible name is always the full label.
  */
-export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = [], halfIndex }: SheetTabsProps) {
+export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = [], halfIndex, sizes }: SheetTabsProps) {
   const { t } = useLocale();
   const rowRef = useRef<HTMLDivElement>(null);
   const count = wasteRates.length;
@@ -87,9 +92,12 @@ export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = []
           const usage = sheetYield(wasteRate);
           const active = i === activeIndex;
           const isHalf = i === halfIndex;
-          const label = isHalf
-            ? `${t(labelKey, { index: i + 1 })} · ${t('atelier.plan.halfPanel')}`
-            : t(labelKey, { index: i + 1 });
+          const size = sizes?.[i];
+          const label = [
+            t(labelKey, { index: i + 1 }),
+            isHalf ? t('atelier.plan.halfPanel') : null,
+            size ?? null,
+          ].filter(Boolean).join(' · ');
           const isMarked = marked.includes(i);
           return (
             <button
@@ -123,6 +131,17 @@ export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = []
                   />
                 )}
               </span>
+              {/* Which panel this is, when the plan mixes sizes. */}
+              {size && (
+                <span
+                  data-testid="sheet-tab-size"
+                  dir="ltr"
+                  aria-hidden="true"
+                  className={`font-mono text-[10px] font-bold tabular-nums leading-none ${active ? 'text-slate-950' : 'text-slate-600 dark:text-slate-300'}`}
+                >
+                  {size}
+                </span>
+              )}
               <span className="flex items-center gap-1" aria-hidden="true">
                 {/* Drawn in SVG units, not as a CSS width: the bar is the yield
                     out of 100, the same figure printed next to it. */}

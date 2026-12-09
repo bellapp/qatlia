@@ -37,3 +37,24 @@ export function planSheetSizeOf(
   if (half) return half;
   return { width: activeSheet.width, height: activeSheet.height };
 }
+
+const SAME_SIZE_TOLERANCE_CM = 0.05;
+
+/**
+ * The size of each of the `count` plan sheets, when the plan mixes sizes (a
+ * main panel and offcuts, a half panel): the tabs over the plan then say which
+ * panel each one is. One size for all, or bars (1D): null, the tabs stay as
+ * they were.
+ */
+export function mixedPlanSheetSizes(
+  result: Parameters<typeof planSheetSizeOf>[0],
+  count: number,
+  activeSheet: PlanSheetSize,
+): PlanSheetSize[] | null {
+  if (result.cutMode === '1d' || count < 2) return null;
+  const sizes = Array.from({ length: count }, (_, index) => planSheetSizeOf(result, index, activeSheet));
+  const [first] = sizes;
+  const same = sizes.every((size) =>
+    Math.abs(size.width - first.width) <= SAME_SIZE_TOLERANCE_CM && Math.abs(size.height - first.height) <= SAME_SIZE_TOLERANCE_CM);
+  return same ? null : sizes;
+}
