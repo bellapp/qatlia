@@ -26,12 +26,23 @@ import type { PlanCard } from '@/lib/whatsapp/send';
 
 export type PanelChangeOutcome = 'handled' | 'silent' | 'unchanged' | 'fallback';
 
-/** A size, with its decimals: « 280 », « 2440 », « 2,80 ». */
-const SIZE = String.raw`\d+(?:[.,]\d+)?`;
-/** Two sizes: « 280x122 », « 130/280 », « 280 على 210 », « 244 sur 122 ». */
-const PAIR = new RegExp(String.raw`(${SIZE})\s*(?:x|×|\*|/|على|sur)\s*(${SIZE})`, 'gi');
+/**
+ * A size, with its decimals: « 280 », « 2440 », « 2,80 », « 244.5 ». A decimal
+ * comma only after a single digit (metres): in « 280,210 » it parts two sizes.
+ */
+const SIZE = String.raw`(?:\d,\d+|\d+(?:\.\d+)?)`;
+/**
+ * Between two sizes: « x », « / », « على »… The Arabic comma always; the
+ * Latin one before a size of three digits (mustaphadakhla85's « الاوحي280,210 »,
+ * 09/12/2026), so « 2,80 x 1,22 » keeps its decimals.
+ */
+const BETWEEN = String.raw`(?:x|×|\*|/|،|,(?=\s*\d{3})|على|sur)`;
+/** Two sizes: « 280x122 », « 130/280 », « 280 على 210 », « 244 sur 122 », « 280,210 ». */
+const PAIR = new RegExp(String.raw`(${SIZE})\s*${BETWEEN}\s*(${SIZE})`, 'gi');
 /** Three sizes in a row (« 280x122x4 »): a piece and its count, never a panel. */
 const TRIPLE = new RegExp(String.raw`${SIZE}\s*(?:x|×|\*|/)\s*${SIZE}\s*(?:x|×|\*|/)\s*${SIZE}`, 'i');
+/** Three whole numbers parted by commas (« 280,210,2 », « 300،45،190 »): pieces again. */
+const COMMA_LIST = /\d{2,4}\s*[,،]\s*\d{2,4}\s*[,،]\s*\d+/;
 /** A thickness (« mdf ديال 18 ») may come with the size; any larger number makes it something else. */
 const THICKNESS_MAX = 40;
 
@@ -53,7 +64,7 @@ function toCm(raw: string): number {
  * 210* 140 » (07/12/2026), a piece or a panel, is neither.
  */
 export function panelSizeInMessage(text: string): ReadSheet | null {
-  if (TRIPLE.test(text) || MONEY.test(text)) return null;
+  if (TRIPLE.test(text) || COMMA_LIST.test(text) || MONEY.test(text)) return null;
   const pairs = Array.from(text.matchAll(PAIR));
   if (pairs.length !== 1) return null;
   const [whole, first, second] = pairs[0];
