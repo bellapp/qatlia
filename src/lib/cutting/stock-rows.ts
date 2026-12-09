@@ -102,6 +102,20 @@ export function stockForRun(
   return { sheets: [main, ...kept.map(({ row, handles }) => rowSheet(main, row, handles))], stockLimits, droppedRowIds };
 }
 
+/**
+ * What the « Quantité panneaux » box lets through. Ticked: the panel with its
+ * quantity and the rows. Unticked: the panel without quantity and no row, so the
+ * run is today's, and what was typed stays in the table for the next tick.
+ */
+export function stockInUse(main: Sheet, rows: StockRow[], open: boolean): { main: Sheet; rows: StockRow[] } {
+  return open ? { main, rows } : { main: withoutQuantity(main), rows: [] };
+}
+
+/** A restored stock ticks the box when it limits something: a panel quantity or a row. */
+export function stockWasInUse(stock: { main: Sheet | null; rows: readonly StockRow[] }): boolean {
+  return stock.rows.length > 0 || stock.main?.quantity != null;
+}
+
 function parseRow(value: unknown): StockRow | null {
   if (typeof value !== 'object' || value === null) return null;
   const { id, width, height, quantity } = value as Record<string, unknown>;

@@ -68,7 +68,7 @@ import { SheetTabs } from '@/components/SheetTabs';
 import { StockRows } from '@/components/atelier/StockRows';
 import { panelCount } from '@/lib/cutting/half-panel';
 import { planSheetSizeOf } from '@/lib/cutting/plan-sheet-size';
-import { parseStockQuantity, restoreStock, stockForRun, withoutQuantity, type StockRow } from '@/lib/cutting/stock-rows';
+import { restoreStock, stockForRun, stockInUse, stockWasInUse, withoutQuantity, type StockRow } from '@/lib/cutting/stock-rows';
 import { panelCountLabel } from '@/lib/panel-count-label';
 import { PlanFindBar } from '@/components/PlanFindBar';
 import { listPieceIdOfPlaced, locatablePieceIds, nextLocated, placedOf, sheetToShow, sheetsHolding, stepSheet, stripLocateLayer } from '@/lib/plan-locate';
@@ -291,6 +291,9 @@ export default function Dashboard() {
   // « Quantité panneaux »: the other panels in stock. Kept apart from `sheets`,
   // which every panel edit replaces whole; joined to it for a run or a save.
   const [stockRows, setStockRows] = useState<StockRow[]>([]);
+  // The « Quantité panneaux » box: unticked, the panel's quantity and the rows
+  // stay in the table but are not used (see stockInUse).
+  const [stockOpen, setStockOpen] = useState(false);
   const [pieces, setPieces] = useState<Piece[]>(INITIAL_PIECES);
   const [options, setOptions] = useState<OptimizationOptions>(OPTIONS_DEFAULTS);
   const [result, setResult] = useState<OptimizationResult | null>(null);
@@ -417,8 +420,6 @@ export default function Dashboard() {
   // the draft, e.g. after a cm↔mm toggle or a fresh optimization run.
   const [sheetHeightDraft, setSheetHeightDraft] = useState<string>('');
   const [sheetWidthDraft, setSheetWidthDraft] = useState<string>('');
-  // The main panel's quantity as typed: '' = as many as needed.
-  const [sheetQuantityDraft, setSheetQuantityDraft] = useState<string>('');
   // The J panel's profile width as typed, in the display unit ('' = the default,
   // 3 cm), and whether the last value typed was refused (kept off the sheet).
   const [handleWidthDraft, setHandleWidthDraft] = useState<string>('');
@@ -475,8 +476,10 @@ export default function Dashboard() {
 
     const activeSheet = sheets[0] || DEFAULT_SHEETS[0];
   // The stock a run is sent, and its plan key: the main panel, then the rows.
-  // One panel without quantity is today's run, without the limit flag.
-  const stockRun = useMemo(() => stockForRun(activeSheet, stockRows, cutMode), [activeSheet, stockRows, cutMode]);
+  // One panel without quantity is today's run, without the limit flag; so is an
+  // unticked « Quantité panneaux » box.
+  const stockUsed = useMemo(() => stockInUse(activeSheet, stockRows, stockOpen), [activeSheet, stockRows, stockOpen]);
+  const stockRun = useMemo(() => stockForRun(stockUsed.main, stockUsed.rows, cutMode), [stockUsed, cutMode]);
   // The settings as a run sends them; saved so, a restore knows the main quantity is a limit.
   const limitOptions = useMemo(
     () => (stockRun.stockLimits ? { ...options, stockLimits: true } : options),
@@ -783,7 +786,7 @@ const commitPanelName = () => {
         sheet: stockRun.sheets[0],
         pieces,
         options: limitOptions,
-        stockRows,
+        stockRows: stockUsed.rows,
         // Typed as a plan for the payload; the draft leaves it out when there is none.
         result: result as OptimizationResult,
         displayUnit,
@@ -832,27 +835,16 @@ const commitPanelName = () => {
     setDraft(formatDisplayValue(canonical, displayUnit));
   };
 
-  // The quantity field follows the panel (a picked panel, a restored project).
-  useEffect(() => {
-    setSheetQuantityDraft(activeSheet.quantity != null ? String(activeSheet.quantity) : '');
-  }, [activeSheet.quantity]);
-
   /**
-   * Commits the main panel's quantity on blur/Enter: empty takes the key off
-   * the panel (as many as needed, no limit), an integer from 1 to 100 is a
-   * limit, anything else goes back to the previous value.
+   * The main panel's quantity, from the first line of the stock table: null
+   * takes the key off the panel (as many as needed, no limit), a number is a
+   * limit.
    */
-  const commitSheetQuantity = (raw: string) => {
-    const parsed = parseStockQuantity(raw);
-    if (parsed === 'invalid') {
-      setSheetQuantityDraft(activeSheet.quantity != null ? String(activeSheet.quantity) : '');
-      return;
-    }
-    setSheetQuantityDraft(parsed === null ? '' : String(parsed));
-    if ((parsed ?? undefined) === activeSheet.quantity) return;
+  const setSheetQuantity = (quantity: number | null) => {
+    if ((quantity ?? undefined) === activeSheet.quantity) return;
     const { quantity: _previousQuantity, ...unlimited } = activeSheet;
     void _previousQuantity;
-    setSheets([parsed === null ? unlimited : { ...unlimited, quantity: parsed }]);
+    setSheets([quantity === null ? unlimited : { ...unlimited, quantity }]);
   };
 
   // The profile width field follows the sheet's width (a picked panel, a
@@ -974,6 +966,7 @@ const commitPanelName = () => {
         });
         if (stock.main) setSheets([restoreSheet(stock.main)]);
         setStockRows(stock.rows);
+        setStockOpen(stockWasInUse(stock));
         const restoredPieces = Array.isArray(parsed.pieces) ? normalizePiecesWithColors(parsed.pieces) : null;
         if (restoredPieces) setPieces(restoredPieces);
         if (typeof parsed.projectName === 'string' && parsed.projectName.trim()) {
@@ -1142,7 +1135,7 @@ const commitPanelName = () => {
       sheet: stockRun.sheets[0],
       pieces,
       options: limitOptions,
-      stockRows,
+      stockRows: stockUsed.rows,
       result: nextResult,
       // Geometry above (sheets/pieces) always stays canonical cm; the unit
       // fields are metadata only, so history/atelier can restore the
@@ -1279,7 +1272,7 @@ const commitPanelName = () => {
         ...(partialBatch ? { partialBatch: true } : {}),
         pieces,
         sheets: stockRun.sheets,
-        stockRows,
+        stockRows: stockUsed.rows,
         options: limitOptions as unknown as Record<string, unknown>,
         cutMode,
         projectName: projectName.trim() || undefined,
@@ -1304,6 +1297,7 @@ const commitPanelName = () => {
     });
     if (stock.main) setSheets([withLegacyStockPrice(stock.main, legacyStockPrices)]);
     setStockRows(stock.rows);
+    setStockOpen(stockWasInUse(stock));
     if (work.options) setOptions((prev) => optionsWithoutStockOverride(restoredOptions(prev, work.options as Partial<OptimizationOptions>)));
     if (work.cutMode) setCutMode(work.cutMode);
     if (work.projectName) {
@@ -2560,30 +2554,6 @@ const commitPanelName = () => {
                 </div>
               </div>
 
-              {/* How many of this panel the workshop has: empty is as many as
-                  needed (every job until now), a number is a limit. Not for bars. */}
-              {cutMode !== '1d' && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 -mt-1">
-                <label htmlFor="sheet-quantity-input" className="text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {t('atelier.stock.quantity')}
-                </label>
-                <input
-                  id="sheet-quantity-input"
-                  data-testid="sheet-quantity-input"
-                  type="text"
-                  inputMode="numeric"
-                  dir="ltr"
-                  value={sheetQuantityDraft}
-                  aria-describedby="sheet-quantity-hint"
-                  onChange={(e) => setSheetQuantityDraft(e.target.value)}
-                  onBlur={(e) => commitSheetQuantity(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                  className="w-16 px-2.5 py-1.5 rounded-lg bg-studio-field border border-studio-border text-slate-800 dark:text-slate-200 font-mono font-bold text-xs outline-none focus:border-brand-500/50 focus:ring-1 focus:ring-brand-500/20 transition-all"
-                />
-                <span id="sheet-quantity-hint" className="text-[11px] text-slate-500 dark:text-slate-400">{t('atelier.stock.quantityHint')}</span>
-              </div>
-              )}
-
               {/* Grain (ramage): declare the panel as grained and its grain
                   direction; constrained pieces then follow it. */}
               <div className="flex flex-wrap items-center gap-3 px-4 pb-3 -mt-1">
@@ -2769,11 +2739,15 @@ const commitPanelName = () => {
                 </div>
               )}
 
-              {/* « Quantité panneaux »: the other panel sizes in stock, each
-                  with its quantity; the rest comes from the panel above. */}
+              {/* « Quantité panneaux »: a box that opens the stock table, the
+                  panel above first (its quantity), then the other sizes; the
+                  rest comes from the panel above. */}
               <StockRows
+                open={stockOpen}
+                onOpenChange={setStockOpen}
                 rows={stockRows}
                 main={activeSheet}
+                onMainQuantityChange={setSheetQuantity}
                 displayUnit={displayUnit}
                 cutMode={cutMode}
                 onChange={setStockRows}
