@@ -53,6 +53,8 @@ const MIXED_TABLE_SIDE_MM = 0.5;
 const MIXED_TABLE_SLACK_MM = 0.3;
 /** How opaque the profile is drawn: the measures over it stay readable in print. */
 const HANDLE_PROFILE_OPACITY = 0.45;
+/** The vertical « sens du ramage » label: its baseline this far (mm) right of the arrow, so its 6.5 pt letters clear the arrowhead. */
+const GRAIN_LABEL_BASELINE_MM = 4;
 
 export async function POST(req: Request) {
   try {
@@ -1120,7 +1122,13 @@ export async function POST(req: Request) {
         doc.setFontSize(6.5);
         doc.setTextColor(60, 60, 60);
         if (sheet.grainOrientation === 'vertical') {
-          drawText(cat.schema.grainDirectionLabel, arrowX + 1.5, arrowY + arrowLen / 2, { align: 'center', angle: 90 });
+          // Read bottom to top, to the right of the arrow and centred on it. No
+          // `align`: jsPDF moves a rotated text sideways by half its width,
+          // which put the label over the panel's edge. Placed by its own width
+          // instead, like the measures; the letters rise to the left of the
+          // baseline, so the baseline sits a letter height past the arrow.
+          const label = cat.schema.grainDirectionLabel;
+          drawText(label, arrowX + GRAIN_LABEL_BASELINE_MM, arrowY + arrowLen / 2 + drawnTextWidth(label) / 2, { angle: 90 });
         } else {
           drawText(cat.schema.grainDirectionLabel, arrowX + arrowLen / 2, arrowY + 3.5, { align: 'center' });
         }
