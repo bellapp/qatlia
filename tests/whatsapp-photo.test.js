@@ -125,7 +125,8 @@ test('a first photo : "je lis", then the summary with the link, and the read is 
   assert.equal(await run(), 'handled');
   assert.deepEqual(state.reserveCalls, [{ waId: WA, cap: 300 }]);
   assert.deepEqual(state.mediaCalls, ['M1']);
-  assert.deepEqual(state.readCalls, [{ dataUrl: 'data:image/jpeg;base64,AAA', options: { readPanel: true, timeoutMs: 40000, diagnose: true } }]);
+  // A low reasoning effort: the read again of سعيد (09/12/2026) spent its tokens reasoning.
+  assert.deepEqual(state.readCalls, [{ dataUrl: 'data:image/jpeg;base64,AAA', options: { readPanel: true, timeoutMs: 40000, diagnose: true, reasoningEffort: 'low' } }]);
   assert.deepEqual(state.delivered.map((d) => d.kind), ['photo_reading', 'photo_result']);
   assert.equal(state.delivered[0].text, PHOTO_COPY.reading.fr);
   assert.ok(state.delivered[1].text.endsWith(photoLink('k7m2qx9dab')));

@@ -292,7 +292,8 @@ export async function handlePhoto(input: {
 
     // Never 0: that would mean no deadline.
     const timeoutMs = Math.max(1_000, Math.min(readTimeoutMs, readDeadlineMs - (clock() - started)));
-    const answer = await readCutList(media.dataUrl, { readPanel: true, timeoutMs, diagnose: true });
+    // A low reasoning effort: the reasoning counts against the tokens, and the time (read-cut-list.ts).
+    const answer = await readCutList(media.dataUrl, { readPanel: true, timeoutMs, diagnose: true, reasoningEffort: 'low' });
     if ('diag' in answer && answer.diag) found = { read: answer.diag };
     // Cut short (the reasoning spent the tokens, finish « length ») or silent:
     // nothing was read, the photo is not at fault (سعيد, 09/12/2026: told

@@ -295,10 +295,17 @@ function answerDiag(
  * `timeoutMs` (the bot only) puts a deadline on the model call; running out
  * of time is then an 'error' result. The site passes none, so its request and
  * its failures stay exactly as they were.
+ *
+ * `reasoningEffort` (the bot only, OpenRouter only) bounds the model's hidden
+ * reasoning, which counts against max_tokens: سعيد's read again (09/12/2026)
+ * spent 7679 of its 8000 tokens reasoning and gave nothing, and 26 of 118
+ * first reads in 3 days ran out of their 40 s. Measured 10/12/2026 on 7
+ * prospects' photos with gemini-3.8-flash: « low », the same pieces in 3 to
+ * 7 s, against 20 s and more without.
  */
 export async function readCutList(
   imageDataUrl: string,
-  options: { readPanel?: boolean; timeoutMs?: number; diagnose?: boolean } = {},
+  options: { readPanel?: boolean; timeoutMs?: number; diagnose?: boolean; reasoningEffort?: 'low' | 'medium' | 'high' } = {},
 ): Promise<ReadResult> {
   const chosen = provider();
   if (!chosen) return { status: 'unavailable' };
@@ -315,6 +322,7 @@ export async function readCutList(
       // covers a full A4 cut list without the truncation that used to yield
       // an unusable unterminated JSON (reported as "no readable measures").
       max_tokens: 8000,
+      ...(options.reasoningEffort && endpoint.includes('openrouter') ? { reasoning: { effort: options.reasoningEffort } } : {}),
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: systemPrompt },
