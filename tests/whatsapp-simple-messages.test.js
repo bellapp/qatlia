@@ -133,6 +133,14 @@ test('the assistant writes « الكتابة » for writing by hand, never « ا
   assert.ok(prompt.includes('jamais « الكتانة »'));
 });
 
+// uclh838 and A, 10/12/2026: the assistant wrote « الأتيليه » and « الأتوليي »
+// while the fixed messages say « الورشة ». One word for the site's workshop.
+test('the assistant calls the workshop « الورشة » in Arabic, never « الأتيليه »', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes('« الورشة »'));
+  assert.ok(prompt.includes('jamais « الأتيليه »'));
+});
+
 // Atman Bouzaoiut, 04/12/2026: « 👍 » got « الله يحفظك أ سي محمد! ».
 test('the assistant never calls the person by a first name', () => {
   const prompt = buildSystemPrompt('redirect');
