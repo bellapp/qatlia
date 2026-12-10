@@ -971,8 +971,13 @@ test('the legacy consume endpoint no longer debits credits', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// /api/optimize — one credit per complete analysis
+// /api/optimize — while the ledger cannot tell the lists apart (migration 031
+// not applied: `cover_plan_list` answers nothing), the analysis pass decides,
+// as before plan lists.
 // ---------------------------------------------------------------------------
+
+/** Calls that move a credit; `cover_plan_list` is asked first on every run. */
+const creditMoves = () => rpcCallsNamed('consume_credit').length + rpcCallsNamed('add_credits').length;
 
 const OPTIMIZE_BODY = {
   sheet: { width: 244, height: 122, kerf: 0.3, material: 'mdf' },
@@ -1022,7 +1027,7 @@ test('a re-optimization inside an open analysis is free', async () => {
     assert.equal(res.status, 200);
     assert.equal(body.creditsCharged, 0);
     assert.equal(body.analysisPass, undefined, 'a covered run does not extend the window');
-    assert.equal(state.admin.rpcCalls.length, 0, 'nothing is debited or refunded');
+    assert.equal(creditMoves(), 0, 'nothing is debited or refunded');
   });
 });
 
@@ -1060,7 +1065,7 @@ test('a run asked only if covered is refused with no debit when the pass is anot
       assert.equal(res.status, 409);
       assert.equal(body.error, 'NOT_COVERED');
       assert.equal(body.result, undefined, 'no plan');
-      assert.equal(state.admin.rpcCalls.length, 0, 'nothing is debited');
+      assert.equal(creditMoves(), 0, 'nothing is debited');
     }
   });
 });
@@ -1079,11 +1084,11 @@ test('a run asked only if covered runs for free under the user\'s own pass', asy
     assert.equal(res.status, 200, JSON.stringify(body));
     assert.equal(body.creditsCharged, 0);
     assert.ok(body.result, 'the plan');
-    assert.equal(state.admin.rpcCalls.length, 0);
+    assert.equal(creditMoves(), 0);
   });
 });
 
-test('an invalid body is refunded only when it was charged', async () => {
+test('an invalid body is refused before anything is taken, so nothing is given back', async () => {
   resetState();
   state.user = { id: UUID, email: 'artisan@example.ma' };
   state.admin.rpcResult = chargedRpc;
@@ -1091,17 +1096,203 @@ test('an invalid body is refunded only when it was charged', async () => {
 
   await withEnv(CONFIGURED, async () => {
     const { POST } = loadTsModule('src/app/api/optimize/route.ts');
-
-    const charged = await POST(optimizeRequest(invalid));
-    assert.equal(charged.status, 400);
-    assert.equal(rpcCallsNamed('consume_credit').length, 1);
-    assert.equal(rpcCallsNamed('add_credits').length, 1, 'the debit is given back');
-
     const { issueAnalysisPass } = loadTsModule('src/lib/billing/analysis-pass.ts');
     const pass = issueAnalysisPass(CONFIGURED.SUPABASE_SERVICE_ROLE_KEY, UUID);
-    state.admin.rpcCalls = [];
-    const covered = await POST(optimizeRequest({ ...invalid, analysisPass: pass }));
-    assert.equal(covered.status, 400);
-    assert.equal(state.admin.rpcCalls.length, 0, 'a covered run must never mint a refund credit');
+
+    for (const body of [invalid, { ...invalid, analysisPass: pass }, { ...OPTIMIZE_BODY, pieces: [] }]) {
+      const res = await POST(optimizeRequest(body));
+      assert.equal(res.status, 400);
+    }
+    assert.equal(state.admin.rpcCalls.length, 0, 'the ledger is not even asked: no debit, and no refund to mint a credit');
   });
+});
+
+// ---------------------------------------------------------------------------
+// /api/optimize — plan lists (migration 031): one credit per photographed
+// list, or per TYPED_LISTS_PER_CREDIT lists typed by hand; re-runs are free.
+// ---------------------------------------------------------------------------
+
+const LIST = '77777777-6666-4555-8444-333333333333';
+
+/** A ledger whose `cover_plan_list` answers as given; a debit elsewhere would be a bug. */
+function planLedger(answer) {
+  return (name) => {
+    if (name === 'cover_plan_list') return { data: answer, error: null };
+    return defaultRpcResult(name);
+  };
+}
+
+async function runOptimize(body = OPTIMIZE_BODY) {
+  return withEnv(CONFIGURED, async () => {
+    const { POST } = loadTsModule('src/app/api/optimize/route.ts');
+    const res = await POST(optimizeRequest(body));
+    return { res, body: await res.json() };
+  });
+}
+
+test('the ledger is asked with the sizes of the list, each once and whatever its side', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = planLedger({ success: true, charged: 0, same_list: true });
+
+  await runOptimize({
+    ...OPTIMIZE_BODY,
+    pieces: [
+      { name: 'Côté', width: 60, height: 40, quantity: 2 },
+      { name: 'Côté tourné', width: 40, height: 60, quantity: 5 },
+      { name: 'Fond', width: '120.04', height: 58.5, quantity: 1 },
+    ],
+  });
+
+  assert.deepEqual(rpcCallsNamed('cover_plan_list').map((call) => call.args), [
+    { p_user_id: UUID, p_keys: ['40x60', '58.5x120'], p_only_if_covered: false },
+  ]);
+});
+
+test('a re-run of a list still open is free, with or without a pass', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = planLedger({ success: true, charged: 0, same_list: true });
+
+  const { res, body } = await runOptimize();
+
+  assert.equal(res.status, 200, JSON.stringify(body));
+  assert.ok(body.result, 'the plan');
+  assert.equal(body.creditsCharged, 0);
+  assert.equal(body.creditsRemaining, undefined, 'no debit, so no balance to report');
+  assert.equal(body.typedListsLeft, undefined, 'nothing was counted');
+  assert.equal(body.analysisPass, undefined);
+  assert.equal(creditMoves(), 0);
+});
+
+test('a new typed list takes a credit, which pays for four more', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = planLedger({ success: true, charged: 1, list_id: LIST, lists_left: 4, balance: 9 });
+
+  const { res, body } = await runOptimize();
+
+  assert.equal(res.status, 200, JSON.stringify(body));
+  assert.equal(body.creditsCharged, 1);
+  assert.equal(body.creditsRemaining, 9, 'the balance the ledger answered');
+  assert.equal(body.typedListsLeft, 4);
+  assert.equal(creditMoves(), 0, 'the ledger took the credit itself: no second debit');
+});
+
+test('a new typed list on a credit already spent is counted, not charged', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = planLedger({ success: true, charged: 0, list_id: LIST, lists_left: 2 });
+
+  const { res, body } = await runOptimize();
+
+  assert.equal(res.status, 200, JSON.stringify(body));
+  assert.equal(body.creditsCharged, 0);
+  assert.equal(body.creditsRemaining, undefined);
+  assert.equal(body.typedListsLeft, 2);
+  assert.equal(creditMoves(), 0);
+});
+
+test('a pass no longer covers a new list once the ledger tells the lists apart', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = planLedger({ success: true, charged: 1, list_id: LIST, lists_left: 4, balance: 3 });
+
+  await withEnv(CONFIGURED, async () => {
+    const { issueAnalysisPass } = loadTsModule('src/lib/billing/analysis-pass.ts');
+    const own = issueAnalysisPass(CONFIGURED.SUPABASE_SERVICE_ROLE_KEY, UUID);
+    const { POST } = loadTsModule('src/app/api/optimize/route.ts');
+    const body = await (await POST(optimizeRequest({ ...OPTIMIZE_BODY, analysisPass: own }))).json();
+
+    assert.equal(body.creditsCharged, 1, 'a credit used to open 24 hours on any list');
+    assert.equal(body.creditsRemaining, 3);
+  });
+});
+
+test('no credit left for a new typed list: refused with the balance, no plan', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = planLedger({ success: false, balance: 0, error: 'INSUFFICIENT_CREDITS' });
+
+  await withEnv(CONFIGURED, async () => {
+    const { issueAnalysisPass } = loadTsModule('src/lib/billing/analysis-pass.ts');
+    const own = issueAnalysisPass(CONFIGURED.SUPABASE_SERVICE_ROLE_KEY, UUID);
+    const { POST } = loadTsModule('src/app/api/optimize/route.ts');
+    const res = await POST(optimizeRequest({ ...OPTIMIZE_BODY, analysisPass: own }));
+    const body = await res.json();
+
+    assert.equal(res.status, 402);
+    assert.equal(body.error, 'INSUFFICIENT_CREDITS');
+    assert.equal(body.creditsRemaining, 0);
+    assert.equal(body.result, undefined, 'the pass does not rescue it');
+    assert.equal(creditMoves(), 0);
+  });
+});
+
+test('the plan after a photo asks the ledger only if covered, and is refused when it is not', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = planLedger({ success: false, error: 'NOT_COVERED' });
+
+  const { res, body } = await runOptimize({ ...OPTIMIZE_BODY, onlyIfCovered: true });
+
+  assert.equal(res.status, 409);
+  assert.equal(body.error, 'NOT_COVERED');
+  assert.equal(body.result, undefined);
+  assert.equal(rpcCallsNamed('cover_plan_list')[0].args.p_only_if_covered, true);
+  assert.equal(creditMoves(), 0);
+});
+
+test('a ledger answer the route cannot read falls back to the pass, never to a free run', async () => {
+  for (const answer of [{ success: true }, { success: true, charged: 2, lists_left: 4 }, { success: false, error: 'PROFILE_NOT_FOUND' }, 'ok']) {
+    resetState();
+    state.user = { id: UUID, email: 'artisan@example.ma' };
+    state.admin.rpcResult = (name) =>
+      name === 'cover_plan_list' ? { data: answer, error: null } : chargedRpc(name);
+
+    // eslint-disable-next-line no-await-in-loop
+    const { body } = await runOptimize();
+    assert.equal(body.creditsCharged, 1, JSON.stringify(answer));
+    assert.equal(rpcCallsNamed('consume_credit').length, 1);
+  }
+});
+
+// --- /api/vision: the list a photo paid for ---
+
+test('a paid photo read records its list under the scan group it opened', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = ledgerWith();
+
+  const { res } = await runVision({ imageBase64: IMAGE });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(rpcCallsNamed('note_photo_list').map((call) => call.args), [
+    { p_user_id: UUID, p_scan_group: GROUP, p_keys: ['120x230'] },
+  ]);
+});
+
+test('a later sheet read inside its scan group adds its pieces to the same list', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = ledgerWith({ hasRoom: true, claim: 2, balance: 0 });
+
+  const { res, body } = await runVision({ imageBase64: IMAGE, scanGroup: GROUP });
+
+  assert.equal(res.status, 200);
+  assert.equal(body.creditsCharged, 0);
+  assert.deepEqual(rpcCallsNamed('note_photo_list').map((call) => call.args), [
+    { p_user_id: UUID, p_scan_group: GROUP, p_keys: ['120x230'] },
+  ]);
+});
+
+test('a photo that is not read records no list', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = ledgerWith({ balance: 0 });
+
+  const { res } = await runVision({ imageBase64: IMAGE });
+
+  assert.equal(res.status, 402);
+  assert.equal(rpcCallsNamed('note_photo_list').length, 0);
 });

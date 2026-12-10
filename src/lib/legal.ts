@@ -16,6 +16,7 @@ import {
   MAX_SCANS_PER_ANALYSIS,
   REFERRAL_BONUS_PERCENT,
   SIGNUP_FREE_CREDITS,
+  TYPED_LISTS_PER_CREDIT,
   VISION_CREDIT_COST,
 } from '@/lib/billing/policy';
 import { SUPPORT_EMAIL, SUPPORT_PHONE_E164 } from '@/lib/support';
@@ -33,7 +34,7 @@ export const LEGAL_ROUTES: Record<LegalDoc, string> = {
 };
 
 /** Shown as « Dernière mise à jour ». Bump it with every change of substance. */
-export const LEGAL_UPDATED_AT = '2026-11-27';
+export const LEGAL_UPDATED_AT = '2026-12-10';
 
 /**
  * Days after a payment during which its unused credits can be refunded. Seven
@@ -51,6 +52,7 @@ export function legalVars(): TranslationVars {
     visionCost: VISION_CREDIT_COST,
     maxScans: MAX_SCANS_PER_ANALYSIS,
     windowHours: ANALYSIS_WINDOW_HOURS,
+    typedLists: TYPED_LISTS_PER_CREDIT,
     referralPercent: REFERRAL_BONUS_PERCENT,
   };
 }

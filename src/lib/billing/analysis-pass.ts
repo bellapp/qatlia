@@ -1,5 +1,8 @@
 /**
- * The analysis pass: what makes "1 credit per complete analysis" true.
+ * The analysis pass: what made "1 credit per complete analysis" true until
+ * 2026-12-10. Since then the ledger tells the lists apart (see plan-list.ts)
+ * and the pass only decides while it cannot (migration 031 not applied, or a
+ * ledger error). The atelier still reads it to know a photo's plan is free.
  *
  * A paid analysis (a successful scan, or the first optimization of a list typed
  * by hand) hands the browser a pass. While it is valid, /api/optimize runs for

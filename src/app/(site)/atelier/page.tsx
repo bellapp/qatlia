@@ -309,6 +309,9 @@ export default function Dashboard() {
   // null until the signed-in artisan's real balance is loaded — never a
   // hardcoded placeholder the customer could mistake for their actual solde.
   const [userCredits, setUserCredits] = useState<number | null>(null);
+  // Lists typed by hand the last credit still pays for (TYPED_LISTS_PER_CREDIT);
+  // unknown until a run counts as one.
+  const [typedListsLeft, setTypedListsLeft] = useState<number | null>(null);
   const creditLevel = useCreditLevel(userCredits);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   // The failure is held as a catalog key, not as rendered prose: the server
@@ -1382,9 +1385,11 @@ const commitPanelName = () => {
     setIsOptimizing(true);
     setOptimizeError(null);
     try {
-      // Credit-metered run: 1 credit per complete analysis. The server debits
-      // atomically before computing unless the stored analysis pass (from the
-      // scan or the last paid run) still covers this re-optimization. The
+      // Credit-metered run. The server decides what it costs from the piece
+      // list and takes it atomically before computing: a re-run of the same
+      // list is free, a new list typed by hand is one of those a credit pays
+      // for, the list of a photo was paid by its scan. The stored analysis
+      // pass only decides while the server cannot tell the lists apart. The
       // client-side optimizer remains only as a display fallback.
       const res = await fetch('/api/optimize', {
         method: 'POST',
@@ -1444,6 +1449,8 @@ const commitPanelName = () => {
       plannedPiecesRef.current = pieces;
       setActiveSheetIndex(0);
       if (typeof data.creditsRemaining === 'number') setUserCredits(data.creditsRemaining);
+      // Sent only when this run counted as a new typed list.
+      if (typeof data.typedListsLeft === 'number') setTypedListsLeft(data.typedListsLeft);
       void persistProject(optResult, 'optimize');
     } catch {
       setOptimizeError(t('atelier.optimize.network'));
@@ -2819,6 +2826,12 @@ const commitPanelName = () => {
                 </>
               )}
             </button>
+            {/* What the last credit spent on a typed list still pays for. */}
+            {typedListsLeft !== null && (
+              <p data-testid="typed-lists-left" className="text-center text-[11px] text-slate-500 dark:text-slate-400">
+                {t('atelier.optimize.typedListsLeft', { count: n(typedListsLeft) })}
+              </p>
+            )}
           </div>
 
           {/* RIGHT COLUMN: Visual Studio & Results (8 cols — the 2D plan is

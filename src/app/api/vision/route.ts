@@ -6,6 +6,7 @@ import { getSupabaseAdminConfig, isPlaceholder, isProductionEnv } from '@/lib/bi
 import { MAX_SCANS_PER_ANALYSIS, VISION_CREDIT_COST } from '@/lib/billing/policy';
 import { analysisPassSecret, issueAnalysisPass } from '@/lib/billing/analysis-pass';
 import { claimScanRead, openScanGroup, requestedScanGroup, scanGroupHasRoom } from '@/lib/billing/scan-group';
+import { notePhotoList, pieceKeys } from '@/lib/billing/plan-list';
 import { createRateLimiter, VISION_RATE_LIMIT } from '@/lib/rate-limit';
 import { readCutList } from '@/lib/vision/read-cut-list';
 
@@ -272,6 +273,8 @@ export async function POST(req: Request) {
     if (coveredGroup) {
       const readsUsed = await claimScanRead(supabaseAdmin, user.id, coveredGroup);
       if (readsUsed !== null) {
+        // This sheet's pieces join the project's list, so its plan stays free.
+        await notePhotoList(supabaseAdmin, user.id, coveredGroup, pieceKeys(pieces));
         return NextResponse.json({
           success: true,
           extractionId: 'ext_' + Date.now(),
@@ -308,13 +311,17 @@ export async function POST(req: Request) {
       );
     }
 
-    // The scan opens the analysis: re-optimizing this list is free for the
-    // window (see src/lib/billing/analysis-pass.ts).
+    // The scan opens the analysis: the pass tells the atelier its plan is
+    // free, and decides it while the ledger cannot tell the lists apart (see
+    // src/lib/billing/analysis-pass.ts).
     const analysisPass = issueAnalysisPass(analysisPassSecret(), user.id);
     // The paid read opens the project's group: its next photos ride on it. No
     // group (ledger error, migration 018 not applied) only means they are
     // charged one by one, as before.
     const openedGroup = await openScanGroup(supabaseAdmin, user.id);
+    // The list this read paid for: its plan and its re-runs are free for the
+    // window (src/lib/billing/plan-list.ts).
+    await notePhotoList(supabaseAdmin, user.id, openedGroup, pieceKeys(pieces));
 
     return NextResponse.json({
       success: true,
