@@ -48,6 +48,18 @@ test('default options send exactly the request the site sent before', async () =
   assert.deepEqual(body.response_format, FIXTURE.response_format);
 });
 
+// سعيد, 09/12/2026: the read again spent 7679 of its 8000 tokens reasoning and
+// gave nothing (finish « length »); 26 of 118 first reads in 3 days ran out of
+// their 40 s. Measured 10/12/2026 on 7 prospects' photos: effort « low », the
+// same pieces in 3 to 7 s, against 20 s and more without.
+test('reasoningEffort is sent as the reasoning effort; without it the site request has no reasoning field', async () => {
+  const site = await read(answer({ pieces: [{ height: 1, width: 1, quantity: 1 }] }));
+  assert.equal('reasoning' in site.bodies[0], false);
+  const bot = await read(answer({ pieces: [{ height: 1, width: 1, quantity: 1 }] }), { readPanel: true, reasoningEffort: 'low' });
+  assert.deepEqual(bot.bodies[0].reasoning, { effort: 'low' });
+  assert.equal(bot.bodies[0].max_tokens, FIXTURE.max_tokens);
+});
+
 test('pieces are normalised as the site did, with no sheet by default', async () => {
   const { result } = await read(
     answer({
