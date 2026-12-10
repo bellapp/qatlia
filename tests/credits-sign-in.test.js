@@ -23,13 +23,14 @@ test('both ways to buy open the sign-in page when the server asks for an account
   for (const [name, source] of Object.entries(handlers)) {
     const asked = source.indexOf("data?.error === 'AUTH_REQUIRED'");
     assert.ok(asked > 0, `${name}: handles AUTH_REQUIRED`);
-    assert.match(source.slice(asked, asked + 160), /router\.push\(SIGN_IN_AND_BACK\);\s*return;/, name);
+    // The sign-in carries the chosen pack (tests/purchase-intent.test.js).
+    assert.match(source.slice(asked, asked + 160), new RegExp(`router\\.push\\(signInToBuyHref\\(packId, '${name}'\\)\\);\\s*return;`), name);
     assert.ok(asked < source.lastIndexOf('checkoutErrorKey('), `${name}: before the error message`);
   }
 });
 
 test('the sign-in page comes back to the purchase page', () => {
-  assert.match(page, /const SIGN_IN_AND_BACK = '\/auth\/login\?redirect=\/credits';/);
+  assert.match(read('src/lib/billing/purchase-intent.ts'), /export const PURCHASE_PATH = '\/credits';/);
   const login = read('src/app/(site)/auth/login/page.tsx');
   assert.match(login, /searchParams\?\.get\('redirect'\) \|\| '\/atelier'/);
 });

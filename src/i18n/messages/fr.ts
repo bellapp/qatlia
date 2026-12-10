@@ -1178,6 +1178,11 @@ export const fr = {
     titleSignup: 'Créer un compte',
     subtitleLogin: 'Retrouvez vos débits et crédits.',
     subtitleSignup: '{count} crédits offerts pour lancer vos premiers scans.',
+    /** Shown when a pack button sent the buyer here (src/lib/billing/purchase-intent.ts). */
+    buyingLabel: 'Vous achetez',
+    titleBuySignup: 'Créez votre compte pour payer',
+    titleBuyLogin: 'Connectez-vous pour payer',
+    buyingNext: 'Ensuite, vous revenez directement au paiement de ce pack.',
     /** Sample workshop name; a name, so it is localized like the copy around it. */
     namePlaceholder: 'Menuiserie Atlas',
     submitLogin: 'Se connecter',
