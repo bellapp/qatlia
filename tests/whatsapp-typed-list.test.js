@@ -100,6 +100,19 @@ test('typed measurements are read, planned, stored and answered with the plan ca
   assert.equal(state.completed[0].summary.typed, true);
 });
 
+// Nabil, 09/12/2026: « 136 ـ134 » then « صالون ». The pair reaches the model as « 136x134 ».
+test('a dash or a tatweel between two sizes reaches the model as an « x »', async () => {
+  reset();
+  await run({ text: '136 ـ134\nصالون' });
+  assert.equal(state.readCalls[0].text, '136x134\nصالون');
+  reset();
+  await run({ text: '- 180-60 x2' });
+  assert.equal(state.readCalls[0].text, '- 180x60 x2', 'a dash bullet stays as it is');
+  reset();
+  await run({ text: '180x60x2 tel 0661-65-83-38' });
+  assert.equal(state.readCalls[0].text, '180x60x2 tel 0661-65-83-38', 'a phone number stays as it is');
+});
+
 test('a card that cannot go out leaves the text answer, with the link', async () => {
   reset();
   state.imageResult = false;

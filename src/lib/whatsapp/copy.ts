@@ -381,7 +381,15 @@ export const PHOTO_COPY: {
   tooBig: (lang: Lang, pieceCount: number) => string;
   /** The bot's own example sheet sent back (src/lib/whatsapp/example-sheet.ts): the free read stays theirs. */
   example: Record<Lang, string>;
+  /** The example sent back by a number that has its plan already: never « send your own sheet » again. */
+  exampleAfterPlan: (lang: Lang, link: string | null) => string;
 } = {
+  // Lakbir, 09/12/2026: his plan at 21:56, the example sent back at 22:46, told
+  // to photograph his own sheet, already read.
+  exampleAfterPlan: (lang, link) => {
+    if (lang === 'ar') return link ? `هادي غير مثال ديالنا 🙂 المخطط ديالك وصلك من قبل 👉 ${link}` : `هادي غير مثال ديالنا 🙂 المخطط ديالك وصلك من قبل.`;
+    return link ? `Ça, c'est notre exemple 🙂 Votre plan vous a déjà été envoyé 👉 ${link}` : `Ça, c'est notre exemple 🙂 Votre plan vous a déjà été envoyé plus haut.`;
+  },
   example: {
     fr: `Ça, c'est notre exemple 🙂 Prenez en photo votre fiche à vous avec votre téléphone, et envoyez-la-moi ici.`,
     ar: `هادي غير مثال ديالنا 🙂 صوّر الورقة ديالك نتا بالتيليفون، وصيفطها ليا هنا.`,

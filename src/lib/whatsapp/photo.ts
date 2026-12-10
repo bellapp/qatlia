@@ -25,7 +25,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import type { InboundEvent } from '@/lib/whatsapp/payload';
 import { PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
-import { failPhotoRead, reservePhotoRead } from '@/lib/whatsapp/photo-store';
+import { failPhotoRead, latestPhotoRead, reservePhotoRead } from '@/lib/whatsapp/photo-store';
 import { fetchMediaDataUrl } from '@/lib/whatsapp/media';
 import { isExampleSheetMedia, looksLikeExampleSheet } from '@/lib/whatsapp/example-sheet';
 import { classifyPhoto, readCutList, type ReadPiece, type ReadSheet } from '@/lib/vision/read-cut-list';
@@ -183,7 +183,7 @@ export async function handlePhoto(input: {
   if (!event.mediaId) return 'hint';
   // The bot's own example sent back as it is: no read, the free read stays theirs.
   if (!retry && isExampleSheetMedia(event.mediaSha256)) {
-    await deliverSafely(deliver, PHOTO_COPY.example[lang]);
+    await deliverSafely(deliver, await exampleAnswer(db, event.waId, lang, now));
     return 'handled';
   }
 
@@ -294,6 +294,13 @@ export async function handlePhoto(input: {
     const timeoutMs = Math.max(1_000, Math.min(readTimeoutMs, readDeadlineMs - (clock() - started)));
     const answer = await readCutList(media.dataUrl, { readPanel: true, timeoutMs, diagnose: true });
     if ('diag' in answer && answer.diag) found = { read: answer.diag };
+    // Cut short (the reasoning spent the tokens, finish « length ») or silent:
+    // nothing was read, the photo is not at fault (سعيد, 09/12/2026: told
+    // « عاود صوّرها » a minute after « ما تعاودش تصيفطها »).
+    const diag = 'diag' in answer ? answer.diag : undefined;
+    if (answer.status === 'unreadable' && (diag?.finishReason === 'length' || diag?.category === 'empty')) {
+      return await failOurs(`read cut short ${diag.category ?? ''}/${diag.finishReason ?? ''}`);
+    }
     // A PDF is a document, never a drawing or a photo of the furniture.
     const picture = media.mimeType !== 'application/pdf';
     if (answer.status === 'unreadable' && picture && clock() - started <= CLASSIFY_UNTIL_MS) {
@@ -307,7 +314,8 @@ export async function handlePhoto(input: {
         return await fail(`read unreadable, ${kind}`, PHOTO_COPY.notAList[kind][lang], example);
       }
     }
-    if (answer.status === 'unreadable') return await fail('read unreadable');
+    // After « je la relis », never « take it again »: the pieces typed get the plan.
+    if (answer.status === 'unreadable') return await fail('read unreadable', retry ? PHOTO_COPY.ourFault[lang] : undefined);
     // Out of time, refused or no provider: nothing to do with the photo. httpStatus 0 is out of time.
     // Refused for credit (09/12/2026, the key spent): a read again is refused too,
     // and its failure followed « je la relis » within a second. One text; the owner is told.
@@ -353,6 +361,20 @@ async function typedPanel(db: SupabaseClient, waId: string, photoAt: Date): Prom
     console.error('[whatsapp] typed panel lookup failed', describe(error));
   }
   return null;
+}
+
+/**
+ * The answer to the bot's example sent back: with the plan's link when the
+ * number has one already, the plain example text otherwise or when the lookup fails.
+ */
+async function exampleAnswer(db: SupabaseClient, waId: string, lang: Lang, now: Date): Promise<string> {
+  try {
+    const latest = await latestPhotoRead(db, waId, now);
+    if (latest) return PHOTO_COPY.exampleAfterPlan(lang, latest.code ? photoLink(latest.code) : null);
+  } catch (error) {
+    console.error('[whatsapp] example: latest read lookup failed', describe(error));
+  }
+  return PHOTO_COPY.example[lang];
 }
 
 /** A failure text: always tried, never throws. */
