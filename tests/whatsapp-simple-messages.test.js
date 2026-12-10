@@ -12,7 +12,7 @@ const load = (rel) => loadTsModule(path.resolve(__dirname, '..', rel));
 const { COPY, PHOTO_COPY, PRICING_TRY, DEMO_VIDEOS, DETAILED_VIDEOS, SITE_LINKS } = load('src/lib/whatsapp/copy.ts');
 const { buildSystemPrompt } = load('src/lib/whatsapp/assistant.ts');
 const { CREDIT_PACKS } = load('src/lib/billing/catalog.ts');
-const { SIGNUP_FREE_CREDITS, VISION_CREDIT_COST } = load('src/lib/billing/policy.ts');
+const { SIGNUP_FREE_CREDITS, TYPED_LISTS_PER_CREDIT, VISION_CREDIT_COST } = load('src/lib/billing/policy.ts');
 
 const JARGON_FR = /optimis|scann?|algorithm|interface|export|PDF|analyse|calepinage|\bIA\b/i;
 const JARGON_AR = /التحسين|سكان|الذكاء الاصطناعي|PDF|تحليل/;
@@ -75,12 +75,15 @@ test('pricing keeps the packs, the gift and what a credit buys, in plain words',
   assert.ok(COPY.pricing.ar.includes(`${SIGNUP_FREE_CREDITS} رصيد مجانا`));
   assert.ok(COPY.pricing.fr.includes(`${VISION_CREDIT_COST} crédit = 1 fiche lue + son plan de coupe`));
   assert.ok(COPY.pricing.ar.includes(`${VISION_CREDIT_COST} رصيد = 1 ديبتاج: ورقة وحدة كتقرا + مخطط التقطيع ديالها`));
+  // Lists typed in the atelier, without a photo: 5 per credit (owner, 10/12/2026, PR #231).
+  assert.ok(COPY.pricing.fr.includes(`${VISION_CREDIT_COST} crédit = ${TYPED_LISTS_PER_CREDIT} listes tapées dans l'atelier, sans photo`));
+  assert.ok(COPY.pricing.ar.includes(`${VISION_CREDIT_COST} رصيد = ${TYPED_LISTS_PER_CREDIT} لوائح كتكتبهم فالورشة، بلا تصويرة`));
   // Same word as the app in Arabic (« رصيد »), never « كريدي » (owner, 07/12/2026).
   assert.ok(!COPY.pricing.ar.includes('كريدي'));
   assert.ok(COPY.pricing.fr.includes(SITE_LINKS.fr));
   assert.ok(COPY.pricing.ar.includes(SITE_LINKS.ar));
-  // Title, gift, what a credit buys, the packs heading, the packs, the link.
-  assert.ok(lines(COPY.pricing.fr).length <= 5 + Object.keys(CREDIT_PACKS).length);
+  // Title, gift, what a credit buys (photo, typed lists), the packs heading, the packs, the link.
+  assert.ok(lines(COPY.pricing.fr).length <= 6 + Object.keys(CREDIT_PACKS).length);
 });
 
 test('the free try after the prices is one line: the photo, sent here', () => {
