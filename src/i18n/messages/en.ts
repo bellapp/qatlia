@@ -66,7 +66,7 @@ export const en: Catalog = {
     subtitle: 'Computed from the QatliA database, updated every day',
     users: { label: 'Woodworkers signed up', hint: 'Workshops and craftsmen' },
     plans: { label: 'Cutting plans computed', hint: '2D and 1D cutting plans' },
-    sheets: { label: 'Sheets read by the AI', hint: 'Photos of cut lists' },
+    sheets: { label: 'Sheets read', hint: 'Photos of cut lists' },
     offcuts: { label: 'Reusable offcuts', hint: 'Big enough to be used again' },
     value: { label: 'Value of these offcuts', hint: 'Wood that is not thrown away' },
     valueNote: 'Offcut value: reusable area × {price} {unit} for a {size} cm panel.',

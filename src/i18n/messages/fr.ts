@@ -85,7 +85,7 @@ export const fr = {
     subtitle: 'Calculés depuis la base QatliA, mis à jour chaque jour',
     users: { label: 'Menuisiers inscrits', hint: 'Ateliers et artisans' },
     plans: { label: 'Débitages calculés', hint: 'Plans de coupe 2D et 1D' },
-    sheets: { label: 'Fiches lues par l’IA', hint: 'Photos de fiches' },
+    sheets: { label: 'Fiches lues', hint: 'Photos de fiches' },
     offcuts: { label: 'Chutes réutilisables', hint: 'Assez grandes pour resservir' },
     value: { label: 'Valeur de ces chutes', hint: 'Bois qui ne part pas au rebut' },
     valueNote: 'Valeur des chutes : surface réutilisable × {price} {unit} pour un panneau de {size} cm.',
