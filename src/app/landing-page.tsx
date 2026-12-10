@@ -14,7 +14,7 @@ import { creditPackLabelKeys } from '@/i18n/domain';
 import { SIGNUP_FREE_CREDITS } from '@/lib/billing/policy';
 import { FAQ_ORDER, faqVars } from '@/lib/landing-faq';
 import { blogIndexPath, isBlogLang } from '@/lib/blog/paths';
-import { COMPARATIF_PATH } from '@/lib/comparatif-path';
+import { COMPARATIF_LINK_LABELS, COMPARATIF_PATHS } from '@/lib/comparatif-path';
 import { SUPPORT_EMAIL, supportMailto, supportWhatsAppUrl } from '@/lib/support';
 import { whatsappLink } from '@/lib/whatsapp/site-contact';
 import { formatStatForDisplay, type PublicStats } from '@/lib/stats/display';
@@ -307,6 +307,7 @@ export default function LandingPage({
   ];
   // The blog in the page's language: /blog, /ar/blog or /en/blog.
   const blogHref = blogIndexPath(isBlogLang(locale) ? locale : 'fr');
+  const comparatifLocale = isBlogLang(locale) ? locale : 'fr';
 
   return (
     <div className="lp-root min-h-screen overflow-x-hidden bg-slate-50 font-body text-slate-900 antialiased dark:bg-studio-canvas dark:text-slate-100">
@@ -557,10 +558,10 @@ export default function LandingPage({
           </span>
           <nav aria-label={t('legal.otherDocs')} className="flex flex-wrap gap-x-5 gap-y-2">
             <Link href={blogHref} className="hover:text-amber-700 dark:hover:text-brand-400">{t('nav.blog')}</Link>
-            {/* The software comparison exists in French only for now. */}
-            {locale === 'fr' && (
-              <Link href={COMPARATIF_PATH} className="hover:text-amber-700 dark:hover:text-brand-400">Comparatif des logiciels</Link>
-            )}
+            {/* The software comparison, in the page's language. */}
+            <Link href={COMPARATIF_PATHS[comparatifLocale]} className="hover:text-amber-700 dark:hover:text-brand-400">
+              {COMPARATIF_LINK_LABELS[comparatifLocale]}
+            </Link>
             <Link href="/terms" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.terms')}</Link>
             <Link href="/privacy" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.privacy')}</Link>
             <Link href="/refund" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.refund')}</Link>
