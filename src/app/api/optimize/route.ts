@@ -6,6 +6,7 @@ import { createClient as createAdminClient, type SupabaseClient } from '@supabas
 import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { OPTIMIZE_CREDIT_COST } from '@/lib/billing/policy';
 import { analysisPassSecret, issueAnalysisPass, verifyAnalysisPass } from '@/lib/billing/analysis-pass';
+import { coverPlanList, pieceKeys, releasePlanList } from '@/lib/billing/plan-list';
 
 /**
  * POST /api/optimize — the credit-metered optimization entry point.
@@ -13,10 +14,12 @@ import { analysisPassSecret, issueAnalysisPass, verifyAnalysisPass } from '@/lib
  * Optimization computes entirely server-side here (the browser bundle also
  * ships the algorithm for offline display, but a PAID run must go through
  * this route: the debit is atomic, ownership-checked and cannot be skipped
- * client-side). One credit per complete analysis: a run carrying a valid
- * analysis pass (issued by a paid scan or a paid run) is free; any other run
- * costs OPTIMIZE_CREDIT_COST and returns a fresh pass — see
- * src/lib/billing/analysis-pass.ts and CREDIT_POLICY in policy.ts.
+ * client-side). The ledger decides what a run costs from its piece list: a
+ * re-run of a list still open is free, a new list typed by hand is one of the
+ * TYPED_LISTS_PER_CREDIT a credit pays for, and the list of a photo was paid
+ * by its scan — see src/lib/billing/plan-list.ts and CREDIT_POLICY in
+ * policy.ts. The analysis pass (src/lib/billing/analysis-pass.ts) only
+ * decides while the ledger cannot.
  *
  * Anonymous users have no wallet to debit, so they are asked to sign in
  * (401), exactly like the vision route.
@@ -127,67 +130,13 @@ export async function POST(req: Request) {
       );
     }
 
-    // A re-optimization inside an open analysis is already paid for.
-    const passSecret = analysisPassSecret();
-    const covered = verifyAnalysisPass(passSecret, body?.analysisPass, user.id);
-
-    // A run the atelier starts on the artisan's behalf (the plan after a
-    // photo) is free or does not happen: only the server can tell a pass is
-    // genuine and this user's (another account's pass may linger on a shared
-    // computer). Refused before any debit; the atelier then stays quiet.
-    if (!covered && body?.onlyIfCovered === true) {
-      return NextResponse.json(
-        { error: 'NOT_COVERED', message: 'Ce calcul n’est pas couvert par une analyse en cours.' },
-        { status: 409 }
-      );
-    }
-
-    // Otherwise debit BEFORE computing: the row lock in consume_credit
-    // serializes concurrent runs, so two tabs can never spend the same last
-    // credit. The computation below is deterministic and cannot fail on valid
-    // input (it either throws 500 — in which case we refund — or produces a plan).
-    let balance: number | null = null;
-    if (!covered) {
-      const outcome = await consumeOptimizeCredit(supabaseAdmin, user.id);
-      if (outcome.status === 'insufficient') {
-        return NextResponse.json(
-          {
-            error: 'INSUFFICIENT_CREDITS',
-            message: 'Votre solde de crédits est épuisé. Rechargez votre compte pour relancer une optimisation.',
-            creditsRemaining: outcome.balance,
-          },
-          { status: 402 }
-        );
-      }
-      if (outcome.status === 'error') {
-        return NextResponse.json(
-          { error: 'CREDIT_LEDGER_UNAVAILABLE', message: 'Le décompte des crédits est indisponible. Réessayez dans un instant.' },
-          { status: 503 }
-        );
-      }
-      balance = outcome.balance;
-    }
-    const creditsCharged = covered ? 0 : OPTIMIZE_CREDIT_COST;
-
-    // Only a run that was actually debited is refunded: refunding a covered
-    // run would mint a free credit on every malformed request.
-    const refund = async () => {
-      if (covered) return;
-      await supabaseAdmin.rpc('add_credits', {
-        p_user_id: user.id,
-        p_credits: OPTIMIZE_CREDIT_COST,
-        p_stripe_payment_id: `optimize_refund_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-        p_pack_id: 'refund',
-      });
-    };
-
+    // The input is checked before anything is taken: an invalid request costs
+    // nothing, so nothing has to be given back for it.
     // cutMode rides outside the strict geometry schema (1D bars reuse the
     // sheet width; the mode is a presentation-level switch, not geometry).
     const cutMode = body?.cutMode === '1d' ? '1d' as const : '2d' as const;
     const parsed = OptimizeSchema.safeParse(body);
     if (!parsed.success) {
-      // Invalid input is the caller's fault: refund the debit.
-      await refund();
       console.error('Validation Optimize error:', JSON.stringify(parsed.error.format()));
       return NextResponse.json(
         { error: 'INVALID_INPUT', details: parsed.error.format() },
@@ -198,11 +147,77 @@ export async function POST(req: Request) {
     const { sheet, sheets, pieces, options } = parsed.data;
     const stockSheets = sheets ?? (sheet ? [sheet] : []);
     if (stockSheets.length === 0) {
-      await refund();
       return NextResponse.json(
         { error: 'INVALID_INPUT', details: 'Either `sheet` or a non-empty `sheets` array must be provided' },
         { status: 400 }
       );
+    }
+
+    // A run the atelier starts on the artisan's behalf (the plan after a
+    // photo) is free or does not happen. Refused before any debit; the
+    // atelier then stays quiet.
+    const onlyIfCovered = body?.onlyIfCovered === true;
+    const notCovered = () =>
+      NextResponse.json(
+        { error: 'NOT_COVERED', message: 'Ce calcul n’est pas couvert par une analyse en cours.' },
+        { status: 409 }
+      );
+    const insufficient = (creditsRemaining: number) =>
+      NextResponse.json(
+        {
+          error: 'INSUFFICIENT_CREDITS',
+          message: 'Votre solde de crédits est épuisé. Rechargez votre compte pour relancer une optimisation.',
+          creditsRemaining,
+        },
+        { status: 402 }
+      );
+
+    // What this run costs is decided, and taken, BEFORE computing: the row
+    // lock in the ledger serializes concurrent runs, so two tabs can never
+    // spend the same last credit. The computation below is deterministic and
+    // cannot fail on valid input (it either throws 500 — in which case what
+    // was taken is given back — or produces a plan).
+    const passSecret = analysisPassSecret();
+    let creditsCharged = 0;
+    let balance: number | null = null;
+    // The list this run opened in the ledger, and the typed lists its credit
+    // still pays for; both stay unset on a re-run and on the pass fallback.
+    let openedList: string | null = null;
+    let typedListsLeft: number | null = null;
+    let issuePass = false;
+
+    // One credit per photographed list, or per TYPED_LISTS_PER_CREDIT lists
+    // typed by hand; the re-runs of a list are free (src/lib/billing/plan-list.ts).
+    const coverage = await coverPlanList(supabaseAdmin, user.id, pieceKeys(pieces), onlyIfCovered);
+    if (coverage?.status === 'not_covered') return notCovered();
+    if (coverage?.status === 'insufficient') return insufficient(coverage.balance);
+    if (coverage?.status === 'counted' || coverage?.status === 'charged') {
+      openedList = coverage.listId;
+      typedListsLeft = coverage.listsLeft;
+      if (coverage.status === 'charged') {
+        creditsCharged = OPTIMIZE_CREDIT_COST;
+        balance = coverage.balance;
+        issuePass = true;
+      }
+    }
+
+    // The ledger could not say (migration 031 not applied yet): the analysis
+    // pass decides, as before plan lists. Only the server can tell a pass is
+    // genuine and this user's (another account's pass may linger on a shared
+    // computer).
+    if (!coverage && !verifyAnalysisPass(passSecret, body?.analysisPass, user.id)) {
+      if (onlyIfCovered) return notCovered();
+      const outcome = await consumeOptimizeCredit(supabaseAdmin, user.id);
+      if (outcome.status === 'insufficient') return insufficient(outcome.balance);
+      if (outcome.status === 'error') {
+        return NextResponse.json(
+          { error: 'CREDIT_LEDGER_UNAVAILABLE', message: 'Le décompte des crédits est indisponible. Réessayez dans un instant.' },
+          { status: 503 }
+        );
+      }
+      creditsCharged = OPTIMIZE_CREDIT_COST;
+      balance = outcome.balance;
+      issuePass = true;
     }
 
     let result;
@@ -211,8 +226,17 @@ export async function POST(req: Request) {
         ? optimizeCutting1D(pieces as Piece[], stockSheets[0].width, (options as Partial<OptimizationOptions>).kerfWidth ?? 0.3)
         : optimizeCutting2D(pieces as Piece[], stockSheets as Sheet[], options as Partial<OptimizationOptions>);
     } catch (err) {
-      // Computation failed (invalid geometry combination): refund.
-      await refund();
+      // Computation failed (invalid geometry combination): the list no longer
+      // counts, and only a credit that was actually taken is given back.
+      if (openedList) await releasePlanList(supabaseAdmin, user.id, openedList);
+      if (creditsCharged > 0) {
+        await supabaseAdmin.rpc('add_credits', {
+          p_user_id: user.id,
+          p_credits: creditsCharged,
+          p_stripe_payment_id: `optimize_refund_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+          p_pack_id: 'refund',
+        });
+      }
       throw err;
     }
 
@@ -221,8 +245,10 @@ export async function POST(req: Request) {
       result,
       creditsCharged,
       ...(balance !== null ? { creditsRemaining: balance } : {}),
-      // A paid run opens a new analysis; a covered one keeps the pass it came with.
-      ...(covered ? {} : { analysisPass: issueAnalysisPass(passSecret, user.id) ?? undefined }),
+      ...(typedListsLeft !== null ? { typedListsLeft } : {}),
+      // A paid run hands out a pass, which only counts while the ledger cannot
+      // tell the lists apart; a free run keeps the pass it came with.
+      ...(issuePass ? { analysisPass: issueAnalysisPass(passSecret, user.id) ?? undefined } : {}),
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur inconnue';

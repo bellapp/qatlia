@@ -7,7 +7,13 @@ combler. Les règles chiffrées et les choix techniques vivent dans `docs/adr/`.
 ## Crédits
 
 **Crédit** : l'unité que le client dépense dans QatliA. Une analyse complète
-d'une liste de débit coûte un crédit.
+d'une liste de débit photographiée coûte un crédit ; pour les listes saisies à
+la main, un crédit en couvre cinq (docs/adr/0003).
+
+**Liste saisie** : une liste de débit tapée à la main dans l'atelier, sans
+photo. Deux calculs portent sur la même liste quand au moins la moitié des
+dimensions de la plus longue des deux se retrouvent dans l'autre ; recalculer
+la même liste est gratuit pendant 24 heures.
 
 **Pack** : une quantité de crédits vendue à un prix fixe, en une seule fois
 (pas d'abonnement).

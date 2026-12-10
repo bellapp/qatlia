@@ -3,9 +3,11 @@
  *
  * Customer copy, the atelier UI and the API routes all read this table, so the
  * product can no longer claim "exports are free" while debiting a credit on PDF
- * export. One credit buys one complete analysis of a cut list: the photo scan
- * (or, for a list typed by hand, its first optimization) plus every
- * re-optimization of it for ANALYSIS_WINDOW_HOURS. Exports are always free.
+ * export. One credit buys one complete analysis of a photographed cut list:
+ * the photo scan plus every re-optimization of that list for
+ * ANALYSIS_WINDOW_HOURS. For lists typed by hand, one credit buys
+ * TYPED_LISTS_PER_CREDIT of them, each with its re-optimizations for the same
+ * window (see src/lib/billing/plan-list.ts). Exports are always free.
  *
  * Pure module: no env, no I/O.
  */
@@ -31,6 +33,15 @@ export const OPTIMIZE_CREDIT_COST = 1;
 
 /** How long a paid analysis keeps re-optimizations free. */
 export const ANALYSIS_WINDOW_HOURS = 24;
+
+/**
+ * Lists typed by hand one credit pays for (owner decision 2026-12-10). Before,
+ * a credit opened ANALYSIS_WINDOW_HOURS of runs on any list, so a workshop
+ * that types its lists paid one credit a day whatever it computed. The lists
+ * left on a credit do not expire. Migration 031 (`plan_lists`) states the same
+ * number; a test keeps them in step.
+ */
+export const TYPED_LISTS_PER_CREDIT = 5;
 
 /**
  * Cut-list photos one analysis reads (user decision 2026-11-17): a long list

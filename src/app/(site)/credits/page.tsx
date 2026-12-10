@@ -15,7 +15,7 @@ import { ReferralPurchaseCode } from '@/components/ReferralPurchaseCode';
 import { BankTransferDetails, WalletPaymentDetails, type BankTransferDetailsData } from '@/components/BankTransferDetails';
 import { checkoutErrorKey, creditPackLabelKeys } from '@/i18n/domain';
 import { LEGAL_DOCS, LEGAL_ROUTES } from '@/lib/legal';
-import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, VISION_CREDIT_COST } from '@/lib/billing/policy';
+import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, TYPED_LISTS_PER_CREDIT, VISION_CREDIT_COST } from '@/lib/billing/policy';
 import { RIB_SHOWN } from '@/lib/billing/payment-methods';
 import { packPriceCurrency, purchaseIntentFromQuery, signInToBuyHref } from '@/lib/billing/purchase-intent';
 
@@ -319,7 +319,7 @@ export default function CreditsPage() {
             <span dir="ltr" translate="no">{priceOf(CREDIT_PACKS.starter)}</span>
             {headlineAfter}
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-xl mx-auto">{t('creditsPage.policy', { cost: VISION_CREDIT_COST, sheets: MAX_SCANS_PER_ANALYSIS, hours: ANALYSIS_WINDOW_HOURS })}</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-xl mx-auto">{t('creditsPage.policy', { cost: VISION_CREDIT_COST, sheets: MAX_SCANS_PER_ANALYSIS, hours: ANALYSIS_WINDOW_HOURS, typed: TYPED_LISTS_PER_CREDIT })}</p>
         </div>
 
         {/* A friend's code, while the account can still take one (docs/adr/0002). */}

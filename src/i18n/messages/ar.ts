@@ -376,6 +376,7 @@ export const ar: Catalog = {
     optimize: {
       authRequired: 'سجّل الدخول لإجراء التحسين.',
       noCredits: 'نفدت الأرصدة — رصيد واحد لكل تحليل كامل.',
+      typedListsLeft: 'القوائم المكتوبة يدوياً التي ما زال هذا الرصيد يغطيها: {count}',
       // Inside the Play Store app: where to buy, in words only (src/lib/store-app.ts).
       noCreditsApp: 'نفدت أرصدتك. يمكنك شراء الأرصدة من موقعنا qatlia.ma.',
       failed: 'فشل التحسين. أعد المحاولة.',
@@ -847,7 +848,7 @@ export const ar: Catalog = {
     eyebrow: 'تعبئة الأرصدة',
     headline: '{price} = {count} أرصدة',
     policy:
-      'يكلف التحليل الكامل {cost} رصيداً: مسح ورقة القياسات، حتى {sheets} صور إذا احتاجت عدة أوراق، وكل إعادات الحساب لمدة {hours} ساعة. أما كل عمليات التصدير (PDF وDXF وJSON وPNG والعرض المالي) فهي مجانية وغير محدودة.',
+      'يكلف التحليل الكامل {cost} رصيداً: مسح ورقة القياسات، حتى {sheets} صور إذا احتاجت عدة أوراق، وكل إعادات الحساب لمدة {hours} ساعة. وبالنسبة للقوائم المُدخلة يدوياً، يغطي {cost} رصيد {typed} قوائم. أما كل عمليات التصدير (PDF وDXF وJSON وPNG والعرض المالي) فهي مجانية وغير محدودة.',
     recommended: 'موصى به',
     currency: 'DH',
     packAnalyses: '{count} رصيد',

@@ -416,6 +416,7 @@ export const fr = {
     optimize: {
       authRequired: 'Connectez-vous pour lancer une optimisation.',
       noCredits: 'Crédits épuisés — 1 crédit par analyse complète.',
+      typedListsLeft: 'Listes saisies à la main encore comprises dans ce crédit : {count}',
       // Inside the Play Store app: where to buy, in words only (src/lib/store-app.ts).
       noCreditsApp: 'Vous n’avez plus de crédits. Vous pouvez en acheter sur notre site qatlia.ma.',
       failed: 'L’optimisation a échoué. Réessayez.',
@@ -929,7 +930,7 @@ export const fr = {
     // read from the billing catalog.
     headline: '{price} = {count} crédits',
     policy:
-      'Une analyse complète coûte {cost} crédit : le scan de la fiche, jusqu’à {sheets} photos s’il faut plusieurs feuilles, et tous les recalculs pendant {hours} h. Tous les exports (PDF, DXF, JSON, PNG, devis) sont gratuits et illimités.',
+      'Une analyse complète coûte {cost} crédit : le scan de la fiche, jusqu’à {sheets} photos s’il faut plusieurs feuilles, et tous les recalculs pendant {hours} h. Pour les listes saisies à la main, {cost} crédit couvre {typed} listes. Tous les exports (PDF, DXF, JSON, PNG, devis) sont gratuits et illimités.',
     recommended: 'Recommandé',
     /** Dirham symbol as printed on the cards; identical in every locale. */
     currency: 'DH',

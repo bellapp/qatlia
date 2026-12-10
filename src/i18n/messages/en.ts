@@ -372,6 +372,7 @@ export const en: Catalog = {
     optimize: {
       authRequired: 'Sign in to run an optimization.',
       noCredits: 'Out of credits — 1 credit per complete analysis.',
+      typedListsLeft: 'Typed lists still covered by this credit: {count}',
       // Inside the Play Store app: where to buy, in words only (src/lib/store-app.ts).
       noCreditsApp: 'You have no credits left. You can buy some on our website, qatlia.ma.',
       failed: 'The optimization failed. Try again.',
@@ -841,7 +842,7 @@ export const en: Catalog = {
     eyebrow: 'Credit top-up',
     headline: '{price} = {count} credits',
     policy:
-      'A complete analysis costs {cost} credit: the scan of the cut list, up to {sheets} photos when it takes several pages, and every re-run for {hours} h. Every export (PDF, DXF, JSON, PNG, quotation) is free and unlimited.',
+      'A complete analysis costs {cost} credit: the scan of the cut list, up to {sheets} photos when it takes several pages, and every re-run for {hours} h. For lists typed by hand, {cost} credit covers {typed} lists. Every export (PDF, DXF, JSON, PNG, quotation) is free and unlimited.',
     recommended: 'Recommended',
     currency: 'DH',
     packAnalyses: '{count} credits',

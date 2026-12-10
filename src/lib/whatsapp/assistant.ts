@@ -13,7 +13,7 @@
 
 import { isCreditRefusal, reportCreditRefusal } from '@/lib/alerts/owner-alert';
 import { CREDIT_PACKS, formatMAD } from '@/lib/billing/catalog';
-import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, SIGNUP_FREE_CREDITS, VISION_CREDIT_COST } from '@/lib/billing/policy';
+import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, SIGNUP_FREE_CREDITS, TYPED_LISTS_PER_CREDIT, VISION_CREDIT_COST } from '@/lib/billing/policy';
 import { fr } from '@/i18n/messages/fr';
 import { supportWhatsAppUrl } from '@/lib/support';
 import type { HandoffMode } from '@/lib/whatsapp/config';
@@ -70,6 +70,7 @@ FAITS (la seule source d'information que tu as le droit d'utiliser) :
 - ${SIGNUP_FREE_CREDITS} crédits gratuits à l’inscription.
 - ${VISION_CREDIT_COST} crédit par analyse complète (lecture de la photo de la fiche de débit, puis plan de coupe). Une fiche trop longue pour une feuille peut être photographiée en ${MAX_SCANS_PER_ANALYSIS} photos au plus dans le même projet, pour le même crédit.
 - Les recalculs de la même liste sont gratuits pendant ${ANALYSIS_WINDOW_HOURS} h après l'analyse.
+- Pour les listes tapées à la main sur le site (sans photo), ${VISION_CREDIT_COST} crédit couvre ${TYPED_LISTS_PER_CREDIT} listes.
 - Les exports sont gratuits.
 - Packs de crédits :
 ${packs}
