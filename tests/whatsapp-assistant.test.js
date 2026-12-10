@@ -181,6 +181,8 @@ test('credits are « رصيد » in Arabic letters and « rassid » in Latin let
   assert.ok(prompt.includes('« rassid »'));
   // A credit is one débitage: one sheet read and its cutting plan (owner, 07/12/2026).
   assert.ok(prompt.includes('1 رصيد = 1 ديبتاج'));
+  // Lists typed in the atelier, without a photo: 5 per credit (owner, 10/12/2026, PR #231).
+  assert.ok(prompt.includes('« 1 رصيد = 5 لوائح كتكتبهم فالورشة »'));
   assert.ok(!prompt.includes('« kridi »'));
 });
 
