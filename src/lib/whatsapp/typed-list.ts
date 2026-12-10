@@ -19,6 +19,7 @@ import { failPhotoRead, latestPhotoRead, reservePhotoRead } from '@/lib/whatsapp
 import { readTypedCutList } from '@/lib/vision/read-cut-list';
 import { usablePieces } from '@/lib/whatsapp/photo-summary';
 import { planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
+import { joinDashPairs } from '@/lib/whatsapp/router';
 import type { PlanCard } from '@/lib/whatsapp/send';
 
 export type TypedListOutcome = 'handled' | 'silent' | 'fallback';
@@ -57,7 +58,7 @@ export async function handleTypedList(input: {
   // must not use up the number's read, nor count as a failed one.
   let read;
   try {
-    read = await readTypedCutList(text, { timeoutMs: Math.min(input.readTimeoutMs ?? TYPED_READ_TIMEOUT_MS, TYPED_READ_TIMEOUT_MS) });
+    read = await readTypedCutList(joinDashPairs(text), { timeoutMs: Math.min(input.readTimeoutMs ?? TYPED_READ_TIMEOUT_MS, TYPED_READ_TIMEOUT_MS) });
   } catch (error) {
     console.error('[whatsapp] typed list read threw', describe(error));
     return 'fallback';

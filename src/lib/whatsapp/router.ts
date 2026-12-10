@@ -75,6 +75,14 @@ const SIZE = String.raw`\d{2,4}(?:[.,]\d+)?`;
 // Two sizes side by side: 180x60, 90*45, 220 / 67, 195×45, « 195 على 45 », « 45 في 195 ».
 const SIZE_PAIR = new RegExp(`${SIZE}\\s*(?:x|×|\\*|/|على|في)\\s*${SIZE}`, 'i');
 const SIZE_WORDS = /طول|طوال|عرض|longueur|largeur|hauteur|length|width|\btol\b|\b3ard\b/i;
+/**
+ * Two sizes parted by a dash or a tatweel (Nabil, 09/12/2026: « 136 ـ134 »).
+ * Never a size starting with 0, nor one of a chain (0661-65-83-38, 09-12-2026):
+ * dates and phone numbers.
+ */
+const DASH_SIZE = String.raw`(?!0)\d{2,4}(?:[.,]\d+)?`;
+const DASH = String.raw`\s*[-ـ–]\s*`;
+const DASH_PAIR = String.raw`(?<!\d${DASH})(?<![\d.,])${DASH_SIZE}${DASH}${DASH_SIZE}(?![\d.,])(?!${DASH}\d)`;
 
 /**
  * Measurements typed instead of a photo (22/11/2026: « 180x160/140x120/260x60 »,
@@ -82,9 +90,14 @@ const SIZE_WORDS = /طول|طوال|عرض|longueur|largeur|hauteur|length|width
  * with a length or width word. The model then reads them like a sheet.
  */
 export function looksLikeMeasurements(text: string): boolean {
-  if (SIZE_PAIR.test(text)) return true;
+  if (SIZE_PAIR.test(text) || new RegExp(DASH_PAIR).test(text)) return true;
   const sizes = text.match(new RegExp(SIZE, 'g')) ?? [];
   return sizes.length >= 2 && SIZE_WORDS.test(text);
+}
+
+/** « 136 ـ134 » as « 136x134 », for the model that reads typed measurements; the rest as it is. */
+export function joinDashPairs(text: string): string {
+  return text.replace(new RegExp(DASH_PAIR, 'g'), (pair) => pair.replace(new RegExp(DASH), 'x'));
 }
 
 const PANEL_WORD = /^(?:panneau|plaque|panel|بلاكة|بلاكا|لوحة|البانو|بانو)\s*/i;

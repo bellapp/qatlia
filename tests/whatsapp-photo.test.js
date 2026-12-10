@@ -32,6 +32,8 @@ function reset() {
     texts: [],
     textsError: null,
     textsCalls: [],
+    latest: null,
+    latestError: null,
   });
 }
 reset();
@@ -50,6 +52,10 @@ stubModule('@/lib/whatsapp/photo-store', {
     state.failures.push(failure);
   },
   newPhotoCode: () => 'k7m2qx9dab',
+  latestPhotoRead: async () => {
+    if (state.latestError) throw state.latestError;
+    return state.latest;
+  },
 });
 stubModule('@/lib/whatsapp/media', {
   fetchMediaDataUrl: async (config, mediaId) => {
@@ -844,6 +850,35 @@ test('the read again : no "je lis", 150 s for the model, and a second failure as
   assert.deepEqual(state.failed, ['r1']);
 });
 
+// سعيد, 09/12/2026: « ما تعاودش تصيفطها » at 21:37, then the read again spent
+// its 8000 tokens on reasoning, gave nothing, and at 21:38 he was told
+// « عاود صوّرها ». After « je la relis », a read with nothing is never his photo's fault.
+for (const read of [
+  { status: 'unreadable' },
+  { status: 'unreadable', diag: { category: 'empty', finishReason: 'length', model: 'm', ms: 55_000 } },
+]) {
+  test(`the read again finds nothing (${read.diag?.category ?? 'no pieces'}) : the pieces typed, never « take it again »`, async () => {
+    reset();
+    state.read = read;
+    assert.equal(await runWithRetry({ retry: true, lang: 'ar' }), 'handled');
+    assert.deepEqual(state.delivered, [{ text: PHOTO_COPY.ourFault.ar, kind: 'photo_failed' }]);
+    assert.deepEqual(state.failed, ['r1']);
+  });
+}
+
+// The model cut short (finish reason « length ») or silent: our side, not the photo.
+for (const diag of [{ category: 'empty', finishReason: 'length' }, { category: 'bad_json', finishReason: 'length' }, { category: 'empty', finishReason: 'stop' }]) {
+  test(`a first read cut short (${diag.category}, ${diag.finishReason}) : read again, never « take it again »`, async () => {
+    reset();
+    state.read = { status: 'unreadable', diag: { ...diag, model: 'm', ms: 20_000 } };
+    state.kind = 'drawing';
+    assert.equal(await runWithRetry(), 'handled');
+    assert.equal(state.retryCalls, 1);
+    assert.equal(state.classifyCalls.length, 0, 'nothing was read: it is not asked what the photo shows');
+    assert.equal(state.delivered[1].text, PHOTO_COPY.retrying.fr);
+  });
+}
+
 test('the read again that works : the plan only', async () => {
   reset();
   assert.equal(await runWithRetry({ retry: true }), 'handled');
@@ -896,6 +931,41 @@ test('the example sent back as it is (same sha256): "it is our example", nothing
   assert.equal(state.reserveCalls.length, 0);
   assert.equal(state.mediaCalls.length, 0);
   assert.equal(state.readCalls.length, 0);
+  assert.deepEqual(state.delivered.map((d) => d.text), [PHOTO_COPY.example.ar]);
+});
+
+// Lakbir, 09/12/2026: his plan at 21:56, then the example sent back at 22:46
+// was answered « send your own sheet », though his sheet was read already.
+for (const lang of ['ar', 'fr']) {
+  test(`the example sent back after a plan (${lang}): "it is our example", and his plan is there`, async () => {
+    reset();
+    state.latest = { pieceCount: 17, code: 'k7m2qx9dab' };
+    assert.equal(await run({ mediaSha256: EXAMPLE_SHEET_SHA256[0] }, lang), 'handled');
+    assert.deepEqual(state.delivered.map((d) => d.text), [PHOTO_COPY.exampleAfterPlan(lang, photoLink('k7m2qx9dab'))]);
+    assert.ok(state.delivered[0].text.includes(photoLink('k7m2qx9dab')));
+    assert.ok(!state.delivered[0].text.includes(lang === 'ar' ? 'صوّر' : 'Prenez'), 'no sheet asked for again');
+    assert.equal(state.reserveCalls.length, 0);
+  });
+}
+
+test('the example sent back after a plan whose link expired: no link, no sheet asked for', async () => {
+  reset();
+  state.latest = { pieceCount: 17, code: null };
+  await run({ mediaSha256: EXAMPLE_SHEET_SHA256[0] }, 'ar');
+  assert.deepEqual(state.delivered.map((d) => d.text), [PHOTO_COPY.exampleAfterPlan('ar', null)]);
+  assert.ok(!PHOTO_COPY.exampleAfterPlan('ar', null).includes('صوّر'));
+});
+
+test('the example sent back, the plan lookup failing: the example text, as before', async () => {
+  reset();
+  state.latestError = new Error('db down');
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await run({ mediaSha256: EXAMPLE_SHEET_SHA256[0] }, 'ar');
+  } finally {
+    console.error = original;
+  }
   assert.deepEqual(state.delivered.map((d) => d.text), [PHOTO_COPY.example.ar]);
 });
 

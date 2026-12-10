@@ -539,6 +539,19 @@ test('looksLikeMeasurements: two sizes side by side, or numbers with length and 
   }
 });
 
+// Nabil, 09/12/2026: « 136 ـ134 » (a tatweel between the sides), then « صالون »:
+// the assistant asked him to type it again. A dash or a tatweel between two
+// sizes is a pair; a date or a phone number, sizes chained by dashes, is not.
+test('looksLikeMeasurements: a dash or a tatweel between two sizes', () => {
+  const { looksLikeMeasurements } = load('src/lib/whatsapp/router.ts');
+  for (const text of ['136 ـ134', '136ـ134', '180-60', '180 - 60 x2', '- 60x40x2', '120–45']) {
+    assert.equal(looksLikeMeasurements(text), true, text);
+  }
+  for (const text of ['0661-65-83-38', '09-12-2026', 'le 09-12', 'من 2-3 ايام', 'ـــ']) {
+    assert.equal(looksLikeMeasurements(text), false, text);
+  }
+});
+
 // ismailamhih96, 05/12/2026: « 120x244 » alone was his panel.
 test('panelSizeAlone: one pair of whole-panel sizes, alone, in cm or mm, the longer side first', () => {
   const { panelSizeAlone } = load('src/lib/whatsapp/router.ts');
