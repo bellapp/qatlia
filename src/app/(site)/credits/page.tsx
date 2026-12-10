@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, Check, Zap, ArrowLeft, ShieldCheck, CreditCard, Landmark, MessageCircle, Mail, Smartphone } from 'lucide-react';
 import { SUPPORT_EMAIL, SUPPORT_WHATSAPP_DISPLAY, supportMailto, supportWhatsAppUrl } from '@/lib/support';
 import Link from 'next/link';
@@ -17,16 +17,29 @@ import { checkoutErrorKey, creditPackLabelKeys } from '@/i18n/domain';
 import { LEGAL_DOCS, LEGAL_ROUTES } from '@/lib/legal';
 import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, VISION_CREDIT_COST } from '@/lib/billing/policy';
 import { RIB_SHOWN } from '@/lib/billing/payment-methods';
+import { packPriceCurrency, purchaseIntentFromQuery, signInToBuyHref } from '@/lib/billing/purchase-intent';
 
 /** Payment providers are proper nouns, so they are interpolated, not translated. */
 const PAYMENT_PROVIDER_NAMES = { creem: 'Creem', stripe: 'Stripe' } as const;
 type CardProvider = keyof typeof PAYMENT_PROVIDER_NAMES;
 
-/**
- * Where a signed-out buyer goes when they pick a pack. A message at the top of
- * the page would be out of sight on a phone, and leave nothing to press.
- */
-const SIGN_IN_AND_BACK = '/auth/login?redirect=/credits';
+/** « Payer vaut acceptation de nos conditions » and the three documents, refund policy included. */
+function LegalLinks({ className, linkClassName, testId }: { className: string; linkClassName: string; testId?: string }) {
+  const { t } = useLocale();
+  return (
+    <p data-testid={testId} className={className}>
+      {t('legal.checkoutNotice')}{' '}
+      {LEGAL_DOCS.map((doc, i) => (
+        <React.Fragment key={doc}>
+          {i > 0 && ' · '}
+          <Link href={LEGAL_ROUTES[doc]} className={linkClassName}>
+            {t(`legal.nav.${doc}`)}
+          </Link>
+        </React.Fragment>
+      ))}
+    </p>
+  );
+}
 
 export default function CreditsPage() {
   const { t, tn, n, locale } = useLocale();
@@ -101,8 +114,11 @@ export default function CreditsPage() {
         window.location.href = data.url;
         return;
       }
+      // A signed-out buyer creates an account with the pack and its price in
+      // view, then comes back to this pack's payment (the effect below). A
+      // message at the top of the page would be out of sight on a phone.
       if (data?.error === 'AUTH_REQUIRED') {
-        router.push(SIGN_IN_AND_BACK);
+        router.push(signInToBuyHref(packId, 'card'));
         return;
       }
       // Card payment not configured yet: the manual order IS the buying path
@@ -197,7 +213,7 @@ export default function CreditsPage() {
         setIsExistingOrder(data.existing === true);
         setConfirmCancel(null);
       } else if (data?.error === 'AUTH_REQUIRED') {
-        router.push(SIGN_IN_AND_BACK);
+        router.push(signInToBuyHref(packId, 'manual'));
         return;
       } else {
         setCheckoutError(t(checkoutErrorKey(data?.error)) || t('creditsPage.errors.network'));
@@ -209,11 +225,39 @@ export default function CreditsPage() {
     }
   };
 
-  // The currency the packs are priced in: the account's, except a euro
-  // account before the euro products exist, which is charged (so shown) in
-  // dollars. Null until both answers are in, so no price flips on screen.
+  // Back from the sign-in with the pack chosen before it (?pack=…): its
+  // payment opens on its own, once. Only for a signed-in buyer, so the same
+  // address received as a link shows the pack list and opens nothing.
+  const resumedPurchase = useRef(false);
+  useEffect(() => {
+    if (resumedPurchase.current || !providerKnown) return;
+    const intent = purchaseIntentFromQuery(window.location.search);
+    if (!intent) return;
+    resumedPurchase.current = true;
+    // Forgotten first: a reload, or the Back button from the card page, must
+    // not start the order a second time.
+    window.history.replaceState(null, '', window.location.pathname);
+    void (async () => {
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user) return;
+        if (intent.method === 'card' && cardShown) await handleCheckout(intent.packId);
+        else await handleManualOrder(intent.packId);
+      } catch {
+        /* the pack list is still there to choose from */
+      }
+    })();
+    // The two handlers are recreated on every render; the ref makes this run once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providerKnown, cardShown]);
+
+  // The currency the packs are priced in (packPriceCurrency). Null until both
+  // answers are in, so no price flips on screen.
   const shownCurrency: AppCurrency | null =
-    currency === null || !providerKnown ? null : currency === 'EUR' && !euroCard ? 'USD' : currency;
+    currency === null || !providerKnown ? null : packPriceCurrency(currency, euroCard);
   // A dirham account pays by card through Creem in dollars: that price is
   // shown under the button. Other accounts are charged the price on the card.
   const cardCurrency = shownCurrency ? cardCurrencyFor(shownCurrency, euroCard) : 'USD';
@@ -344,6 +388,13 @@ export default function CreditsPage() {
                 </a>
               </p>
             </div>
+            {/* The terms and the refund policy, where the money is about to be
+                sent: the line under the pack list is out of sight from here. */}
+            <LegalLinks
+              testId="order-legal"
+              className="text-center text-[11px] text-slate-400"
+              linkClassName="font-semibold text-slate-200 underline underline-offset-2 hover:text-white"
+            />
             <button
               onClick={() => { setManualOrder(null); setIsExistingOrder(false); setConfirmCancel(null); }}
               className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors"
@@ -568,17 +619,10 @@ export default function CreditsPage() {
         </div>
 
         {/* Shown next to every pay button: paying is accepting these. */}
-        <p className="text-center text-[11px] text-slate-600 dark:text-slate-400">
-          {t('legal.checkoutNotice')}{' '}
-          {LEGAL_DOCS.map((doc, i) => (
-            <React.Fragment key={doc}>
-              {i > 0 && ' · '}
-              <Link href={LEGAL_ROUTES[doc]} className="font-semibold underline hover:text-slate-900 dark:hover:text-white">
-                {t(`legal.nav.${doc}`)}
-              </Link>
-            </React.Fragment>
-          ))}
-        </p>
+        <LegalLinks
+          className="text-center text-[11px] text-slate-600 dark:text-slate-400"
+          linkClassName="font-semibold underline hover:text-slate-900 dark:hover:text-white"
+        />
       </div>
     </div>
   );

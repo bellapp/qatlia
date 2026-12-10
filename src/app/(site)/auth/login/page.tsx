@@ -12,6 +12,10 @@ import type { TranslationKey } from '@/i18n';
 import { SIGNUP_FREE_CREDITS } from '@/lib/billing/policy';
 import { browserSignupMetadata } from '@/lib/acquisition';
 import { ReferralCodeField, referralSignupMetadata } from '@/components/ReferralCodeField';
+import { useCurrency } from '@/components/currency-store';
+import { CREDIT_PACKS, formatPrice, packPrice } from '@/lib/billing/catalog';
+import { packPriceCurrency, purchaseIntentFromRedirect } from '@/lib/billing/purchase-intent';
+import { creditPackLabelKeys } from '@/i18n/domain';
 
 /**
  * Vision analyses granted on sign-up, read from the credit policy so the copy
@@ -57,6 +61,35 @@ function AuthForm() {
 
   const router = useRouter();
   const redirectTo = searchParams?.get('redirect') || '/atelier';
+
+  // Sent here by a pack button (src/lib/billing/purchase-intent.ts): the pack
+  // and its price stay in view while the account is created, and the sign-in
+  // comes back to that pack's payment.
+  const buying = purchaseIntentFromRedirect(redirectTo);
+  const buyingPack = buying ? CREDIT_PACKS[buying.packId] : null;
+  const { currency } = useCurrency();
+  // Whether a euro account is charged in euros: asked as the purchase page
+  // asks it, so both pages show the same price. Null until answered.
+  const [euroCard, setEuroCard] = useState<boolean | null>(null);
+  const buyingCurrency = currency === null || euroCard === null ? null : packPriceCurrency(currency, euroCard);
+
+  useEffect(() => {
+    if (!buyingPack) return;
+    let cancelled = false;
+    (async () => {
+      let euro = false;
+      try {
+        const res = await fetch('/api/credits/checkout');
+        if (res.ok) euro = (await res.json())?.euroCard === true;
+      } catch {
+        /* the dollar price is the one charged without the euro products */
+      }
+      if (!cancelled) setEuroCard(euro);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [buyingPack]);
 
   useEffect(() => {
     async function checkUser() {
@@ -200,14 +233,30 @@ function AuthForm() {
             <LocaleSwitcher className="ms-auto" />
           </div>
 
+          {buyingPack && (
+            <div data-testid="purchase-intent" className="rounded-xl border-2 border-brand-400 bg-brand-400/10 px-4 py-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">{t('loginPage.buyingLabel')}</p>
+              <p className="mt-1 flex items-baseline justify-between gap-3 text-slate-900 dark:text-white">
+                <span className="text-lg font-black">{t(creditPackLabelKeys(buyingPack.id).name)}</span>
+                <span dir="ltr" translate="no" className="text-lg font-black whitespace-nowrap">
+                  {buyingCurrency ? formatPrice(packPrice(buyingPack, buyingCurrency), buyingCurrency) : '…'}
+                </span>
+              </p>
+            </div>
+          )}
+
           <div>
             <h1 className="text-2xl font-black text-slate-900 dark:text-white">
-              {isLogin ? t('nav.login') : t('loginPage.titleSignup')}
+              {buyingPack
+                ? t(isLogin ? 'loginPage.titleBuyLogin' : 'loginPage.titleBuySignup')
+                : isLogin ? t('nav.login') : t('loginPage.titleSignup')}
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-              {isLogin
-                ? t('loginPage.subtitleLogin')
-                : t('loginPage.subtitleSignup', { count: FREE_VISION_CREDITS })}
+              {buyingPack
+                ? t('loginPage.buyingNext')
+                : isLogin
+                  ? t('loginPage.subtitleLogin')
+                  : t('loginPage.subtitleSignup', { count: FREE_VISION_CREDITS })}
             </p>
           </div>
 
