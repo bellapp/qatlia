@@ -256,6 +256,17 @@ export function isAdPrefill(event: Pick<InboundEvent, 'kind' | 'text' | 'referra
   return AD_PREFILLS.some((prefill) => prefill.test(text));
 }
 
+/**
+ * A Moroccan number (212…) whose message is the ad's pre-filled text and
+ * nothing more, answered in darija: the French text follows the phone, not
+ * the reader. A foreign number, or words typed after the text, say nothing sure.
+ */
+function moroccanAdTextOnly(event: Pick<InboundEvent, 'kind' | 'text' | 'referral' | 'waId'>, lang: Lang): boolean {
+  if (lang !== 'ar' || !event.waId.startsWith('212') || event.text === null) return false;
+  if (isSiteReferral(event.referral) || isSiteMessage(event.text)) return false;
+  return isAdPrefill(event) && typedBeyondPrefill(event.text) === '';
+}
+
 /** The ad speaks darija, so a first contact through it is answered in darija until they write in French. */
 export const AD_DEFAULT_LANG: Lang = 'ar';
 
@@ -381,9 +392,13 @@ export function decide(input: {
   }
 
   // 4b. First contact: the menu comes as buttons, so one tap is enough to answer.
-  // Arabic letters say the reader reads Arabic; anything else gets both languages.
+  // Arabic letters say the reader reads Arabic, and so does a Moroccan number
+  // that only sent the ad's text (11/12/2026: two thirds of them never answered
+  // the long welcome in both languages). Anything else gets both languages.
   if (contact.greetedAt === null) {
-    const darija = event.text !== null && (ARABIC_LETTER.test(event.text) || isLatinDarija(event.text));
+    const darija =
+      event.text !== null &&
+      (ARABIC_LETTER.test(event.text) || isLatinDarija(event.text) || moroccanAdTextOnly(event, lang));
     const bilingual = !darija;
     const { text, plain } = greeting({ lang, bilingual, voice: input.voiceEnabled === true });
     // A real question (not the ad's text, not a hello) is answered after the greeting.

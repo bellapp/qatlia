@@ -109,6 +109,35 @@ test('the French pre-filled text (a French phone, often a darija speaker) gets b
   assert.equal(d.greeting, true);
 });
 
+// 11/12/2026: two thirds of the ad's contacts never answered the long
+// bilingual welcome. A Moroccan number that only sent the ad's French text
+// reads darija: the welcome comes in darija alone. A foreign number keeps both.
+const moroccanFirstContact = (text, waId = '212612345678') =>
+  decide({
+    event: { type: 'inbound', wamid: 'w', waId, profileName: null, kind: 'text', text, referral: null },
+    contact: { waId, lang: 'ar', greetedAt: null, handoffUntil: null },
+    now: NOW,
+    assistantRepliesLast24h: 0,
+    handoffMode: 'redirect',
+    voiceEnabled: true,
+  });
+
+test('a Moroccan number sending only the French ad text gets the darija welcome alone', () => {
+  const d = moroccanFirstContact(FR_PREFILL);
+  assert.equal(d.text, greeting({ lang: 'ar', bilingual: false, voice: true }).text);
+  assert.equal(d.exampleCaption, exampleCaption('ar', false));
+});
+
+test('a foreign number sending the French ad text keeps both languages', () => {
+  const d = moroccanFirstContact(FR_PREFILL, '966533000000');
+  assert.equal(d.text, greeting({ lang: 'ar', bilingual: true, voice: true }).text);
+});
+
+test('a Moroccan number typing French after the ad text keeps both languages', () => {
+  const d = moroccanFirstContact(`${FR_PREFILL} je suis menuisier à Fès`);
+  assert.notEqual(d.text, greeting({ lang: 'ar', bilingual: false, voice: true }).text);
+});
+
 test('a typed French first message gets both languages, French first', () => {
   const d = firstContact('Bonjour, c’est combien ?', 'fr');
   assert.equal(d.text, greeting({ lang: 'fr', bilingual: true, voice: true }).text);
