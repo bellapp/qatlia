@@ -425,6 +425,23 @@ test('after a read, the assistant asks for nothing more here: the next job goes 
   }
 });
 
+// asri abdlahh and نورالدين, 10–11/12/2026: they asked for their plan on a
+// 244 × 122 panel and were sent to the site, while the plan card says to type
+// the panel here (the bot plans the same pieces again on it).
+test('after a read with a live plan, another panel size is typed here, never changed on the site', async () => {
+  const live = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(live, { handoffMode: 'redirect', photoRead: { pieceCount: 22, link: 'https://qatlia.ma/w/k7m2qx9dab' } });
+  const note = live.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
+  assert.match(note, /écrire ici la taille de son panneau/);
+  assert.match(note, /244x122/);
+  assert.match(note, /pas sur le site/);
+
+  const expired = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(expired, { handoffMode: 'redirect', photoRead: { pieceCount: 22, link: null } });
+  const old = expired.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
+  assert.doesNotMatch(old, /écrire ici la taille de son panneau/);
+});
+
 // woodvanest, 24/11/2026: « الثمن » typed, the prices, nothing more.
 test('asked for the prices, the assistant ends on the free try, only when the number can have it', async () => {
   const f = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
