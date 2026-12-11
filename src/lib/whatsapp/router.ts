@@ -100,8 +100,9 @@ export function joinDashPairs(text: string): string {
   return text.replace(new RegExp(DASH_PAIR, 'g'), (pair) => pair.replace(new RegExp(DASH), 'x'));
 }
 
-const PANEL_WORD = /^(?:panneau|plaque|panel|بلاكة|بلاكا|لوحة|البانو|بانو)\s*/i;
-const PANEL_PAIR = /^(\d{3,4}(?:[.,]\d+)?)\s*(?:x|×|\*|\/)\s*(\d{3,4}(?:[.,]\d+)?)$/i;
+// « اللوح 280 في 183 »: how the Saudi prospect said his panel (11/12/2026).
+const PANEL_WORD = /^(?:panneau|plaque|panel|بلاكة|بلاكا|اللوحة|لوحة|اللوح|لوح|البانو|بانو)\s*/i;
+const PANEL_PAIR = /^(\d{3,4}(?:[.,]\d+)?)\s*(?:x|×|\*|\/|في|على)\s*(\d{3,4}(?:[.,]\d+)?)$/i;
 
 /**
  * A whole panel's size typed alone (ismailamhih96, 05/12/2026: « 120x244 »,

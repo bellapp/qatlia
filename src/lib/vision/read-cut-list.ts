@@ -111,6 +111,14 @@ export const ORIENTATION_INSTRUCTION = `
 
 Orientation : la photo peut être tournée (90°, 180° ou 270°) ou prise de travers. Lis la fiche dans le sens de son écriture, ligne par ligne, sans t'en soucier davantage.`;
 
+/**
+ * Appended for the bot: a sheet in Eastern Arabic digits (the first prospect
+ * from abroad, +966, 11/12/2026: « ٦٣٫٥ x ٢٨٫٥ », its count column on the left).
+ */
+export const EASTERN_DIGITS_INSTRUCTION = `
+
+Chiffres arabes orientaux : une fiche peut être écrite en ٠١٢٣٤٥٦٧٨٩ (souvent hors du Maroc : Golfe, Égypte…). Lis-les comme 0123456789 (٦ = 6, ٧ = 7, ٨ = 8, ٩ = 9 ; le ٢ et le ٣ manuscrits se ressemblent : compte leurs crochets). « ٫ » ou une virgule entre deux chiffres est une virgule décimale (٦٣٫٥ = 63.5). Une telle fiche s'écrit de droite à gauche : sa colonne de quantité est souvent à GAUCHE des cotes. Dans le JSON, écris toujours les nombres en chiffres 0-9.`;
+
 /** Appended for the bot: the panel size written on the sheet, never counted as a piece. */
 const PANEL_INSTRUCTION = `
 
@@ -310,7 +318,9 @@ export async function readCutList(
   const chosen = provider();
   if (!chosen) return { status: 'unavailable' };
   const { endpoint, model } = chosen;
-  const systemPrompt = options.readPanel ? SYSTEM_PROMPT + ORIENTATION_INSTRUCTION + PANEL_INSTRUCTION : SYSTEM_PROMPT;
+  const systemPrompt = options.readPanel
+    ? SYSTEM_PROMPT + ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION + PANEL_INSTRUCTION
+    : SYSTEM_PROMPT;
 
   const request: RequestInit = {
     method: 'POST',
