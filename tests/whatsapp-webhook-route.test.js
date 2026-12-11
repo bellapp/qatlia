@@ -1358,8 +1358,9 @@ const langUpdates = () => state.updates.filter((u) => u.patch.lang !== undefined
 test('a first contact through the ad is answered in darija, whatever the pre-filled text language', async () => {
   resetState();
   await withEnv(CONFIGURED, async () => {
+    // A Moroccan number with only the ad's text: darija alone (whatsapp-greeting.test.js).
     await POST(signedPost(messagesPayload([adPrefill('wamid.ad1', WA_ID)])));
-    assert.equal(state.sent[0].body, GREETING_AD);
+    assert.equal(state.sent[0].body, GREETING_AR);
     assert.deepEqual(langUpdates(), ['ar']);
 
     await POST(signedPost(messagesPayload([buttonTap('wamid.ad2', WA_ID, '2')])));
@@ -1572,10 +1573,19 @@ test('after the greeting, a new contact gets the example cut list, captioned in 
   });
 });
 
-test('the ad message gets the bilingual caption, darija first', async () => {
+test('the ad message from a Moroccan number gets the darija caption alone', async () => {
   resetState();
   await withEnv(CONFIGURED, async () => {
     await POST(signedPost(messagesPayload([adPrefill('wamid.ex2', WA_ID)])));
+    assert.equal(state.images[0].caption, exampleCaption('ar', false));
+  });
+});
+
+test('the ad message from a foreign number gets the bilingual welcome and caption, darija first', async () => {
+  resetState();
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([adPrefill('wamid.ex2b', '966533000000')])));
+    assert.equal(state.sent[0].body, GREETING_AD);
     assert.equal(state.images[0].caption, exampleCaption('ar', true));
   });
 });

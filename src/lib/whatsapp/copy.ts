@@ -352,6 +352,28 @@ export const PRICING_TRY: Record<Lang, string> = {
  * Texts of the photo reading (plan 2026-11-19): the bot reads a photographed
  * cut list once per number. The result itself is built in photo-summary.ts.
  */
+/** After a drawing or a photo of furniture: what to type, with one carcass as the example. */
+const PIECES_HOW_TO: Record<Lang, string> = {
+  fr: `Pour chaque caisson, n'oubliez pas :
+• les 2 côtés
+• le dessus et le dessous
+• les étagères et les portes s'il y en a
+Tapez-les ici, toutes dans un seul message : longueur x largeur x nombre
+Exemple pour un caisson :
+72x56x2 (les côtés)
+56x56x2 (le dessus et le dessous)
+56x54x1 (une étagère)`,
+  ar: `لكل صندوق، ما تنساش:
+• الجناب (جوج)
+• الفوق والتحت
+• الرفوف والأبواب إلا كانو
+كتبهم ليا هنا كاملين فـ ميساج واحد: الطول x العرض x العدد
+مثلا لصندوق واحد:
+72x56x2 (الجناب)
+56x56x2 (الفوق والتحت)
+56x54x1 (رف)`,
+};
+
 export const PHOTO_COPY: {
   /** Sent as soon as the read starts, with no time (most take under a minute, a read again more). */
   reading: Record<Lang, string>;
@@ -406,37 +428,19 @@ export const PHOTO_COPY: {
   // The owner, 05/12/2026: counting the pieces of a design is the carpenter's
   // job. The bot reminds him the pieces of a carcass, and never computes them.
   notAList: {
+    // 11/12/2026: gentler (« عندك نتا » alone read as « not my problem »), and
+    // the whole list of one carcass as the example, not a single line.
     drawing: {
-      fr: `C'est un dessin du meuble 👍 Le calcul des pièces, c'est vous ; moi, je vous fais le plan de coupe.
-Pour chaque caisson, n'oubliez pas :
-• les 2 côtés
-• le dessus et le dessous
-• les étagères et les portes s'il y en a
-Tapez-les ici, toutes dans un seul message : longueur x largeur x nombre
-Exemple : 72x56x2`,
-      ar: `هادا رسم ديال الماوبل 👍 الحساب ديال البياسات عندك نتا، وأنا نعطيك مخطط التقطيع.
-لكل صندوق، ما تنساش:
-• الجناب (جوج)
-• الفوق والتحت
-• الرفوف والأبواب إلا كانو
-كتبهم ليا هنا كاملين فـ ميساج واحد: الطول x العرض x العدد
-مثلا: 72x56x2`,
+      fr: `J'ai bien vu le dessin du meuble 👍 Pour faire le plan de coupe, il me faut la liste des pièces. C'est vous qui savez comment vous montez le meuble, alors c'est vous qui la faites.
+${PIECES_HOW_TO.fr}`,
+      ar: `شفت الرسم ديال الماوبل 👍 باش نوجد ليك مخطط التقطيع، خاصني لائحة القطع. نتا اللي عارف كيفاش كتركب الماوبل، داكشي علاش حساب القطع عندك نتا.
+${PIECES_HOW_TO.ar}`,
     },
     furniture: {
-      fr: `C'est une photo du meuble 👍 Le calcul des pièces, c'est vous ; moi, je vous fais le plan de coupe.
-Pour chaque caisson, n'oubliez pas :
-• les 2 côtés
-• le dessus et le dessous
-• les étagères et les portes s'il y en a
-Tapez-les ici, toutes dans un seul message : longueur x largeur x nombre
-Exemple : 72x56x2`,
-      ar: `هادي تصويرة ديال الماوبل 👍 الحساب ديال البياسات عندك نتا، وأنا نعطيك مخطط التقطيع.
-لكل صندوق، ما تنساش:
-• الجناب (جوج)
-• الفوق والتحت
-• الرفوف والأبواب إلا كانو
-كتبهم ليا هنا كاملين فـ ميساج واحد: الطول x العرض x العدد
-مثلا: 72x56x2`,
+      fr: `J'ai bien vu la photo du meuble 👍 Pour faire le plan de coupe, il me faut la liste des pièces. C'est vous qui savez comment vous montez le meuble, alors c'est vous qui la faites.
+${PIECES_HOW_TO.fr}`,
+      ar: `شفت التصويرة ديال الماوبل 👍 باش نوجد ليك مخطط التقطيع، خاصني لائحة القطع. نتا اللي عارف كيفاش كتركب الماوبل، داكشي علاش حساب القطع عندك نتا.
+${PIECES_HOW_TO.ar}`,
     },
     // daoulasimo4, 06/12/2026: a medical analysis was told « take it again,
     // closer ». Sent only when the example sheet (otherExample) cannot go out.

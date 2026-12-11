@@ -600,6 +600,22 @@ test('the not-a-list texts ask for the pieces typed in one message, never a new 
     assert.match(PHOTO_COPY.notAList[kind].fr, /étagères/);
   }
   assert.ok(looksLikeMeasurements('72x56x2'), 'the example typed back is read as measurements');
+});
+
+// 11/12/2026 review: « الحساب ديال البياسات عندك نتا » read as « not my
+// problem », and one line of example did not show what a whole list looks like.
+test('the not-a-list texts are gentle and show the full list of one carcass', () => {
+  for (const kind of ['drawing', 'furniture']) {
+    const { ar, fr } = PHOTO_COPY.notAList[kind];
+    assert.doesNotMatch(ar, /الحساب ديال البياسات عندك نتا/);
+    assert.doesNotMatch(fr, /Le calcul des pièces, c'est vous ;/);
+    // One word for the pieces: القطع, never البياسات.
+    assert.doesNotMatch(ar, /البياسات/);
+    for (const text of [ar, fr]) {
+      for (const line of ['72x56x2', '56x56x2', '56x54x1']) assert.ok(text.includes(line), `${line} in ${kind}`);
+      assert.ok(looksLikeMeasurements('72x56x2\n56x56x2\n56x54x1'), 'the example list is read as measurements');
+    }
+  }
   assert.match(PHOTO_COPY.notAList.drawing.ar, /رسم/);
   assert.match(PHOTO_COPY.notAList.furniture.ar, /تصويرة ديال/);
 });
