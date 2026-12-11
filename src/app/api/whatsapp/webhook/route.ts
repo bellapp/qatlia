@@ -487,7 +487,10 @@ async function handleVoiceMessage(
 async function photoReadFor(db: SupabaseClient, waId: string, now: Date): Promise<PhotoReadNote | null> {
   try {
     const read = await latestPhotoRead(db, waId, now);
-    return read ? { pieceCount: read.pieceCount, link: read.code ? photoLink(read.code) : null } : null;
+    if (!read) return null;
+    const note: PhotoReadNote = { pieceCount: read.pieceCount, link: read.code ? photoLink(read.code) : null };
+    if (read.edgeMeters !== undefined) note.edgeMeters = read.edgeMeters;
+    return note;
   } catch (error) {
     console.error('[whatsapp] latest photo read lookup failed', describeError(error));
     return null;

@@ -479,6 +479,32 @@ test('a photo still being read: the assistant answers the message and does not a
   assert.match(system, /ne lui demande pas sa fiche/i);
 });
 
+// cc (+212661421809, 11/12/2026): « شحال ديال سينت » after his 81-piece plan
+// got « see the link »; the bot knows the figure.
+test('after a read, the assistant knows the total edge banding and gives it when asked', async () => {
+  const f = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(f, { handoffMode: 'redirect', photoRead: { pieceCount: 81, link: null, edgeMeters: 112.35 } });
+  const system = f.calls[0].body.messages[0].content;
+  assert.match(system, /Total de chant[^\n]*112,4 m/);
+  assert.match(system, /donne ce chiffre directement/);
+  const none = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(none, { handoffMode: 'redirect', photoRead: { pieceCount: 4, link: null, edgeMeters: 0 } });
+  assert.match(none.calls[0].body.messages[0].content, /ne marque aucun chant/);
+  const unknown = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(unknown, { handoffMode: 'redirect', photoRead: { pieceCount: 4, link: null } });
+  assert.doesNotMatch(unknown.calls[0].body.messages[0].content, /chant \(bande|aucun chant/);
+});
+
+// Mohamed (+212610915550, 11/12/2026): a drawing and a voice note in the same
+// second; the drawing's answer, then the assistant saying the same again.
+test("a photo whose answer already went out: the assistant never says it again", async () => {
+  const f = fakeFetch(() => llmResponse('{"reply":"","handoff":false}'));
+  await ask(f, { handoffMode: 'redirect', photoReading: true, allowSilence: true });
+  const system = f.calls[0].body.messages[0].content;
+  assert.match(system, /dessin/);
+  assert.match(system, /ne répète jamais/i);
+});
+
 // Charaf, 23/11/2026: « بحال هدا بلاكار » with a photo of the cupboard was
 // answered « write the pieces on a sheet and photograph it ».
 test('a person showing a piece of furniture is asked to type its pieces here', () => {

@@ -37,7 +37,9 @@ const SIZE = String.raw`(?:\d,\d+|\d+(?:\.\d+)?)`;
  * 09/12/2026), so « 2,80 x 1,22 » keeps its decimals. An apostrophe or a dash
  * too (Abdeltif's « 278'208 », 10/12/2026, left without a plan).
  */
-const BETWEEN = String.raw`(?:x|×|\*|/|،|,(?=\s*\d{3})|'|’|-|–|على|في|sur)`;
+const BETWEEN = String.raw`(?:x|×|\*|/|،|,(?=\s*\d{3})|'|’|-|–|\.{2,}|…|على|في|و|sur)`;
+/** A word naming the panel: two loose sizes next to it are its size (J, 11/12/2026). */
+const PANEL_WORD = /لوح|بلاك|بانو|panneau|plaque|\bpanel/i;
 /** Two sizes: « 280x122 », « 130/280 », « 280 على 210 », « 244 sur 122 », « 280,210 ». */
 const PAIR = new RegExp(String.raw`(${SIZE})\s*${BETWEEN}\s*(${SIZE})`, 'gi');
 /** Three sizes in a row (« 280x122x4 »): a piece and its count, never a panel. */
@@ -67,10 +69,21 @@ function toCm(raw: string): number {
 export function panelSizeInMessage(text: string): ReadSheet | null {
   if (TRIPLE.test(text) || COMMA_LIST.test(text) || MONEY.test(text)) return null;
   const pairs = Array.from(text.matchAll(PAIR));
-  if (pairs.length !== 1) return null;
-  const [whole, first, second] = pairs[0];
-  const others = text.replace(whole, ' ').match(new RegExp(SIZE, 'g')) ?? [];
-  if (others.some((other) => Number(other.replace(',', '.')) > THICKNESS_MAX)) return null;
+  let first: string;
+  let second: string;
+  if (pairs.length === 1) {
+    const [whole] = pairs[0];
+    [, first, second] = pairs[0];
+    const others = text.replace(whole, ' ').match(new RegExp(SIZE, 'g')) ?? [];
+    if (others.some((other) => Number(other.replace(',', '.')) > THICKNESS_MAX)) return null;
+  } else if (pairs.length === 0 && PANEL_WORD.test(text)) {
+    // « اللوحة الطول 280 والعرض 210 »: the two sizes apart, the panel named.
+    const sizes = (text.match(new RegExp(SIZE, 'g')) ?? []).filter((size) => Number(size.replace(',', '.')) > THICKNESS_MAX);
+    if (sizes.length !== 2) return null;
+    [first, second] = sizes;
+  } else {
+    return null;
+  }
   const [a, b] = [toCm(first), toCm(second)];
   const height = Math.max(a, b);
   const width = Math.min(a, b);
