@@ -8,19 +8,11 @@
  * The list is always shown and confirmed before any plan.
  */
 
-import type { ReadPiece } from '@/lib/vision/read-cut-list';
+import type { DrawnCarcass, ReadPiece } from '@/lib/vision/read-cut-list';
 import type { Lang } from '@/lib/whatsapp/copy';
 import { edgesFromCounts } from '@/lib/pieces/edge-marks';
 
-/** One carcass drawn, outside sizes in cm. */
-export interface DrawnCarcass {
-  height: number;
-  width: number;
-  depth: number;
-  dividers: number;
-  shelves: number;
-  doors: number;
-}
+export type { DrawnCarcass };
 
 const THICKNESS = 1.8;
 const DOOR_GAP = 0.3;
