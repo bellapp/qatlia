@@ -414,3 +414,25 @@ test('the purge of expired reads removes their stored plan pictures', async () =
   await reservePhotoRead(fake.client, WA, NOW, 300);
   assert.deepEqual(removed, [{ bucket: 'whatsapp-plans', paths: ['abcdefghjk.jpg'] }]);
 });
+
+// 11/12/2026: the piece list proposed from a drawing waits 24 h for its « ✅ »
+// (src/lib/whatsapp/drawing-answer.ts), kept with the read that failed.
+test('latestDrawingProposal: the newest failed read of the day, when it holds a proposal', async () => {
+  const { latestDrawingProposal } = store;
+  const pieces = [{ name: 'الجناب', height: 80, width: 56, quantity: 2 }];
+  const at = new Date(NOW.getTime() - 10 * MIN).toISOString();
+  const fake = createFakeSupabase();
+  fake.state.tables[TABLE] = () => [{ created_at: at, summary: { failure: 'x', details: { notAList: 'drawing', proposal: pieces } } }];
+  assert.deepEqual(await latestDrawingProposal(fake.client, WA, NOW), { pieces, at: new Date(at) });
+  const call = fake.state.fromCalls[0];
+  assert.ok(has(call, 'eq', 'wa_id', WA));
+  assert.ok(has(call, 'eq', 'status', 'failed'));
+  assert.ok(has(call, 'gte', 'created_at', new Date(NOW.getTime() - 24 * 60 * MIN).toISOString()));
+  assert.ok(has(call, 'order', 'created_at', { ascending: false }));
+  assert.ok(has(call, 'limit', 1));
+
+  fake.state.tables[TABLE] = () => [{ created_at: at, summary: { failure: 'x', details: { notAList: 'other' } } }];
+  assert.equal(await latestDrawingProposal(fake.client, WA, NOW), null);
+  fake.state.tables[TABLE] = () => [];
+  assert.equal(await latestDrawingProposal(fake.client, WA, NOW), null);
+});

@@ -71,6 +71,8 @@ function resetState() {
     history: null,
     typedCalls: [],
     typedOutcome: 'fallback',
+    drawingCalls: [],
+    drawingOutcome: 'none',
     panelCalls: [],
     panelOutcome: 'fallback',
     panelSize: null,
@@ -217,6 +219,15 @@ stubModule('@/lib/whatsapp/typed-list', {
     state.order.push('typed');
     state.typedCalls.push(input);
     return state.typedOutcome;
+  },
+});
+// drawingReply is pure: the real one; the answer itself is tested in whatsapp-drawing-answer.test.js.
+const { drawingReply } = loadTsModule('src/lib/whatsapp/drawing-answer.ts');
+stubModule('@/lib/whatsapp/drawing-answer', {
+  drawingReply,
+  handleDrawingAnswer: async (input) => {
+    state.drawingCalls.push(input);
+    return state.drawingOutcome;
   },
 });
 stubModule('@/lib/whatsapp/panel-change', {
@@ -2599,4 +2610,39 @@ test('an album delivered with a text but no photo still asks for the sheets', as
     await POST(signedPost(messagesPayload([albumMessage('wamid.al5', WA_ID), textMessage('wamid.al5t', WA_ID, 'voilà mes fiches')])));
     assert.equal(state.sent[0].body, COPY.albumMissing.fr);
   });
+});
+
+// 11/12/2026: « ✅ صحيح » under the piece list of a drawing makes its plan;
+// without a list waiting, the same word is routed as before.
+test('the drawing list button is answered by the drawing answer, before any menu', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  state.drawingOutcome = 'handled';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([buttonTap('wamid.dr1', WA_ID, 'list_ok')])));
+  });
+  assert.equal(state.drawingCalls.length, 1);
+  assert.equal(state.drawingCalls[0].reply, 'ok');
+  assert.equal(state.drawingCalls[0].lang, 'ar');
+  assert.equal(state.sent.length, 0);
+  assert.equal(state.assistantCalls.length, 0);
+});
+
+test('« صحيح » with no list waiting goes on as before', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.dr2', WA_ID, 'صحيح')])));
+  });
+  assert.equal(state.drawingCalls.length, 1);
+  assert.equal(state.assistantCalls.length, 1);
+});
+
+test('a message that is not a yes never asks for a drawing list', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.dr3', WA_ID, 'شحال الثمن؟')])));
+  });
+  assert.equal(state.drawingCalls.length, 0);
 });

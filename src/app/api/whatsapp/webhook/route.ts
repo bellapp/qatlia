@@ -36,6 +36,7 @@ import { waitForPhotoRead } from '@/lib/whatsapp/read-wait';
 import { acknowledgesOnly } from '@/lib/whatsapp/acknowledgement';
 import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } from '@/lib/whatsapp/assistant';
 import { handleTypedList } from '@/lib/whatsapp/typed-list';
+import { drawingReply, handleDrawingAnswer } from '@/lib/whatsapp/drawing-answer';
 import { handlePanelChange, panelSizeInMessage } from '@/lib/whatsapp/panel-change';
 import { latestPhotoRead, photoReadRunning } from '@/lib/whatsapp/photo-store';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
@@ -335,6 +336,25 @@ async function handleInbound(
   if (config.handoffMode === 'coexistence' && config.scope === 'ads' && !contact.fromAd) return;
 
   if (!config.enabled) return;
+
+  // « ✅ صحيح » / « ✏️ بدّل » under the piece list of a drawing (drawing-answer.ts).
+  const drawing = event.kind === 'text' ? drawingReply(event.text) : null;
+  if (drawing) {
+    const answered = await handleDrawingAnswer({
+      db,
+      config,
+      waId,
+      reply: drawing,
+      lang,
+      now,
+      deliver: (text, kind) => deliver(db, config, waId, text, kind),
+      deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
+    });
+    if (answered === 'handled') {
+      if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
+      return;
+    }
+  }
 
   const assistantRepliesLast24h = await countAssistantReplies(db, waId, new Date(now.getTime() - DAY_MS));
   const bilingualMenu = await menuInBothLangs(db, waId, event);

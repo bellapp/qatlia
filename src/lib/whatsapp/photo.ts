@@ -367,7 +367,7 @@ export async function handlePhoto(input: {
  * (ismailamhih96, 05/12/2026: « 120x244 »): « عندي دولاب 250 على 180 » is a
  * piece of furniture, never the panel.
  */
-async function typedPanel(db: SupabaseClient, waId: string, photoAt: Date): Promise<ReadSheet | null> {
+export async function typedPanel(db: SupabaseClient, waId: string, photoAt: Date): Promise<ReadSheet | null> {
   try {
     const texts = await inboundTextsSince(db, waId, new Date(photoAt.getTime() - TYPED_PANEL_WINDOW_MS));
     const sinceThePhoto = photoAt.getTime() - CLOCK_SKEW_MS;

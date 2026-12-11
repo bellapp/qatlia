@@ -407,6 +407,8 @@ export const PHOTO_COPY: {
   retrying: Record<Lang, string>;
   /** The read and its read again failed: the pieces typed here get the plan; never « send the photo again ». */
   ourFault: Record<Lang, string>;
+  /** « ✏️ بدّل » under the piece list proposed from a drawing (drawing-answer.ts). */
+  drawingEdit: Record<Lang, string>;
   /** After the plan, when other photos came during its read (one read per number). */
   others: Record<Lang, string>;
   /**
@@ -479,6 +481,10 @@ ${PIECES_HOW_TO.ar}`,
   },
   // حمدالله and D-EBRAHIM, 28/11/2026: « our team sends you the plan », and
   // nobody did. The pieces typed in one message get the plan (typed-list.ts).
+  drawingEdit: {
+    fr: `Tapez ici la liste corrigée, dans un seul message : longueur x largeur x nombre`,
+    ar: `كتب ليا القطع مصححين هنا فـ ميساج واحد: الطول x العرض x العدد`,
+  },
   ourFault: {
     fr: `Je n'ai pas réussi à lire votre fiche 🙏 Écrivez-moi les pièces ici : longueur x largeur x nombre.
 Exemple : 60x40x2`,
