@@ -243,6 +243,8 @@ async function handlePhotoMessage(
     deliver: (text, kind) => deliver(db, config, waId, text, kind),
     deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
     deliverExample: (caption) => deliverExample(db, config, waId, caption, 'photo_failed'),
+    // The piece list of a drawing, with « ✅ / ✏️ » (src/lib/whatsapp/drawing-answer.ts).
+    deliverChoice: (text, buttons) => deliver(db, config, waId, text, 'drawing_proposal', buttons),
     // A read stopped on our side starts again with its own 60 s (src/lib/whatsapp/photo-retry.ts).
     ...(origin && mediaId
       ? {

@@ -75,11 +75,26 @@ const PACK_LINES_AR = Object.values(CREDIT_PACKS)
   .map((pack) => `• ${pack.credits} رصيد بـ ${pack.priceMAD} درهم`)
   .join('\n');
 
-/** A tappable reply button. Its id is the menu digit, so a tap is routed exactly like typing it. */
+/**
+ * A tappable reply button. A menu button's id is the menu digit, so a tap is
+ * routed exactly like typing it; a drawing's list has its own ids (drawing-answer.ts).
+ */
 export interface MenuButton {
-  id: '1' | '2' | '3';
+  id: '1' | '2' | '3' | 'list_ok' | 'list_edit';
   title: string;
 }
+
+/** Under a piece list proposed from a drawing (src/lib/whatsapp/drawing-pieces.ts). */
+export const DRAWING_BUTTONS: Record<Lang, readonly MenuButton[]> = {
+  ar: [
+    { id: 'list_ok', title: '✅ صحيح' },
+    { id: 'list_edit', title: '✏️ بدّل' },
+  ],
+  fr: [
+    { id: 'list_ok', title: "✅ C'est bon" },
+    { id: 'list_edit', title: '✏️ Corriger' },
+  ],
+};
 
 /** WhatsApp caps a reply button title at 20 characters; the greeting is bilingual, so are the titles. */
 export const MENU_BUTTON_TITLE_MAX = 20;

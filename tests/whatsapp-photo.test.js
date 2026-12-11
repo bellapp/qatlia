@@ -23,6 +23,9 @@ function reset() {
     readError: null,
     readCalls: [],
     kind: null,
+    carcasses: [],
+    choices: [],
+    choiceResult: true,
     classifyCalls: [],
     alreadyCount: 0,
     countCalls: [],
@@ -69,9 +72,9 @@ stubModule('@/lib/vision/read-cut-list', {
     if (state.readError) throw state.readError;
     return state.read;
   },
-  classifyPhoto: async (dataUrl, options) => {
+  classifyImage: async (dataUrl, options) => {
     state.classifyCalls.push({ dataUrl, options });
-    return state.kind;
+    return state.kind ? { kind: state.kind, carcasses: state.carcasses } : null;
   },
 });
 stubModule('@/lib/whatsapp/store', {
@@ -98,6 +101,8 @@ const { handlePhoto } = loadTsModule('src/lib/whatsapp/photo.ts');
 const { PHOTO_COPY } = loadTsModule('src/lib/whatsapp/copy.ts');
 const { photoLink } = loadTsModule('src/lib/whatsapp/photo-summary.ts');
 const { looksLikeMeasurements } = loadTsModule('src/lib/whatsapp/router.ts');
+const { DRAWING_BUTTONS } = loadTsModule('src/lib/whatsapp/copy.ts');
+const { piecesFromCarcasses, proposalText } = loadTsModule('src/lib/whatsapp/drawing-pieces.ts');
 
 const WA = '212600000001';
 const NOW = new Date('2026-11-19T12:00:00Z');
@@ -105,8 +110,9 @@ const CONFIG = { photoDailyCap: 300, accessToken: 't', graphVersion: 'v23.0' };
 const event = (over = {}) => ({ type: 'inbound', wamid: 'w1', waId: WA, profileName: null, kind: 'image', text: null, referral: null, mediaId: 'M1', ...over });
 
 /** The clock stands still unless a test moves it. */
-function run(over = {}, lang = 'fr', clock = () => 0) {
+function run(over = {}, lang = 'fr', clock = () => 0, extra = {}) {
   return handlePhoto({
+    ...extra,
     clock,
     db: {},
     config: CONFIG,
@@ -459,13 +465,71 @@ for (const kind of ['drawing', 'furniture']) {
       state.read = { status: 'unreadable' };
       state.kind = kind;
       assert.equal(await run({}, lang), 'handled');
-      assert.deepEqual(state.classifyCalls, [{ dataUrl: 'data:image/jpeg;base64,AAA', options: { timeoutMs: 8000 } }]);
+      assert.deepEqual(state.classifyCalls, [{ dataUrl: 'data:image/jpeg;base64,AAA', options: { timeoutMs: 12000 } }]);
       assert.deepEqual(state.delivered.map((d) => d.kind), ['photo_reading', 'photo_failed']);
       assert.equal(state.delivered[1].text, PHOTO_COPY.notAList[kind][lang]);
       assert.deepEqual(state.failed, ['r1']);
     });
   }
 }
+
+// 11/12/2026: a drawing with its dimensions gets the list of its pieces, with
+// « ✅ / ✏️ » buttons; the list is kept with the freed read for the « ✅ ».
+const CARCASS = { height: 80, width: 60, depth: 56, dividers: 0, shelves: 1, doors: 1 };
+const withChoice = () => ({
+  deliverChoice: async (text, buttons) => {
+    state.choices.push({ text, buttons });
+    return state.choiceResult;
+  },
+});
+
+for (const lang of ['ar', 'fr']) {
+  test(`a drawing with its carcasses (${lang}) : the pieces proposed with buttons, and kept`, async () => {
+    reset();
+    state.read = { status: 'unreadable' };
+    state.kind = 'drawing';
+    state.carcasses = [CARCASS];
+    assert.equal(await run({}, lang, () => 0, withChoice()), 'handled');
+    const pieces = piecesFromCarcasses([CARCASS], lang);
+    assert.deepEqual(state.choices, [{ text: proposalText([CARCASS], pieces, lang), buttons: DRAWING_BUTTONS[lang] }]);
+    assert.deepEqual(state.delivered.map((d) => d.kind), ['photo_reading']);
+    assert.deepEqual(state.failed, ['r1']);
+    assert.deepEqual(state.failures[0].details.proposal, pieces);
+    assert.equal(state.failures[0].details.notAList, 'drawing');
+  });
+}
+
+test('a drawing without carcasses, or without buttons to send : the pieces asked as before', async () => {
+  for (const [carcasses, extra] of [[[], withChoice()], [[CARCASS], {}]]) {
+    reset();
+    state.read = { status: 'unreadable' };
+    state.kind = 'drawing';
+    state.carcasses = carcasses;
+    await run({}, 'ar', () => 0, extra);
+    assert.equal(state.choices.length, 0);
+    assert.equal(state.delivered[1].text, PHOTO_COPY.notAList.drawing.ar);
+    assert.equal(state.failures[0].details.proposal, undefined);
+  }
+});
+
+test('buttons that cannot be sent : the pieces asked as before, the list still kept', async () => {
+  reset();
+  state.read = { status: 'unreadable' };
+  state.kind = 'drawing';
+  state.carcasses = [CARCASS];
+  state.choiceResult = false;
+  await run({}, 'ar', () => 0, withChoice());
+  assert.equal(state.choices.length, 1);
+  assert.equal(state.delivered[1].text, PHOTO_COPY.notAList.drawing.ar);
+  assert.ok(Array.isArray(state.failures[0].details.proposal));
+});
+
+test('the drawing buttons never take the menu ids', () => {
+  for (const lang of ['ar', 'fr']) {
+    assert.deepEqual(DRAWING_BUTTONS[lang].map((b) => b.id), ['list_ok', 'list_edit']);
+  }
+  assert.deepEqual(DRAWING_BUTTONS.ar.map((b) => b.title), ['✅ صحيح', '✏️ بدّل']);
+});
 
 // daoulasimo4, 06/12/2026: a photo of a medical analysis got « ما قدرتش نقرا
 // هاد الورقة، عاود صوّرها من قريب »: taking it again could not help. Another
