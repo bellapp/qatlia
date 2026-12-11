@@ -75,15 +75,17 @@ test('pricing keeps the packs, the gift and what a credit buys, in plain words',
   assert.ok(COPY.pricing.ar.includes(`${SIGNUP_FREE_CREDITS} رصيد مجانا`));
   assert.ok(COPY.pricing.fr.includes(`${VISION_CREDIT_COST} crédit = 1 fiche lue + son plan de coupe`));
   assert.ok(COPY.pricing.ar.includes(`${VISION_CREDIT_COST} رصيد = 1 ديبتاج: ورقة وحدة كتقرا + مخطط التقطيع ديالها`));
-  // Lists typed in the atelier, without a photo: 5 per credit (owner, 10/12/2026, PR #231).
-  assert.ok(COPY.pricing.fr.includes(`${VISION_CREDIT_COST} crédit = ${TYPED_LISTS_PER_CREDIT} listes tapées dans l'atelier, sans photo`));
-  assert.ok(COPY.pricing.ar.includes(`${VISION_CREDIT_COST} رصيد = ${TYPED_LISTS_PER_CREDIT} لوائح كتكتبهم فالورشة، بلا تصويرة`));
+  // Keep it simple: the price of lists typed in the atelier is found in the app, not in this
+  // message, so prospects only read « 20 free credits » and « 1 credit = 1 sheet » (owner, 10/12/2026).
+  assert.ok(!COPY.pricing.fr.includes('listes tapées'));
+  assert.ok(!COPY.pricing.ar.includes('كتكتبهم'));
+  assert.ok(!COPY.pricing.fr.includes(String(TYPED_LISTS_PER_CREDIT) + ' listes'));
   // Same word as the app in Arabic (« رصيد »), never « كريدي » (owner, 07/12/2026).
   assert.ok(!COPY.pricing.ar.includes('كريدي'));
   assert.ok(COPY.pricing.fr.includes(SITE_LINKS.fr));
   assert.ok(COPY.pricing.ar.includes(SITE_LINKS.ar));
-  // Title, gift, what a credit buys (photo, typed lists), the packs heading, the packs, the link.
-  assert.ok(lines(COPY.pricing.fr).length <= 6 + Object.keys(CREDIT_PACKS).length);
+  // Title, gift, what a credit buys, the packs heading, the packs, the link.
+  assert.ok(lines(COPY.pricing.fr).length <= 5 + Object.keys(CREDIT_PACKS).length);
 });
 
 test('the free try after the prices is one line: the photo, sent here', () => {

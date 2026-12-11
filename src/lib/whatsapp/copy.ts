@@ -7,7 +7,7 @@
  */
 
 import { CREDIT_PACKS, formatMAD } from '@/lib/billing/catalog';
-import { SIGNUP_FREE_CREDITS, TYPED_LISTS_PER_CREDIT, VISION_CREDIT_COST } from '@/lib/billing/policy';
+import { SIGNUP_FREE_CREDITS, VISION_CREDIT_COST } from '@/lib/billing/policy';
 import { supportWhatsAppUrl } from '@/lib/support';
 import type { NotAListKind } from '@/lib/vision/read-cut-list';
 
@@ -272,7 +272,6 @@ ${MENU_AGAIN_AR}
     fr: `💰 Tarifs
 🎁 ${SIGNUP_FREE_CREDITS} crédits gratuits à l'inscription.
 ${VISION_CREDIT_COST} crédit = 1 fiche lue + son plan de coupe.
-${VISION_CREDIT_COST} crédit = ${TYPED_LISTS_PER_CREDIT} listes tapées dans l'atelier, sans photo.
 
 Packs, sans abonnement :
 ${PACK_LINES_FR}
@@ -281,7 +280,6 @@ ${PACK_LINES_FR}
     ar: `💰 الأثمنة
 🎁 ${SIGNUP_FREE_CREDITS} رصيد مجانا ملي كتسجل.
 ${VISION_CREDIT_COST} رصيد = 1 ديبتاج: ورقة وحدة كتقرا + مخطط التقطيع ديالها.
-${VISION_CREDIT_COST} رصيد = ${TYPED_LISTS_PER_CREDIT} لوائح كتكتبهم فالورشة، بلا تصويرة.
 
 الباقات، بلا اشتراك:
 ${PACK_LINES_AR}

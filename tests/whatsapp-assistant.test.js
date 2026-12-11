@@ -181,9 +181,16 @@ test('credits are « رصيد » in Arabic letters and « rassid » in Latin let
   assert.ok(prompt.includes('« rassid »'));
   // A credit is one débitage: one sheet read and its cutting plan (owner, 07/12/2026).
   assert.ok(prompt.includes('1 رصيد = 1 ديبتاج'));
-  // Lists typed in the atelier, without a photo: 5 per credit (owner, 10/12/2026, PR #231).
-  assert.ok(prompt.includes('« 1 رصيد = 5 لوائح كتكتبهم فالورشة »'));
+  // The typed-list price is not part of the darija pitch: prospects find it in the app (owner, 10/12/2026).
+  assert.ok(!prompt.includes('لوائح كتكتبهم'));
   assert.ok(!prompt.includes('« kridi »'));
+});
+
+test('the assistant knows the typed-list price but only gives it when asked', () => {
+  const prompt = buildSystemPrompt('coexistence');
+  // Kept as a fact so a direct question never gets a wrong price, but never volunteered (owner, 10/12/2026).
+  assert.ok(prompt.includes('crédit couvre 5 listes'));
+  assert.ok(prompt.includes("n'en parle que si le client demande le prix des listes tapées"));
 });
 
 test('the assistant is told when the advisor link was already given', async () => {
