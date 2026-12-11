@@ -368,6 +368,12 @@ test('detectLang', () => {
   assert.equal(detectLang(null, 'ar'), 'ar');
   assert.equal(detectLang('ok', 'ar'), 'ar');
   assert.equal(detectLang('hello سلام', 'fr'), 'ar');
+  // « بسم الله » (11/12/2026) wrote « hada 3bar dyal lkozina » then « kamla »:
+  // a Latin word that is not French keeps a darija speaker in darija.
+  for (const text of ['kamla', 'lkozina kamla', 'mzn']) {
+    assert.equal(detectLang(text, 'ar'), 'ar', text);
+  }
+  assert.equal(detectLang('kamla', 'fr'), 'fr');
 });
 
 test('every fixed reply exists in both languages and is non-empty', () => {

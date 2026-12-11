@@ -265,24 +265,49 @@ export async function openPhotoDraft(
  * code while the link is valid (null once expired). For the assistant, which
  * asked again for a sheet it had read (anas, 21/11/2026). Null when none was read.
  */
+/**
+ * The edge banding a read's pieces take, in metres, quantities counted (a top
+ * or bottom edge runs along the width, a left or right one along the height,
+ * as in src/lib/quotation-items.ts). cc (11/12/2026) asked how many metres of
+ * edge his 81 pieces take; the bot only pointed to the plan.
+ */
+export function edgeLengthM(pieces: ReadonlyArray<ReadPiece>): number {
+  let cm = 0;
+  for (const piece of pieces) {
+    const edges = piece.edges;
+    if (!edges) continue;
+    const one =
+      (edges.top ? piece.width : 0) + (edges.bottom ? piece.width : 0) + (edges.left ? piece.height : 0) + (edges.right ? piece.height : 0);
+    cm += one * piece.quantity;
+  }
+  return Math.round(cm) / 100;
+}
+
 export async function latestPhotoRead(
   db: SupabaseClient,
   waId: string,
   now: Date,
-): Promise<{ pieceCount: number; code: string | null } | null> {
+): Promise<{ pieceCount: number; code: string | null; edgeMeters?: number } | null> {
   const found = await db
     .from(TABLE)
-    .select('code, expires_at, summary')
+    .select('code, expires_at, summary, pieces')
     .eq('wa_id', waId)
     .eq('status', 'ok')
     .order('created_at', { ascending: false })
     .limit(1);
   check(found.error, 'latest read');
-  const row = ((found.data ?? []) as Array<{ code: string | null; expires_at: string | null; summary: { pieceCount?: unknown } | null }>)[0];
+  const row = ((found.data ?? []) as Array<{
+    code: string | null;
+    expires_at: string | null;
+    summary: { pieceCount?: unknown } | null;
+    pieces?: ReadPiece[] | null;
+  }>)[0];
   if (!row) return null;
   const valid = row.code && row.expires_at && Date.parse(row.expires_at) > now.getTime();
   const pieceCount = typeof row.summary?.pieceCount === 'number' ? row.summary.pieceCount : 0;
-  return { pieceCount, code: valid ? row.code : null };
+  // Pieces purged (or never stored): the length is unknown, never 0.
+  const edgeMeters = Array.isArray(row.pieces) ? edgeLengthM(row.pieces) : undefined;
+  return { pieceCount, code: valid ? row.code : null, ...(edgeMeters !== undefined ? { edgeMeters } : {}) };
 }
 
 /** A read whose plan can be made again on another panel: its pieces, and the panel of its current plan. */

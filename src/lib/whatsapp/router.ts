@@ -102,7 +102,7 @@ export function joinDashPairs(text: string): string {
 
 // « اللوح 280 في 183 »: how the Saudi prospect said his panel (11/12/2026).
 const PANEL_WORD = /^(?:panneau|plaque|panel|بلاكة|بلاكا|اللوحة|لوحة|اللوح|لوح|البانو|بانو)\s*/i;
-const PANEL_PAIR = /^(\d{3,4}(?:[.,]\d+)?)\s*(?:x|×|\*|\/|في|على)\s*(\d{3,4}(?:[.,]\d+)?)$/i;
+const PANEL_PAIR = /^(\d{3,4}(?:[.,]\d+)?)\s*(?:x|×|\*|\/|\.{2,}|…|في|على|و)\s*(\d{3,4}(?:[.,]\d+)?)$/i;
 
 /**
  * A whole panel's size typed alone (ismailamhih96, 05/12/2026: « 120x244 »,
@@ -135,9 +135,20 @@ function spokenLang(text: string | null): Lang | null {
   return null;
 }
 
+/**
+ * A French word: what turns a darija speaker's Latin text into French. Without
+ * one, a Latin text keeps them in darija (« بسم الله », 11/12/2026: « kamla »,
+ * after « hada 3bar dyal lkozina », got the next answer in French).
+ */
+// English too: the site's English messages are answered like French ones.
+const FRENCH_WORD =
+  /\b(je|j|tu|il|vous|nous|le|la|les|des|du|de|un|une|et|est|en|pour|avec|sur|dans|pas|oui|non|bonjour|bonsoir|salut|merci|combien|prix|tarifs?|panneaux?|chants?|plans?|devis|svp|stp|ça|ca|c|fin|mois|large|long|cm|mm|hello|hi|i|need|help|have|question|about|with|my|the|please|thanks|price|how)\b/i;
+
 /** Arabic if any Arabic letter or darija in Latin letters, French if at least 3 Latin letters, otherwise unchanged. */
 export function detectLang(text: string | null, previous: Lang): Lang {
-  return spokenLang(text) ?? previous;
+  const lang = spokenLang(text);
+  if (lang === 'fr' && previous === 'ar' && !FRENCH_WORD.test(text ?? '')) return 'ar';
+  return lang ?? previous;
 }
 
 /** The body the history gives a photo without a caption (src/lib/whatsapp/store.ts). */
@@ -273,6 +284,8 @@ export function resolveLang(
  * together), not a new visit: it gets no answer of its own.
  */
 export const REGREET_QUIET_MINUTES = 10;
+/** The site button's message: quiet only within the burst its greeting came in. */
+export const SITE_BURST_MINUTES = 2;
 
 // A single digit 1-3 (Latin or Arabic-Indic), optionally in a keycap emoji or
 // followed by "." or ")". Nothing else counts as a menu choice.
@@ -394,7 +407,10 @@ export function decide(input: {
   // for what it is (Hmdolilh, 08/12/2026: his panel size said 2 minutes after
   // his plan was taken for the ad's first burst, and left silent).
   if (event.kind === 'text' && isAdPrefill(event) && !(event.text !== null && asksSomething(event.text))) {
-    const quietUntil = contact.greetedAt.getTime() + REGREET_QUIET_MINUTES * 60 * 1000;
+    // The site button, tapped minutes later, is a new question asked from the
+    // site, not the ad's burst (Nabil Nejar, 11/12/2026): only its own burst is quiet.
+    const quietMinutes = site ? SITE_BURST_MINUTES : REGREET_QUIET_MINUTES;
+    const quietUntil = contact.greetedAt.getTime() + quietMinutes * 60 * 1000;
     if (now.getTime() < quietUntil) return { action: 'silent' };
     return {
       action: 'send',

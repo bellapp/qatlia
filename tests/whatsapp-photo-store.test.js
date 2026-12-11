@@ -292,6 +292,25 @@ test('latestPhotoRead gives the last read sheet of a number: pieces, and the cod
   assert.equal(await latestPhotoRead(fake.client, WA, NOW), null);
 });
 
+// cc (11/12/2026) asked how many metres of edge banding his 81 pieces take.
+test('latestPhotoRead gives the edge banding of the read in metres, quantities counted; unknown once the pieces are purged', async () => {
+  const { latestPhotoRead, edgeLengthM } = store;
+  const pieces = [
+    // 2 × (60 + 60) = 240 cm along the height.
+    { name: '', height: 60, width: 40, quantity: 2, edges: { left: true, right: true } },
+    // 1 × 80 cm along the width, top only.
+    { name: '', height: 50, width: 80, quantity: 1, edges: { top: true } },
+    { name: '', height: 30, width: 30, quantity: 5 },
+  ];
+  assert.equal(edgeLengthM(pieces), 3.2);
+  const fake = createFakeSupabase();
+  const row = { code: 'abcdefghjk', expires_at: new Date(NOW.getTime() + MIN).toISOString(), summary: { pieceCount: 8 }, pieces };
+  fake.state.tables[TABLE] = [row];
+  assert.deepEqual(await latestPhotoRead(fake.client, WA, NOW), { pieceCount: 8, code: 'abcdefghjk', edgeMeters: 3.2 });
+  fake.state.tables[TABLE] = [{ ...row, pieces: null }];
+  assert.deepEqual(await latestPhotoRead(fake.client, WA, NOW), { pieceCount: 8, code: 'abcdefghjk' });
+});
+
 // 23/11/2026: a voice note sent while the photo was being read was answered
 // « take your sheet in photo », one second after the plan went out. The
 // webhook asks whether a read of this number is running before answering.

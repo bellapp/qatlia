@@ -197,3 +197,17 @@ test('the button tapped right after the greeting stays unanswered, like an ad me
   });
   assert.equal(decision.action, 'silent');
 });
+
+// Nabil Nejar, 11/12/2026: greeted from the ad, he went to the site and tapped
+// its button seven minutes later; « عندي سؤال على QatliA » got no answer.
+test('the button tapped minutes after the greeting is asked the question: only the same burst stays silent', () => {
+  const decision = decide({
+    event: withSiteReferral(inbound(siteMessage('general', 'ar'))),
+    contact: { ...newContact, lang: 'ar', greetedAt: new Date(NOW.getTime() - 7 * 60 * 1000) },
+    now: NOW,
+    assistantRepliesLast24h: 0,
+    handoffMode: 'coexistence',
+  });
+  assert.equal(decision.action, 'send');
+  assert.equal(decision.text, siteQuestion({ lang: 'ar', voice: false }).text);
+});

@@ -127,6 +127,19 @@ export interface PhotoReadNote {
   pieceCount: number;
   /** The plan's link, or null once it expired. */
   link: string | null;
+  /** The edge banding its pieces take, in metres; absent when unknown. */
+  edgeMeters?: number;
+}
+
+/** « 12,5 m » in the darija and French way: a comma, no trailing zero. */
+const metres = (value: number) => `${String(Math.round(value * 10) / 10).replace('.', ',')} m`;
+
+/** What the assistant says when asked how much edge banding the sheet takes (cc, 11/12/2026). */
+function edgeNote(read: PhotoReadNote): string {
+  if (read.edgeMeters === undefined) return '';
+  return read.edgeMeters > 0
+    ? ` Total de chant (bande de chant, « سينتة », « حاشية ») des pièces de sa fiche : ${metres(read.edgeMeters)}, quantités comprises. Si elle demande combien de chant il lui faut, donne ce chiffre directement, sans la renvoyer vers le lien.`
+    : ` Sa fiche ne marque aucun chant. Si elle demande combien de chant il lui faut, dis-le-lui : elle peut cocher les chants de chaque pièce dans l'atelier.`;
 }
 
 /**
@@ -139,7 +152,7 @@ export interface PhotoReadNote {
 export function photoReadNote(read: PhotoReadNote): string {
   const head = `
 
-CETTE PERSONNE : elle a déjà envoyé ici sa fiche de débit (en photo ou en tapant les mesures), et le bot l'a lue (${read.pieceCount} pièces). Ne lui redemande pas sa fiche. Le bot ne fera pas d'autre plan ici : ne lui demande ni photo, ni mesures, ni liste de pièces dans WhatsApp, même si elle montre ou décrit un meuble, ou veut un autre plan (cette règle passe avant toutes celles ci-dessus). Pour une autre fiche, dis-lui d'ouvrir l'atelier et d'y prendre sa fiche en photo ou d'y taper ses pièces : ${ATELIER_LINK}`;
+CETTE PERSONNE : elle a déjà envoyé ici sa fiche de débit (en photo ou en tapant les mesures), et le bot l'a lue (${read.pieceCount} pièces). Ne lui redemande pas sa fiche. Le bot ne fera pas d'autre plan ici : ne lui demande ni photo, ni mesures, ni liste de pièces dans WhatsApp, même si elle montre ou décrit un meuble, ou veut un autre plan (cette règle passe avant toutes celles ci-dessus). Pour une autre fiche, dis-lui d'ouvrir l'atelier et d'y prendre sa fiche en photo ou d'y taper ses pièces : ${ATELIER_LINK}` + edgeNote(read);
   return read.link
     ? `${head} Son plan de coupe est ici : ${read.link} (lien valable 24 h après la lecture). Si elle veut voir son plan, renvoie-la vers ce lien. Si elle veut le même plan sur un autre panneau (par exemple 244 × 122), ou parle d'une autre taille de panneau sans la donner en entier (« ورقة ديال 120 »), dis-lui d'écrire ici la taille de son panneau, seule dans un message, par exemple 244x122 : le bot refait le plan ici, avec les mêmes pièces. Ce changement se fait ici, pas sur le site : ne la renvoie ni vers le lien du plan ni vers l'atelier pour ça.`
     : `${head} Le lien de son plan a expiré : pour revoir son plan, elle s'inscrit et prend sa fiche en photo dans l'atelier.`;
@@ -164,7 +177,8 @@ CETTE PERSONNE : elle a déjà reçu le lien du conseiller. Ne le redonne pas et
  */
 export const PHOTO_READING_NOTE = `
 
-CETTE PERSONNE : le bot est en train de lire la photo qu'elle vient d'envoyer, et le résultat lui arrive dans un autre message. Ne lui demande pas sa fiche et ne dis pas que tu ne l'as pas reçue. Ne promets aucun délai et ne dis pas que le plan arrive « dans le prochain message » : la lecture peut prendre plus de temps. Si son message ne pose aucune question (salut, « ok », « اوا », « ؟ », merci, impatience), réponds avec reply vide "" et handoff false ; sinon réponds seulement à sa question.`;
+CETTE PERSONNE : le bot est en train de lire la photo qu'elle vient d'envoyer, et le résultat lui arrive dans un autre message. Ne lui demande pas sa fiche et ne dis pas que tu ne l'as pas reçue. Ne promets aucun délai et ne dis pas que le plan arrive « dans le prochain message » : la lecture peut prendre plus de temps. Si son message ne pose aucune question (salut, « ok », « اوا », « ؟ », merci, impatience), réponds avec reply vide "" et handoff false ; sinon réponds seulement à sa question.
+Il se peut aussi que la réponse à sa photo soit déjà partie (un dessin ou une photo de meuble : on lui a demandé de taper ses pièces ; ou une photo à refaire). Ne répète jamais ce que dit cette réponse (calculer ses pièces, les taper, refaire la photo) : si son message accompagne seulement la photo ou redemande un plan pour elle, réponds avec reply vide "" et handoff false.`;
 
 /**
  * A photo this person sent a few seconds before already got its own answer
