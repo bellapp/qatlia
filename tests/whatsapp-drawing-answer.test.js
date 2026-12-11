@@ -19,6 +19,7 @@ function reset() {
     panel: null,
     panelCalls: [],
     delivered: [],
+    lastBotKind: 'drawing_proposal',
   });
 }
 reset();
@@ -33,6 +34,9 @@ stubModule('@/lib/whatsapp/photo-store', {
   failPhotoRead: async (db, id) => {
     state.failed.push(id);
   },
+});
+stubModule('@/lib/whatsapp/store', {
+  lastBotKind: async () => state.lastBotKind,
 });
 stubModule('@/lib/whatsapp/plan-answer', {
   planAndAnswer: async (input) => {
@@ -71,8 +75,10 @@ const answer = (reply, lang = 'ar') =>
   });
 
 test('drawingReply: the buttons, or a message that is only a yes or a « change »', () => {
-  for (const text of ['list_ok', 'صحيح', 'واخا 👍', 'نعم', 'إيه', 'Oui', 'ok', "C'est bon !", 'مزيان']) {
-    assert.equal(drawingReply(text), 'ok', text);
+  assert.equal(drawingReply('list_ok'), 'ok');
+  // Typed, a yes only counts right under the list (final review 11/12/2026: « واخا » to the assistant).
+  for (const text of ['صحيح', 'واخا 👍', 'نعم', 'إيه', 'ايوا', 'تمام', 'Oui', 'ok', "C'est bon !", 'مزيان']) {
+    assert.equal(drawingReply(text), 'yes', text);
   }
   for (const text of ['list_edit', 'بدّل', 'بدل', 'Corriger']) assert.equal(drawingReply(text), 'edit', text);
   for (const text of ['صحيح بغيت نزيد رف', '2', '', null, 'Bonjour']) assert.equal(drawingReply(text), null, String(text));
@@ -142,4 +148,24 @@ test('edit with a proposal : the corrected list is asked; without one : nothing'
   assert.match(PHOTO_COPY.drawingEdit.fr, /un seul message/);
   reset();
   assert.equal(await answer('edit'), 'none');
+});
+
+// Final review 11/12/2026: after « ✏️ بدّل » or an assistant reply, a « واخا »
+// is not a yes to the list: only right under it, or by its button.
+test('a typed yes makes the plan only when the list is the bot\'s last message', async () => {
+  reset();
+  state.proposal = { pieces: PIECES, at: AT };
+  assert.equal(await answer('yes'), 'handled');
+  assert.equal(state.planCalls.length, 1);
+  for (const kind of ['fixed', 'assistant', null]) {
+    reset();
+    state.proposal = { pieces: PIECES, at: AT };
+    state.lastBotKind = kind;
+    assert.equal(await answer('yes'), 'none', String(kind));
+    assert.equal(state.reserveCalls.length, 0);
+  }
+  reset();
+  state.proposal = { pieces: PIECES, at: AT };
+  state.lastBotKind = 'fixed';
+  assert.equal(await answer('ok'), 'handled', 'the button still works');
 });

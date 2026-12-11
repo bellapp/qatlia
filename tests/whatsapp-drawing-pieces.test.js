@@ -53,3 +53,18 @@ test('the proposal shows the rules, one line per piece, and asks', () => {
   assert.match(fr, /C'est bon \?/);
   assert.ok(looksLikeMeasurements(p.map((x) => `${x.height}x${x.width}x${x.quantity}`).join('\n')));
 });
+
+// Final review 11/12/2026: a carcass whose rules give a piece of 0 cm or less
+// (too narrow for its dividers, too shallow for a shelf) is left out, never shown.
+test('a carcass that gives a piece of 0 cm or less is left out', () => {
+  const narrow = { height: 80, width: 10, depth: 56, dividers: 5, shelves: 1, doors: 0 };
+  const shallow = { height: 80, width: 60, depth: 1.5, dividers: 0, shelves: 1, doors: 0 };
+  assert.deepEqual(piecesFromCarcasses([narrow, shallow], 'ar'), []);
+  assert.deepEqual(sizes(piecesFromCarcasses([narrow, ONE], 'ar')), sizes(piecesFromCarcasses([ONE], 'ar')));
+});
+
+// WhatsApp caps a text with reply buttons at 1024 characters.
+test('PROPOSAL_MAX_CHARS stays under the WhatsApp buttons body cap', () => {
+  const { PROPOSAL_MAX_CHARS } = load('src/lib/whatsapp/drawing-pieces.ts');
+  assert.ok(PROPOSAL_MAX_CHARS <= 1024);
+});

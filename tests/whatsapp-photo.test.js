@@ -512,7 +512,8 @@ test('a drawing without carcasses, or without buttons to send : the pieces asked
   }
 });
 
-test('buttons that cannot be sent : the pieces asked as before, the list still kept', async () => {
+// Final review 11/12/2026: a list the person never saw must never be planned by a later « ok ».
+test('buttons that cannot be sent : the pieces asked as before, and no list kept', async () => {
   reset();
   state.read = { status: 'unreadable' };
   state.kind = 'drawing';
@@ -521,7 +522,27 @@ test('buttons that cannot be sent : the pieces asked as before, the list still k
   await run({}, 'ar', () => 0, withChoice());
   assert.equal(state.choices.length, 1);
   assert.equal(state.delivered[1].text, PHOTO_COPY.notAList.drawing.ar);
-  assert.ok(Array.isArray(state.failures[0].details.proposal));
+  assert.equal(state.failures[0].details.proposal, undefined);
+});
+
+test('a list too long for one message with buttons : the pieces asked as before', async () => {
+  reset();
+  state.read = { status: 'unreadable' };
+  state.kind = 'drawing';
+  state.carcasses = Array.from({ length: 12 }, (_, i) => ({ ...CARCASS, width: 40 + i * 5 }));
+  await run({}, 'ar', () => 0, withChoice());
+  assert.equal(state.choices.length, 0);
+  assert.equal(state.delivered[1].text, PHOTO_COPY.notAList.drawing.ar);
+  assert.equal(state.failures[0].details.proposal, undefined);
+});
+
+test('only the usable carcasses are shown', async () => {
+  reset();
+  state.read = { status: 'unreadable' };
+  state.kind = 'drawing';
+  state.carcasses = [{ ...CARCASS, width: 10, dividers: 5 }, CARCASS];
+  await run({}, 'ar', () => 0, withChoice());
+  assert.equal(state.choices[0].text, proposalText([CARCASS], piecesFromCarcasses([CARCASS], 'ar'), 'ar'));
 });
 
 test('the drawing buttons never take the menu ids', () => {

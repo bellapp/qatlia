@@ -14,16 +14,24 @@ import { PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
 import type { DeliverKind } from '@/lib/whatsapp/deliver';
 import { failPhotoRead, latestDrawingProposal, latestPhotoRead, reservePhotoRead } from '@/lib/whatsapp/photo-store';
 import { planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
+import { lastBotKind } from '@/lib/whatsapp/store';
 import { typedPanel } from '@/lib/whatsapp/photo';
 import type { PlanCard } from '@/lib/whatsapp/send';
 
 const describe = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error');
 
-const YES = new Set(['نعم', 'ايه', 'إيه', 'آه', 'صحيح', 'واخا', 'مزيان', 'oui', 'ok', 'okay', "d'accord", 'dacord', "c'est bon", 'cest bon', 'yes']);
+const YES = new Set([
+  'نعم', 'ايه', 'إيه', 'آه', 'اه', 'ايوا', 'إيوا', 'ايوه', 'صحيح', 'واخا', 'مزيان', 'تمام', 'صافي',
+  'oui', 'ok', 'okay', "d'accord", 'dacord', "c'est bon", 'cest bon', 'yes',
+]);
 const CHANGE = new Set(['بدّل', 'بدل', 'بدلها', 'corriger', 'modifier']);
 
-/** « ok » / « edit » for the buttons' ids, or a message that is only a yes / a « change »; null otherwise. */
-export function drawingReply(text: string | null): 'ok' | 'edit' | null {
+/**
+ * The answer a message gives to a drawing's list: « ok » for the ✅ button,
+ * « yes » for a message that is only a yes (it counts only right under the
+ * list, see handleDrawingAnswer), « edit » for ✏️ or a « change »; null otherwise.
+ */
+export function drawingReply(text: string | null): 'ok' | 'yes' | 'edit' | null {
   if (!text) return null;
   if (text === 'list_ok') return 'ok';
   if (text === 'list_edit') return 'edit';
@@ -34,7 +42,7 @@ export function drawingReply(text: string | null): 'ok' | 'edit' | null {
     .replace(/[^a-zà-ÿ؀-ۿ' ]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (YES.has(words)) return 'ok';
+  if (YES.has(words)) return 'yes';
   if (CHANGE.has(words)) return 'edit';
   return null;
 }
@@ -43,7 +51,7 @@ export async function handleDrawingAnswer(input: {
   db: SupabaseClient;
   config: Pick<WhatsAppConfig, 'photoDailyCap'>;
   waId: string;
-  reply: 'ok' | 'edit';
+  reply: 'ok' | 'yes' | 'edit';
   lang: Lang;
   now: Date;
   deliver: (text: string, kind: DeliverKind) => Promise<boolean>;
@@ -53,6 +61,9 @@ export async function handleDrawingAnswer(input: {
 
   let proposal;
   try {
+    // A typed yes answers the list only right under it: after « ✏️ بدّل » or
+    // an assistant reply, « واخا » says yes to something else.
+    if (reply === 'yes' && (await lastBotKind(db, waId)) !== 'drawing_proposal') return 'none';
     // A number already served has no list to confirm: its plan exists.
     if (await latestPhotoRead(db, waId, now)) return 'none';
     proposal = await latestDrawingProposal(db, waId, now);

@@ -495,12 +495,13 @@ export interface DrawnCarcass {
 const positive = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 const count = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0);
 
+const MM_ABOVE = 300;
+
 /** The carcasses of the classify answer, in cm; a carcass without its three sizes is left out. */
 export function parseCarcasses(raw: unknown): DrawnCarcass[] {
   if (!raw || typeof raw !== 'object') return [];
   const { unit, carcasses } = raw as { unit?: unknown; carcasses?: unknown };
   if (!Array.isArray(carcasses)) return [];
-  const scale = unit === 'mm' ? 0.1 : 1;
   const out: DrawnCarcass[] = [];
   for (const item of carcasses) {
     if (!item || typeof item !== 'object') continue;
@@ -509,7 +510,9 @@ export function parseCarcasses(raw: unknown): DrawnCarcass[] {
     const width = positive(c.width);
     const depth = positive(c.depth);
     if (height === null || width === null || depth === null) continue;
-    const cm = (n: number) => Math.round(n * scale * 10) / 10;
+    // No piece of furniture is 3 m high or wide: bigger numbers without their unit are millimetres.
+    const mm = unit === 'mm' || (unit !== 'cm' && Math.max(height, width, depth) > MM_ABOVE);
+    const cm = (n: number) => Math.round(n * (mm ? 0.1 : 1) * 10) / 10;
     out.push({ height: cm(height), width: cm(width), depth: cm(depth), dividers: count(c.dividers), shelves: count(c.shelves), doors: count(c.doors) });
   }
   return out;
@@ -534,6 +537,8 @@ export async function classifyImage(
       body: JSON.stringify({
         model: chosen.model,
         max_tokens: 800,
+        // The hidden reasoning counts against the tokens (see readCutList): a cut answer loses the kind.
+        ...(chosen.endpoint.includes('openrouter') ? { reasoning: { effort: 'low' } } : {}),
         response_format: { type: 'json_object' },
         messages: [
           {
@@ -548,8 +553,10 @@ export async function classifyImage(
     });
     if (!res.ok) return null;
     const data = await res.json();
-    const parsed = extractJson(data?.choices?.[0]?.message?.content || '') as { kind?: unknown } | null;
-    const kind = parsed?.kind;
+    const content: string = data?.choices?.[0]?.message?.content || '';
+    const parsed = extractJson(content) as { kind?: unknown } | null;
+    // Cut short: the kind still says which text to send, without carcasses.
+    const kind = parsed?.kind ?? /"kind"\s*:\s*"(drawing|furniture|other)"/.exec(content)?.[1];
     if (kind !== 'drawing' && kind !== 'furniture' && kind !== 'other') return null;
     return { kind, carcasses: kind === 'drawing' ? parseCarcasses(parsed) : [] };
   } catch {

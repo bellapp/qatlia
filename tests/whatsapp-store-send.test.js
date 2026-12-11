@@ -14,6 +14,7 @@ const {
   recordOutbound,
   updateContact,
   recentHistory,
+  lastBotKind,
   countAssistantReplies,
   countBotMessages,
   claimGreeting,
@@ -765,4 +766,17 @@ test('only a country code, a dot and an id read as a business-scoped id', () => 
   assert.equal(isBusinessScopedId('212600000000'), false);
   assert.equal(isBusinessScopedId('+212600000000'), false);
   assert.equal(isBusinessScopedId('MAx123'), false);
+});
+
+// A typed « واخا » answers a drawing's list only right under it (drawing-answer.ts).
+test('lastBotKind reads the newest bot message that went out', async () => {
+  const db = fakeDb(() => ok([{ kind: 'drawing_proposal' }]));
+  assert.equal(await lastBotKind(db, '1'), 'drawing_proposal');
+  const q = db.queries[0];
+  assert.equal(q.table, 'whatsapp_messages');
+  assert.deepEqual(q.filters, [['eq', 'wa_id', '1'], ['eq', 'direction', 'bot'], ['neq', 'kind', 'send_failed']]);
+  assert.equal(q.orders[0][0], 'created_at');
+  assert.equal(q.orders[0][1].ascending, false);
+  assert.equal(q.limit, 1);
+  assert.equal(await lastBotKind(fakeDb(() => ok([])), '1'), null);
 });

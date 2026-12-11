@@ -388,3 +388,24 @@ test('diagnose: a good read carries its time and lines too; without diagnose not
   const plain = await read(answer({ pieces: [] }), { timeoutMs: 30000 });
   assert.deepEqual(plain.result, { status: 'unreadable' });
 });
+
+// Final review 11/12/2026: the carcasses make a longer answer; hidden reasoning
+// must not eat the tokens (a cut answer lost even the kind), and sizes in mm
+// given without their unit are not taken for cm.
+test('classifyImage bounds the reasoning, and keeps the kind of an answer cut short', async () => {
+  const { bodies } = await classify(answer({ kind: 'drawing' }), { image: true });
+  assert.deepEqual(bodies[0].reasoning, { effort: 'low' });
+  const cut = await classify('{"kind": "drawing", "unit": "cm", "carcasses": [{"height": 80, "wid', { image: true });
+  assert.deepEqual(cut.image, { kind: 'drawing', carcasses: [] });
+  const cutOther = await classify('{"kind":"other","carc', { image: true });
+  assert.deepEqual(cutOther.image, { kind: 'other', carcasses: [] });
+});
+
+test('parseCarcasses: sizes above 300 without a unit are millimetres', () => {
+  assert.deepEqual(parseCarcasses({ carcasses: [{ height: 800, width: 600, depth: 560, shelves: 1 }] }), [
+    { height: 80, width: 60, depth: 56, dividers: 0, shelves: 1, doors: 0 },
+  ]);
+  assert.deepEqual(parseCarcasses({ unit: 'cm', carcasses: [{ height: 200, width: 240, depth: 60 }] }), [
+    { height: 200, width: 240, depth: 60, dividers: 0, shelves: 0, doors: 0 },
+  ]);
+});

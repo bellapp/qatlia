@@ -246,6 +246,22 @@ export async function recentHistory(
     .map((row) => ({ direction: row.direction, body: text(row) as string }));
 }
 
+/** The kind of the last bot message this contact received (failed sends left out); null when none. */
+export async function lastBotKind(db: SupabaseClient, waId: string): Promise<string | null> {
+  const { data, error } = await db
+    .from(MESSAGES)
+    .select('kind')
+    .eq('wa_id', waId)
+    .eq('direction', 'bot')
+    .neq('kind', SEND_FAILED_KIND)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(1);
+  if (error) raise(error, 'read last bot message');
+  const row = ((data ?? []) as Array<{ kind: string | null }>)[0];
+  return row?.kind ?? null;
+}
+
 /** Number of bot messages of the given kind sent to this contact since `since`. */
 export async function countBotMessages(db: SupabaseClient, waId: string, kind: string, since: Date): Promise<number> {
   const { count, error } = await db

@@ -51,10 +51,18 @@ function carcassPieces(c: DrawnCarcass, lang: Lang): ReadPiece[] {
   return pieces.filter((p) => p.quantity > 0);
 }
 
-/** The pieces of every carcass; the same piece in several carcasses is one line. */
+/** WhatsApp caps the body of a message with reply buttons at 1024 characters. */
+export const PROPOSAL_MAX_CHARS = 1000;
+
+/** The carcasses whose rules give only pieces bigger than 0 (not too narrow for their dividers, not too shallow). */
+export function usableCarcasses(carcasses: DrawnCarcass[]): DrawnCarcass[] {
+  return carcasses.filter((c) => carcassPieces(c, 'fr').every((p) => p.height > 0 && p.width > 0));
+}
+
+/** The pieces of every usable carcass; the same piece in several carcasses is one line. */
 export function piecesFromCarcasses(carcasses: DrawnCarcass[], lang: Lang): ReadPiece[] {
   const merged: ReadPiece[] = [];
-  for (const p of carcasses.flatMap((c) => carcassPieces(c, lang))) {
+  for (const p of usableCarcasses(carcasses).flatMap((c) => carcassPieces(c, lang))) {
     const same = merged.find(
       (m) => m.name === p.name && m.height === p.height && m.width === p.width && JSON.stringify(m.edges) === JSON.stringify(p.edges),
     );

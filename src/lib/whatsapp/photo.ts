@@ -29,7 +29,7 @@ import { failPhotoRead, latestPhotoRead, reservePhotoRead } from '@/lib/whatsapp
 import { fetchMediaDataUrl } from '@/lib/whatsapp/media';
 import { isExampleSheetMedia, looksLikeExampleSheet } from '@/lib/whatsapp/example-sheet';
 import { classifyImage, readCutList, type ReadPiece, type ReadSheet } from '@/lib/vision/read-cut-list';
-import { piecesFromCarcasses, proposalText } from '@/lib/whatsapp/drawing-pieces';
+import { PROPOSAL_MAX_CHARS, piecesFromCarcasses, proposalText, usableCarcasses } from '@/lib/whatsapp/drawing-pieces';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { MAX_BOT_PIECES, planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
 import type { PlanCard } from '@/lib/whatsapp/send';
@@ -319,12 +319,20 @@ export async function handlePhoto(input: {
         found = { ...found, notAList: kind };
         const { deliverExample, deliverChoice } = input;
         // A drawing with its dimensions: its pieces, to confirm (drawing-answer.ts).
-        const proposal = kind === 'drawing' && deliverChoice ? piecesFromCarcasses(carcasses, lang) : [];
-        if (proposal.length > 0 && deliverChoice) {
-          found = { ...found, proposal };
-          const text = proposalText(carcasses, proposal, lang);
-          return await fail(`read unreadable, ${kind}, pieces proposed`, PHOTO_COPY.notAList.drawing[lang], () =>
-            deliverChoice(text, DRAWING_BUTTONS[lang]),
+        const usable = kind === 'drawing' && deliverChoice ? usableCarcasses(carcasses) : [];
+        const proposal = piecesFromCarcasses(usable, lang);
+        const text = proposalText(usable, proposal, lang);
+        // Kept only once it went out: a list the person never saw is never planned (drawing-answer.ts).
+        if (proposal.length > 0 && deliverChoice && text.length <= PROPOSAL_MAX_CHARS) {
+          const sent = await deliverChoice(text, DRAWING_BUTTONS[lang]).catch((error: unknown) => {
+            console.error('[whatsapp] could not send the drawing list', describe(error));
+            return false;
+          });
+          if (sent) found = { ...found, proposal };
+          return await fail(
+            `read unreadable, ${kind}${sent ? ', pieces proposed' : ''}`,
+            PHOTO_COPY.notAList.drawing[lang],
+            sent ? async () => true : undefined,
           );
         }
         // Another image: the example sheet shows what a list looks like.
