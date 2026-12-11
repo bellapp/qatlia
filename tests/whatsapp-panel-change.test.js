@@ -82,6 +82,10 @@ test('the panel sizes prospects typed after their plan are read as panels', () =
     ['الاوحي280,210', { height: 280, width: 210 }],
     ['280، 122', { height: 280, width: 122 }],
     ['2,80 x 1,22', { height: 280, width: 122 }],
+    // Abdeltif, 10/12/2026: an apostrophe between the two sides, left without a plan.
+    ["278'208", { height: 278, width: 208 }],
+    ['278’208', { height: 278, width: 208 }],
+    ['244-122', { height: 244, width: 122 }],
   ];
   for (const [text, panel] of cases) assert.deepEqual(panelSizeInMessage(text), panel, text);
 });

@@ -141,7 +141,7 @@ export function photoReadNote(read: PhotoReadNote): string {
 
 CETTE PERSONNE : elle a déjà envoyé ici sa fiche de débit (en photo ou en tapant les mesures), et le bot l'a lue (${read.pieceCount} pièces). Ne lui redemande pas sa fiche. Le bot ne fera pas d'autre plan ici : ne lui demande ni photo, ni mesures, ni liste de pièces dans WhatsApp, même si elle montre ou décrit un meuble, ou veut un autre plan (cette règle passe avant toutes celles ci-dessus). Pour une autre fiche, dis-lui d'ouvrir l'atelier et d'y prendre sa fiche en photo ou d'y taper ses pièces : ${ATELIER_LINK}`;
   return read.link
-    ? `${head} Son plan de coupe est ici : ${read.link} (lien valable 24 h après la lecture). Si elle veut voir son plan, renvoie-la vers ce lien.`
+    ? `${head} Son plan de coupe est ici : ${read.link} (lien valable 24 h après la lecture). Si elle veut voir son plan, renvoie-la vers ce lien. Si elle veut le même plan sur un autre panneau (par exemple 244 × 122), ou parle d'une autre taille de panneau sans la donner en entier (« ورقة ديال 120 »), dis-lui d'écrire ici la taille de son panneau, seule dans un message, par exemple 244x122 : le bot refait le plan ici, avec les mêmes pièces. Ce changement se fait ici, pas sur le site : ne la renvoie ni vers le lien du plan ni vers l'atelier pour ça.`
     : `${head} Le lien de son plan a expiré : pour revoir son plan, elle s'inscrit et prend sa fiche en photo dans l'atelier.`;
 }
 
