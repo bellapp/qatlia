@@ -34,9 +34,10 @@ const SIZE = String.raw`(?:\d,\d+|\d+(?:\.\d+)?)`;
 /**
  * Between two sizes: « x », « / », « على »… The Arabic comma always; the
  * Latin one before a size of three digits (mustaphadakhla85's « الاوحي280,210 »,
- * 09/12/2026), so « 2,80 x 1,22 » keeps its decimals.
+ * 09/12/2026), so « 2,80 x 1,22 » keeps its decimals. An apostrophe or a dash
+ * too (Abdeltif's « 278'208 », 10/12/2026, left without a plan).
  */
-const BETWEEN = String.raw`(?:x|×|\*|/|،|,(?=\s*\d{3})|على|في|sur)`;
+const BETWEEN = String.raw`(?:x|×|\*|/|،|,(?=\s*\d{3})|'|’|-|–|على|في|sur)`;
 /** Two sizes: « 280x122 », « 130/280 », « 280 على 210 », « 244 sur 122 », « 280,210 ». */
 const PAIR = new RegExp(String.raw`(${SIZE})\s*${BETWEEN}\s*(${SIZE})`, 'gi');
 /** Three sizes in a row (« 280x122x4 »): a piece and its count, never a panel. */
