@@ -10,7 +10,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 const FIXTURE = require('./fixtures/vision-request.json');
 const IMAGE = `data:image/png;base64,${'a'.repeat(64)}`;
 
-const { readCutList, classifyPhoto, CLASSIFY_PROMPT, ORIENTATION_INSTRUCTION } = loadTsModule('src/lib/vision/read-cut-list.ts');
+const { readCutList, classifyPhoto, CLASSIFY_PROMPT, ORIENTATION_INSTRUCTION, EASTERN_DIGITS_INSTRUCTION } =loadTsModule('src/lib/vision/read-cut-list.ts');
 
 async function read(modelAnswer, options, { env = { OPENROUTER_API_KEY: 'or_real' }, status = 200, rawBody, fetchImpl } = {}) {
   const bodies = [];
@@ -132,7 +132,10 @@ Format du panneau : si la fiche indique le format du panneau à découper (ex : 
 
 test('the bot read sends exactly the request it sent before: the site prompt and the panel instruction', async () => {
   const { bodies } = await read(answer({ pieces: [{ height: 50, width: 40, quantity: 1 }] }), { readPanel: true });
-  assert.equal(bodies[0].messages[0].content, FIXTURE.system + ORIENTATION_INSTRUCTION + PANEL_INSTRUCTION_BEFORE);
+  assert.equal(
+    bodies[0].messages[0].content,
+    FIXTURE.system + ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION + PANEL_INSTRUCTION_BEFORE,
+  );
   assert.equal(bodies[0].messages[1].content[0].text, FIXTURE.user);
 });
 

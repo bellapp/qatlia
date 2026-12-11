@@ -7,6 +7,8 @@
 
 import { z } from 'zod';
 
+import { toLatinDigits } from '@/lib/whatsapp/digits';
+
 export type InboundKind =
   | 'text'
   | 'image'
@@ -158,6 +160,7 @@ function parseInbound(
   else if (kind === 'text') text = message.text?.body ?? null;
   else if (sheetDocument) text = message.document?.caption ?? null;
   else if (kind === 'image') text = message.image?.caption ?? null;
+  if (text !== null) text = toLatinDigits(text);
 
   const photoSha256 = sheetDocument ? message.document?.sha256 : kind === 'image' ? message.image?.sha256 : undefined;
 

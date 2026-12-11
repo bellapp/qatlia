@@ -9,6 +9,7 @@
 
 import { isCreditRefusal, reportCreditRefusal } from '@/lib/alerts/owner-alert';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
+import { toLatinDigits } from '@/lib/whatsapp/digits';
 import { fetchMediaDataUrl } from '@/lib/whatsapp/media';
 import { MAX_INBOUND_CHARS } from '@/lib/whatsapp/assistant';
 import type { InboundEvent } from '@/lib/whatsapp/payload';
@@ -49,8 +50,9 @@ const AUDIO_FORMATS: Record<string, string> = {
   'audio/aac': 'aac',
 };
 
-const TRANSCRIBE_PROMPT = `Transcris mot pour mot ce message vocal WhatsApp. La personne parle darija marocaine, arabe ou français, souvent mélangés.
+const TRANSCRIBE_PROMPT = `Transcris mot pour mot ce message vocal WhatsApp. La personne parle darija marocaine, arabe (parfois d'un autre pays : Golfe, Égypte…) ou français, souvent mélangés.
 - Écris la darija et l'arabe en lettres arabes, le français en lettres latines, comme la personne les dit.
+- Écris les nombres et les mesures en chiffres 0-9, jamais en lettres : « مترين وثمانين في مية وثلاثة وثمانين » s'écrit « 280 في 183 », « deux mètres quarante-quatre » s'écrit « 244 ».
 - Ne réponds pas au message, ne le traduis pas, ne le résume pas, n'ajoute aucun commentaire.
 - S'il n'y a pas de parole compréhensible (silence, bruit, musique), ne renvoie rien.
 Réponds uniquement avec la transcription, sans introduction ni guillemets.`;
@@ -152,7 +154,7 @@ export async function transcribeVoice(input: {
     }
 
     if (choice?.finish_reason === 'length') console.error('[whatsapp] voice: transcription cut (finish_reason=length)');
-    const text = readTranscript(content);
+    const text = toLatinDigits(readTranscript(content));
     if (!hasWords(withoutLabels(text))) return { status: 'empty' };
     return { status: 'ok', text: text.slice(0, MAX_INBOUND_CHARS) };
   } catch (error) {
