@@ -1602,7 +1602,21 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
 
       <div className="pt-2">
         {activePanel === 'quick-add' ? (
-          <form onSubmit={handleAddPieceQuick} className="p-3 rounded-xl bg-studio-field border border-brand-500/30 shadow-sm animate-in slide-in-from-bottom-2 duration-150">
+          <form onSubmit={handleAddPieceQuick} className="relative p-3 rounded-xl bg-studio-field border border-brand-500/30 shadow-sm animate-in slide-in-from-bottom-2 duration-150">
+            {/* Opened by mistake, the form had only a small « Annuler » at the
+                bottom: the owner could not find how to close it (11/12/2026). */}
+            <button
+              type="button"
+              onClick={() => {
+                resetQuickAdd();
+                setActivePanel(null);
+              }}
+              aria-label={t('common.close')}
+              title={t('common.close')}
+              className="absolute -top-2.5 -end-2.5 w-7 h-7 rounded-full bg-studio-panelborder border-studio-border-hover text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white shadow-sm flex items-center justify-center"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
             <div className="grid grid-cols-12 gap-2 items-end">
               <div className="col-span-3">
                 <label htmlFor="quick-piece-height" className="text-[9px] font-semibold uppercase text-slate-500 dark:text-slate-400 block mb-0.5">
@@ -1617,7 +1631,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                   placeholder="230"
                   value={newHeight}
                   onChange={(event) => setNewHeight(event.target.value)}
-                  className="w-full px-2 py-1.5 rounded-lg bg-studio-field border border-studio-border text-slate-900 dark:text-slate-100 font-mono text-xs font-bold text-end outline-none focus:border-brand-500/50 placeholder-slate-600 tabular-nums"
+                  className="w-full px-2 py-1.5 rounded-lg bg-studio-field border border-studio-border text-slate-900 dark:text-slate-100 font-mono text-xs font-bold text-end outline-none focus:border-brand-500/50 placeholder:font-normal placeholder:italic placeholder:text-slate-400 dark:placeholder:text-slate-500 tabular-nums"
                 />
               </div>
               <div className="col-span-3">
@@ -1632,7 +1646,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                   placeholder="120"
                   value={newWidth}
                   onChange={(event) => setNewWidth(event.target.value)}
-                  className="w-full px-2 py-1.5 rounded-lg bg-studio-field border border-studio-border text-slate-900 dark:text-slate-100 font-mono text-xs font-bold text-end outline-none focus:border-brand-500/50 placeholder-slate-600 tabular-nums"
+                  className="w-full px-2 py-1.5 rounded-lg bg-studio-field border border-studio-border text-slate-900 dark:text-slate-100 font-mono text-xs font-bold text-end outline-none focus:border-brand-500/50 placeholder:font-normal placeholder:italic placeholder:text-slate-400 dark:placeholder:text-slate-500 tabular-nums"
                 />
               </div>
               <div className="col-span-2">
@@ -1661,7 +1675,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                   placeholder={t('pieces.quickAdd.namePlaceholder')}
                   value={newReference}
                   onChange={(event) => setNewReference(event.target.value)}
-                  className="w-full px-2 py-1.5 rounded-lg bg-studio-field border border-studio-border text-start text-slate-800 dark:text-slate-200 text-xs outline-none focus:border-brand-500/50 placeholder-slate-600"
+                  className="w-full px-2 py-1.5 rounded-lg bg-studio-field border border-studio-border text-start text-slate-800 dark:text-slate-200 text-xs outline-none focus:border-brand-500/50 placeholder:italic placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="col-span-1 flex items-end gap-1">
