@@ -62,7 +62,7 @@ test('the voice transcript gives numbers in digits, and in 0-9', async () => {
   assert.match(prompt, /مترين وثمانين/);
 });
 
-test("the bot's photo reader is told a sheet may be written in Eastern Arabic digits; the site's prompt is untouched", () => {
+test('the photo reader is told a sheet may be written in Eastern Arabic digits, in an instruction apart from the base prompt', () => {
   assert.match(EASTERN_DIGITS_INSTRUCTION, /٠١٢٣٤٥٦٧٨٩/);
   assert.match(EASTERN_DIGITS_INSTRUCTION, /quantité est souvent à GAUCHE/);
   assert.doesNotMatch(SYSTEM_PROMPT, /٠١٢٣٤٥٦٧٨٩/);
