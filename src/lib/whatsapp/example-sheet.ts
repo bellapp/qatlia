@@ -26,12 +26,14 @@ export const EXAMPLE_SHEET_LINES: ReadonlyArray<readonly [number, number, number
 
 /**
  * The example sent since 12/12/2026 (public/whatsapp/exemple-fiche-simple.jpg):
- * 7 lines in whole cm, 19 pieces. Meta's sha256 of it is not known until it is
- * sent back once: add it to EXAMPLE_SHEET_SHA256 then. The old example above
- * stays known, it is still in older chats.
+ * 10 lines in whole cm, 27 pieces, the chants drawn as strokes under the sizes
+ * (one or two). Meta's sha256 of it is not known until it is sent back once:
+ * add it to EXAMPLE_SHEET_SHA256 then. The old example above stays known, it
+ * is still in older chats.
  */
 export const EXAMPLE_SIMPLE_LINES: ReadonlyArray<readonly [number, number, number]> = [
-  [200, 60, 2], [96, 60, 2], [96, 58, 3], [198, 48, 2], [96, 10, 2], [60, 40, 4], [40, 15, 4],
+  [200, 60, 2], [96, 60, 2], [96, 58, 3], [198, 48, 2], [96, 10, 2],
+  [72, 56, 4], [80, 56, 2], [70, 40, 2], [60, 40, 4], [40, 15, 4],
 ];
 
 const EXAMPLE_SHEETS = [EXAMPLE_SHEET_LINES, EXAMPLE_SIMPLE_LINES];
