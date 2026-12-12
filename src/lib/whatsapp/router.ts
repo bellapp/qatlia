@@ -33,6 +33,11 @@ export type Decision =
   /** `exampleCaption`: once the text is out, the example cut list (EXAMPLE_FICHE_URL) goes with this caption. */
   /** `thenAssistant`: once the greeting is out, the assistant answers the message (a first contact asking something). */
   /** `advisorLink`: the text carries the advisor's number (redirect mode); the route logs it as such. */
+  /**
+   * `withoutLink`: the same answer without the advisor's number, sent instead
+   * when it went to this contact lately (ahmadbao299, 11/12/2026: twice in 3
+   * minutes). Absent on the advisor button: an explicit ask always gets it.
+   */
   /** `freeTry`: the route ends the text with this line when the number can still have its free read. */
   | {
       action: 'send';
@@ -44,6 +49,7 @@ export type Decision =
       exampleCaption?: string;
       thenAssistant?: true;
       advisorLink?: true;
+      withoutLink?: string;
       freeTry?: string;
     }
   | { action: 'assistant' }
@@ -368,10 +374,25 @@ export function decide(input: {
 
   // A human conversation hand-off is a coexistence concept; redirect mode never sets handoff
   // and gives the advisor's number instead (its own text, or the text followed by the link).
-  const toAdvisor = (text: string, markGreeted: boolean, redirectText = `${text}\n\n${COPY.redirect[lang]}`): Decision =>
+  // `withoutLink`: what goes instead once the number was given lately; undefined only for the button.
+  const toAdvisor = (
+    text: string,
+    markGreeted: boolean,
+    redirectText: string,
+    withoutLink: string | undefined,
+  ): Decision =>
     redirect
-      ? { action: 'send', text: redirectText, markGreeted, handoff: false, advisorLink: true }
+      ? {
+          action: 'send',
+          text: redirectText,
+          markGreeted,
+          handoff: false,
+          advisorLink: true,
+          ...(withoutLink !== undefined ? { withoutLink } : {}),
+        }
       : { action: 'send', text, markGreeted, handoff: true };
+  // The daily cap: the advisor's number, or once given, the fallback the assistant's failure gets (route.ts).
+  const capReached = (): Decision => toAdvisor(COPY.advisor[lang], false, COPY.advisorRedirect[lang], COPY.fallback[lang]);
   const reply = (text: string, markGreeted: boolean): Decision => ({
     action: 'send',
     text,
@@ -403,7 +424,7 @@ export function decide(input: {
       freeTry: both ? inBothLangs(PRICING_TRY, lang, '\n') : PRICING_TRY[lang],
     };
   }
-  if (choice === 3) return toAdvisor(COPY.advisor[lang], true, COPY.advisorRedirect[lang]);
+  if (choice === 3) return toAdvisor(COPY.advisor[lang], true, COPY.advisorRedirect[lang], undefined);
 
   // 3b. A photo is read as a cut list, even as the very first message: these
   // are the prospects the reading is for, and a menu would only bury it.
@@ -477,20 +498,19 @@ export function decide(input: {
 
   // 6. A voice note is a question said rather than typed: the same cap as a text.
   if (event.kind === 'audio' && input.voiceEnabled === true) {
-    if (assistantRepliesLast24h >= MAX_ASSISTANT_REPLIES_PER_DAY) {
-      return toAdvisor(COPY.advisor[lang], false, COPY.advisorRedirect[lang]);
-    }
+    if (assistantRepliesLast24h >= MAX_ASSISTANT_REPLIES_PER_DAY) return capReached();
     return { action: 'voice' };
   }
 
   // 7. Media the bot cannot read.
-  if (HANDOFF_MEDIA_KINDS.has(event.kind)) return toAdvisor(COPY.mediaHandoff[lang], false);
+  if (HANDOFF_MEDIA_KINDS.has(event.kind)) {
+    const text = COPY.mediaHandoff[lang];
+    return toAdvisor(text, false, `${text}\n\n${COPY.redirect[lang]}`, text);
+  }
 
   if (event.kind === 'text') {
     // 8. Daily assistant cap.
-    if (assistantRepliesLast24h >= MAX_ASSISTANT_REPLIES_PER_DAY) {
-      return toAdvisor(COPY.advisor[lang], false, COPY.advisorRedirect[lang]);
-    }
+    if (assistantRepliesLast24h >= MAX_ASSISTANT_REPLIES_PER_DAY) return capReached();
     // 9. Free text goes to the assistant.
     return { action: 'assistant' };
   }

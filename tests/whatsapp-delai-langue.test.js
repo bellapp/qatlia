@@ -21,7 +21,7 @@ test('no bot text promises seconds or "right away": under a minute at most', () 
       const { text, plain } = greeting({ lang, bilingual, voice: true });
       for (const body of [text, plain]) assert.doesNotMatch(body, PROMISES, `greeting ${lang} ${bilingual}`);
     }
-    for (const key of ['howItWorks', 'pricing', 'advisor', 'advisorRedirect', 'redirect', 'imageHint', 'mediaHandoff', 'voiceUnclear', 'fallback']) {
+    for (const key of ['howItWorks', 'pricing', 'advisor', 'advisorRedirect', 'redirect', 'imageHint', 'mediaHandoff', 'voiceUnclear', 'fallback', 'ackNudge']) {
       assert.doesNotMatch(COPY[key][lang], PROMISES, `${key}.${lang}`);
     }
     assert.doesNotMatch(PHOTO_COPY.reading[lang], PROMISES, `reading.${lang}`);
