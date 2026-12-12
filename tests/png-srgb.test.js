@@ -60,7 +60,7 @@ test('crc32 is the PNG checksum', () => {
 
 /** The ICC profile inside the example cut list, whose sends YCloud delivers (21 of 21 on 21/11/2026). */
 function exampleProfile() {
-  const jpeg = fs.readFileSync(path.join(__dirname, '..', 'public/whatsapp/exemple-fiche.jpg'));
+  const jpeg = fs.readFileSync(path.join(__dirname, '..', 'public/whatsapp/exemple-fiche-simple.jpg'));
   for (let at = 2; jpeg[at] === 0xff && jpeg[at + 1] !== 0xda; at += 2 + jpeg.readUInt16BE(at + 2)) {
     if (jpeg[at + 1] === 0xe2 && jpeg.toString('latin1', at + 4, at + 16) === 'ICC_PROFILE\0') {
       return jpeg.subarray(at + 18, at + 2 + jpeg.readUInt16BE(at + 2));

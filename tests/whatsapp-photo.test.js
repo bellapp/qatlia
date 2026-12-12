@@ -1005,6 +1005,37 @@ test('the example read a little differently (a few lines off, turned pieces) is 
   assert.equal(state.completed.length, 0);
 });
 
+// Owner, 12/12/2026: the example became a simpler sheet of 10 lines, the
+// chants shown as strokes under the sizes. Its photo sent back is the example
+// too, and so is the old one still in old chats.
+const { EXAMPLE_SIMPLE_LINES } = loadTsModule('src/lib/whatsapp/example-sheet.ts');
+
+test('a photo of the simple example (10 lines, some turned) is the example: the read is freed', async () => {
+  reset();
+  const pieces = EXAMPLE_SIMPLE_LINES.map(([height, width, quantity], i) =>
+    i % 2 ? { name: '', height: width, width: height, quantity } : { name: '', height, width, quantity },
+  );
+  assert.equal(pieces.length, 10);
+  assert.equal(pieces.reduce((sum, p) => sum + p.quantity, 0), 27);
+  state.read = { status: 'ok', pieces, sheet: null };
+  assert.equal(await run({}, 'fr'), 'handled');
+  assert.deepEqual(state.failed, ['r1']);
+  assert.equal(state.completed.length, 0);
+  assert.equal(state.delivered.at(-1).text, PHOTO_COPY.example.fr);
+});
+
+test('a real sheet mixing a few lines of each example gets its plan', async () => {
+  reset();
+  const pieces = [
+    ...examplePieces().slice(0, 2),
+    ...EXAMPLE_SIMPLE_LINES.slice(0, 2).map(([height, width, quantity]) => ({ name: '', height, width, quantity })),
+    { name: '', height: 72, width: 56, quantity: 4 }, { name: '', height: 90, width: 30, quantity: 2 }, { name: '', height: 120, width: 45, quantity: 2 },
+  ];
+  state.read = { status: 'ok', pieces, sheet: null };
+  await run();
+  assert.equal(state.completed.length, 1);
+});
+
 test('a real sheet that shares a few sizes with the example gets its plan', async () => {
   reset();
   const pieces = [...examplePieces().slice(0, 3), { name: '', height: 72, width: 56, quantity: 4 }, { name: '', height: 90, width: 30, quantity: 2 }, { name: '', height: 120, width: 45, quantity: 2 }, { name: '', height: 33, width: 33, quantity: 6 }, { name: '', height: 210, width: 60, quantity: 2 }];
