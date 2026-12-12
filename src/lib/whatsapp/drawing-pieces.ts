@@ -79,9 +79,42 @@ const HEAD: Record<Lang, string> = {
 const CARCASS: Record<Lang, string> = { ar: 'صندوق', fr: 'Caisson' };
 const QUESTION: Record<Lang, string> = { ar: 'واش صحيح؟', fr: "C'est bon ?" };
 
-/** The list sent with the « ✅ / ✏️ » buttons. */
-export function proposalText(carcasses: DrawnCarcass[], pieces: ReadPiece[], lang: Lang): string {
-  const boxes = carcasses.map((c, i) => `${CARCASS[lang]} ${i + 1} — ${c.height}x${c.width}x${c.depth}`);
+/**
+ * Sizes typed in a message instead of a drawing (typed-furniture.ts): no
+ * drawing seen, no door counted, and the sizes named so the person sees which
+ * number was taken for what.
+ */
+const TYPED_HEAD: Record<Lang, string> = {
+  ar: 'هادي القطع ديال الماوبل اللي كتبتي 👍 (لوح 18 مم، بلا ظهر، السينتة قدام):',
+  fr: "Voici les pièces du meuble que vous avez écrit 👍 (panneau 18 mm, sans fond, chant devant) :",
+};
+const typedBox = (c: DrawnCarcass, lang: Lang) =>
+  lang === 'ar'
+    ? `العلو ${c.height} × العرض ${c.width} × الغرق ${c.depth}`
+    : `Hauteur ${c.height} × largeur ${c.width} × profondeur ${c.depth}`;
+const TYPED_ONLY_BOX: Record<'hinged' | 'sliding', Record<Lang, string>> = {
+  hinged: {
+    ar: 'حسبت غير الصندوق: بلا رفوف، بلا فواصل، بلا بيبان.',
+    fr: 'Seulement le caisson : sans étagères, sans séparations, sans portes.',
+  },
+  sliding: {
+    ar: 'حسبت غير الصندوق: بلا رفوف وبلا فواصل. البيبان الكوليس ما حسبتهمش.',
+    fr: 'Seulement le caisson : sans étagères ni séparations. Les portes coulissantes ne sont pas comptées.',
+  },
+};
+
+/** The list sent with the « ✅ / ✏️ » buttons. `typed`: sizes typed in a message, not a drawing. */
+export function proposalText(
+  carcasses: DrawnCarcass[],
+  pieces: ReadPiece[],
+  lang: Lang,
+  options: { typed?: boolean; sliding?: boolean } = {},
+): string {
   const lines = pieces.map((p) => `${p.height}x${p.width}x${p.quantity} (${p.name})`);
+  if (options.typed) {
+    const note = TYPED_ONLY_BOX[options.sliding ? 'sliding' : 'hinged'][lang];
+    return [TYPED_HEAD[lang], ...carcasses.map((c) => typedBox(c, lang)), ...lines, note, QUESTION[lang]].join('\n');
+  }
+  const boxes = carcasses.map((c, i) => `${CARCASS[lang]} ${i + 1} — ${c.height}x${c.width}x${c.depth}`);
   return [HEAD[lang], ...boxes, ...lines, QUESTION[lang]].join('\n');
 }

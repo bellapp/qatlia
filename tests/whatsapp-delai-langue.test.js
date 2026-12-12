@@ -159,5 +159,6 @@ test('most pieces bigger than the panel: one simple line says the sizes may be i
 
 test('one big piece among many: no mm line', () => {
   const summary = summarizeCutList([piece(320, 50), piece(60, 40, 3), piece(50, 40)], null);
-  assert.doesNotMatch(photoResultCard('fr', summary, 'https://qatlia.ma/w/abc').body, /📏/);
+  // 📏 also marks the edge banding line (tests/whatsapp-edge-total.test.js): the mm line only here.
+  assert.doesNotMatch(photoResultCard('fr', summary, 'https://qatlia.ma/w/abc').body, /📏 .*millim/);
 });

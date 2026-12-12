@@ -47,6 +47,7 @@ import { acknowledgesOnly } from '@/lib/whatsapp/acknowledgement';
 import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } from '@/lib/whatsapp/assistant';
 import { handleTypedList } from '@/lib/whatsapp/typed-list';
 import { drawingReply, handleDrawingAnswer } from '@/lib/whatsapp/drawing-answer';
+import { furnitureSize, handleTypedFurniture } from '@/lib/whatsapp/typed-furniture';
 import { handlePanelChange, panelSizeInMessage } from '@/lib/whatsapp/panel-change';
 import { latestPhotoRead, photoReadRunning } from '@/lib/whatsapp/photo-store';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
@@ -679,6 +680,24 @@ async function answerWithAssistant(
     if (changed === 'handled' || changed === 'silent') return;
     // The photo just read was planned on this panel: its card shows it.
     if (changed === 'unchanged' && readWait === 'done') return;
+  }
+
+  // The overall sizes of one piece of furniture, typed (or said) instead of a
+  // drawing: its pieces proposed with « ✅ / ✏️ », as for a drawing (Salah,
+  // Lahrizi, 11/12/2026: « حساب البياسات خدمتك نتا » from the assistant).
+  // Not while a photo is read: it holds the number's read.
+  const furniture = readWait !== 'running' ? furnitureSize(input.message) : null;
+  if (furniture) {
+    const outcome = await handleTypedFurniture({
+      db,
+      config,
+      waId,
+      size: furniture,
+      lang,
+      now,
+      deliverChoice: (text, buttons) => deliver(db, config, waId, text, 'drawing_proposal', buttons),
+    });
+    if (outcome !== 'fallback') return;
   }
 
   // Measurements typed (or said) instead of a photo: read like a sheet, the

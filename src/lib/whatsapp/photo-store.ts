@@ -16,6 +16,7 @@ import { randomInt } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ReadPiece, ReadSheet } from '@/lib/vision/read-cut-list';
 import { removePlanPictures } from '@/lib/whatsapp/plan-picture-store';
+import { edgeLengthM } from '@/lib/whatsapp/edge-length';
 
 /** A link, and what it holds, last this long: long enough to sign up, short enough not to be passed around. */
 export const PHOTO_READ_TTL_HOURS = 24;
@@ -43,6 +44,8 @@ export interface PhotoSummary {
   reusableM2?: number;
   /** The list was measurements typed here, not a photo (src/lib/whatsapp/typed-list.ts). Absent before 08/12/2026. */
   typed?: true;
+  /** The edge banding the sheet marks, in metres, quantities counted (edgeLengthM). Absent when none, and before 12/12/2026. */
+  edgeMeters?: number;
 }
 
 export type Reservation =
@@ -260,29 +263,14 @@ export async function openPhotoDraft(
   }
 }
 
+/** The edge banding of a read's pieces (src/lib/whatsapp/edge-length.ts), where the reads are. */
+export { edgeLengthM };
+
 /**
  * The last sheet this number sent that the bot read: its piece count, and its
  * code while the link is valid (null once expired). For the assistant, which
  * asked again for a sheet it had read (anas, 21/11/2026). Null when none was read.
  */
-/**
- * The edge banding a read's pieces take, in metres, quantities counted (a top
- * or bottom edge runs along the width, a left or right one along the height,
- * as in src/lib/quotation-items.ts). cc (11/12/2026) asked how many metres of
- * edge his 81 pieces take; the bot only pointed to the plan.
- */
-export function edgeLengthM(pieces: ReadonlyArray<ReadPiece>): number {
-  let cm = 0;
-  for (const piece of pieces) {
-    const edges = piece.edges;
-    if (!edges) continue;
-    const one =
-      (edges.top ? piece.width : 0) + (edges.bottom ? piece.width : 0) + (edges.left ? piece.height : 0) + (edges.right ? piece.height : 0);
-    cm += one * piece.quantity;
-  }
-  return Math.round(cm) / 100;
-}
-
 export async function latestPhotoRead(
   db: SupabaseClient,
   waId: string,
