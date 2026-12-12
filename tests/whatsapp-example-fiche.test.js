@@ -18,8 +18,10 @@ const ARABIC = /[؀-ۿ]/;
 const NOW = new Date('2026-11-20T18:00:00.000Z');
 
 test('the example is a public JPEG of the site, under 5 MB, with the color profile YCloud requires', () => {
-  assert.equal(EXAMPLE_FICHE_URL, 'https://qatlia.ma/whatsapp/exemple-fiche.jpg');
-  const file = fs.readFileSync(path.join(ROOT, 'public/whatsapp/exemple-fiche.jpg'));
+  // Owner, 12/12/2026: a simpler, clearer sheet (7 lines, whole cm), under a
+  // new name so that no cache serves the old picture.
+  assert.equal(EXAMPLE_FICHE_URL, 'https://qatlia.ma/whatsapp/exemple-fiche-simple.jpg');
+  const file = fs.readFileSync(path.join(ROOT, 'public/whatsapp/exemple-fiche-simple.jpg'));
   assert.equal(file[0], 0xff);
   assert.equal(file[1], 0xd8);
   assert.ok(file.length < 5 * 1024 * 1024);

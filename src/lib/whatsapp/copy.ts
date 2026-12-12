@@ -513,9 +513,11 @@ Exemple : 60x40x2`,
  * A photo of a real cut list, sent right after the greeting: many prospects do
  * not know what "ورقة القياسات" is, and some send a drawing of the furniture
  * instead (owner, 20/11/2026). Served from public/ (the middleware skips .jpg);
- * it carries the sRGB color profile YCloud requires.
+ * it carries the sRGB color profile YCloud requires. Since 12/12/2026 a
+ * simpler, clearer sheet (7 lines, whole cm, owner), under a new name so that
+ * no cache serves the old picture (example-sheet.ts knows both).
  */
-export const EXAMPLE_FICHE_URL = 'https://qatlia.ma/whatsapp/exemple-fiche.jpg';
+export const EXAMPLE_FICHE_URL = 'https://qatlia.ma/whatsapp/exemple-fiche-simple.jpg';
 
 const EXAMPLE_CAPTION: Record<Lang, string> = {
   ar: '📸 بحال هادي: لائحة البياسات (الطول × العرض × العدد). صوّرها بالتيليفون وصيفطها ليا هنا.',
