@@ -224,16 +224,18 @@ export async function POST(req: Request) {
       }
     }
 
-    // The read itself (src/lib/vision/read-cut-list.ts): the same request the
-    // site always sent. Any failure means the artisan got nothing, so nothing is debited.
+    // The read itself (src/lib/vision/read-cut-list.ts), with the bot's reading
+    // rules (a turned photo, a sheet in ٠-٩). Any failure means the artisan
+    // got nothing, so nothing is debited.
     const readStarted = Date.now();
-    let read = await readCutList(imageBase64);
+    const readOptions = { easternDigits: true };
+    let read = await readCutList(imageBase64, readOptions);
     // Owner, 28/11/2026: the same photo read again usually gives its pieces.
     // One more try when the answer had none, only while it fits in the
     // route's 60 s; it costs the artisan nothing more (a credit is only taken
     // for pieces read).
     if (read.status === 'unreadable' && Date.now() - readStarted < RETRY_UNREADABLE_WITHIN_MS) {
-      read = await readCutList(imageBase64);
+      read = await readCutList(imageBase64, readOptions);
     }
     if (read.status === 'unavailable') {
       return NextResponse.json(

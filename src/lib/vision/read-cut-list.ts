@@ -5,8 +5,10 @@
  * stay with each caller.
  *
  * `readPanel` (the bot only) appends one instruction asking for the stock
- * panel size when the sheet states one. Without it the request is exactly the
- * site's (pinned by tests/fixtures/vision-request.json).
+ * panel size when the sheet states one. `easternDigits` (the site's scan,
+ * implied by `readPanel`) appends the bot's two reading rules: a photo may be
+ * turned, a sheet may be written in ٠-٩. Without either the request is the
+ * one the site sent before (pinned by tests/fixtures/vision-request.json).
  *
  * `classifyPhoto` (the bot only) is asked only after a read found no pieces:
  * was the photo a drawing of the furniture, or the furniture itself?
@@ -104,7 +106,7 @@ Règles impératives :
 const USER_PROMPT = `Extrais la liste des pièces de cette image sous format JSON {"pieces": [...]}.`;
 
 /**
- * Appended for the bot, before the panel: a sheet photographed turned (N,
+ * Appended for the bot (before the panel) and the site's scan: a sheet photographed turned (N,
  * 28/11/2026: a handwritten sheet turned by 90° ran out of time).
  */
 export const ORIENTATION_INSTRUCTION = `
@@ -112,7 +114,7 @@ export const ORIENTATION_INSTRUCTION = `
 Orientation : la photo peut être tournée (90°, 180° ou 270°) ou prise de travers. Lis la fiche dans le sens de son écriture, ligne par ligne, sans t'en soucier davantage.`;
 
 /**
- * Appended for the bot: a sheet in Eastern Arabic digits (the first prospect
+ * Appended for the bot and the site's scan: a sheet in Eastern Arabic digits (the first prospect
  * from abroad, +966, 11/12/2026: « ٦٣٫٥ x ٢٨٫٥ », its count column on the left).
  */
 export const EASTERN_DIGITS_INSTRUCTION = `
@@ -313,14 +315,23 @@ function answerDiag(
  */
 export async function readCutList(
   imageDataUrl: string,
-  options: { readPanel?: boolean; timeoutMs?: number; diagnose?: boolean; reasoningEffort?: 'low' | 'medium' | 'high' } = {},
+  options: {
+    readPanel?: boolean;
+    easternDigits?: boolean;
+    timeoutMs?: number;
+    diagnose?: boolean;
+    reasoningEffort?: 'low' | 'medium' | 'high';
+  } = {},
 ): Promise<ReadResult> {
   const chosen = provider();
   if (!chosen) return { status: 'unavailable' };
   const { endpoint, model } = chosen;
-  const systemPrompt = options.readPanel
-    ? SYSTEM_PROMPT + ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION + PANEL_INSTRUCTION
-    : SYSTEM_PROMPT;
+  // A Gulf ad (12/12/2026) sends visitors to /ar: their sheets are often in ٠-٩,
+  // the count column on the left. The site's scan gets the bot's reading rules.
+  const readingRules = options.readPanel || options.easternDigits
+    ? ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION
+    : '';
+  const systemPrompt = SYSTEM_PROMPT + readingRules + (options.readPanel ? PANEL_INSTRUCTION : '');
 
   const request: RequestInit = {
     method: 'POST',

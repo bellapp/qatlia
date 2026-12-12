@@ -139,6 +139,18 @@ test('the bot read sends exactly the request it sent before: the site prompt and
   assert.equal(bodies[0].messages[1].content[0].text, FIXTURE.user);
 });
 
+test('easternDigits adds the turned-photo and Eastern-digit rules after the site prompt, without the panel', async () => {
+  const { result, bodies } = await read(
+    answer({ sheet: { height: 280, width: 207 }, pieces: [{ height: 63.5, width: 28.5, quantity: 2 }] }),
+    { easternDigits: true }
+  );
+  assert.equal(bodies[0].messages[0].content, FIXTURE.system + ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION);
+  assert.equal(bodies[0].messages[1].content[0].text, FIXTURE.user);
+  assert.equal('reasoning' in bodies[0], false);
+  assert.equal(result.sheet, null, 'the panel is read for the bot only');
+  assert.deepEqual(result.pieces, [{ name: '', height: 63.5, width: 28.5, quantity: 2 }]);
+});
+
 test('a bot read with no pieces stays unreadable, whatever else the model says', async () => {
   assert.deepEqual((await read(answer({ pieces: [], kind: 'drawing' }), { readPanel: true })).result, { status: 'unreadable' });
 });

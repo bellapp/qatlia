@@ -157,6 +157,21 @@ test('a sheet follows one way: the column first, then the end-of-row strokes, th
   assert.match(prompt, /Une ligne qui ne donne qu'un matériau ou une épaisseur \(ex: "chêne 18mm", "5mm"\) n'est jamais une pièce/);
 });
 
+// Rawaj, 12/12/2026: a Gulf ad sends visitors to qatlia.ma/ar, and the first
+// prospect from abroad (+966) wrote his sheet in ٠-٩ with the count on the left.
+// The site's scan gets the bot's reading rules, not its panel instruction.
+test('the site scan is told a sheet may be in Eastern Arabic digits and the photo turned, on the retry too', async () => {
+  await scan([JSON.stringify({ pieces: [] }), JSON.stringify({ pieces: [{ name: '', height: 63.5, width: 28.5, quantity: 2 }] })]);
+  assert.equal(state.fetchBodies.length, 2);
+  for (const body of state.fetchBodies) {
+    const prompt = body.messages[0].content;
+    assert.match(prompt, /٠١٢٣٤٥٦٧٨٩/);
+    assert.match(prompt, /quantité est souvent à GAUCHE/);
+    assert.match(prompt, /la photo peut être tournée/);
+    assert.doesNotMatch(prompt, /Format du panneau/);
+  }
+});
+
 test('an equals sign between the dimensions and the quantity is declared a separator, not edges', async () => {
   await scan(JSON.stringify({ pieces: [{ name: '', height: 88, width: 32, quantity: 4 }] }));
   const prompt = state.fetchBodies[0].messages[0].content;
