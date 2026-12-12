@@ -255,6 +255,8 @@ export const COPY: {
   /** A voice note the bot could not hear (download, format, transcription, daily cap). */
   voiceUnclear: Record<Lang, string>;
   fallback: Record<Lang, string>;
+  /** A bare « ok » after the greeting, before any photo: the one reminder (route.ts, ACK_NUDGE_KIND). */
+  ackNudge: Record<Lang, string>;
 } = {
   greeting: DEFAULT_GREETING.text,
 
@@ -351,7 +353,24 @@ ${PACK_LINES_AR}
     fr: `Merci pour votre message ! Notre conseiller vous répond dès qu'il est disponible.`,
     ar: `شكرا على رسالتك! المستشار ديالنا غادي يجاوبك ملي يكون متوفر.`,
   },
+
+  // Abd Rafik « Ok », 🥰🥰 « Oki », Abou adam « شكرا » (11-12/12/2026): greeted,
+  // shown the example, never a photo, and no answer. The measures typed here
+  // get the plan too (typed-list.ts). « معاك », never « دابا ».
+  ackNudge: {
+    fr: `📸 Quand vous avez votre fiche, prenez-la en photo et envoyez-la-moi ici. Pas de fiche sous la main ? Écrivez-moi les mesures ici, par exemple : 60x40x2`,
+    ar: `📸 ملي تكون عندك الورقة، صوّرها وصيفطها ليا هنا. ما عندكش الورقة معاك؟ كتب ليا القياسات هنا، بحال: 60x40x2`,
+  },
 };
+
+/**
+ * The bilingual greeting (both hellos in one message, see greeting()): the
+ * fixed answers that follow it come in both languages too, until the contact's
+ * own words say theirs.
+ */
+export function isBilingualGreeting(text: string): boolean {
+  return text.includes(GREETING_INVITE.fr.hello) && text.includes(GREETING_INVITE.ar.hello);
+}
 
 /**
  * The last line of the prices, for a number that can still have its free read

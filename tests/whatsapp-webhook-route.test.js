@@ -80,6 +80,9 @@ function resetState() {
     readWait: 'none',
     readWaitCalls: [],
     imageCount: 0,
+    albumCount: 0,
+    botCountError: null,
+    inboundCountError: null,
   });
 }
 resetState();
@@ -133,7 +136,12 @@ stubModule('@/lib/whatsapp/store', {
   },
   countBotMessages: async (db, waId, kind, since) => {
     state.countCalls.push({ waId, kind, since });
-    return kind === 'redirect' ? state.redirectCount : state.imageHintCount;
+    if (state.botCountError) throw state.botCountError;
+    // Like the real store: the messages this test already logged count too.
+    const logged = state.outbound.filter((row) => row.waId === waId && row.direction === 'bot' && row.kind === kind).length;
+    if (kind === 'redirect') return state.redirectCount + logged;
+    if (kind === 'ack_nudge') return logged;
+    return state.imageHintCount;
   },
   inboundAfter: async (db, waId, wamid) => {
     state.afterCalls.push({ waId, wamid });
@@ -154,6 +162,8 @@ stubModule('@/lib/whatsapp/store', {
   countAssistantReplies: async () => state.assistantCount,
   countInboundMessages: async (db, waId, kind, since) => {
     state.inboundCounts.push({ waId, kind, since });
+    if (state.inboundCountError) throw state.inboundCountError;
+    if (kind === 'album') return state.albumCount;
     return kind === 'image' ? state.imageCount : state.voiceCount;
   },
   setInboundBody: async (db, wamid, body) => {
@@ -2645,4 +2655,186 @@ test('a message that is not a yes never asks for a drawing list', async () => {
     await POST(signedPost(messagesPayload([textMessage('wamid.dr3', WA_ID, 'شحال الثمن؟')])));
   });
   assert.equal(state.drawingCalls.length, 0);
+});
+
+// --- A bare « ok » right after the greeting: one reminder ---------------------
+// Abd Rafik « Ok », 🥰🥰 « Oki », Abou adam « شكرا » (11-12/12/2026): greeted,
+// shown the example, they acknowledged and never sent a photo; the bot stayed silent.
+
+const GREETED_AR_HISTORY = [
+  { direction: 'user', body: 'سلام، بغيت المعلومات' },
+  { direction: 'bot', body: GREETING_AR },
+  { direction: 'bot', body: exampleCaption('ar', false) },
+];
+const GREETED_AD_HISTORY = [
+  { direction: 'user', body: 'Bonjour ! Puis-je en savoir plus à ce sujet ?' },
+  { direction: 'bot', body: GREETING_AD },
+  { direction: 'bot', body: exampleCaption('ar', true) },
+];
+
+const greetedAr = () => state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(Date.now() - 60 * 1000), handoffUntil: null });
+
+test('a bare ok after the greeting, before any photo, gets one reminder to send the sheet or type the measures', async () => {
+  for (const body of ['Ok', 'Oki', 'شكرا', 'واخا']) {
+    resetState();
+    greetedAr();
+    state.history = GREETED_AR_HISTORY;
+    state.assistantResult = () => ({ reply: 'العفو', handoff: false });
+    await withEnv(CONFIGURED, async () => {
+      await POST(signedPost(messagesPayload([textMessage('wamid.n1', WA_ID, body)])));
+    });
+    assert.deepEqual(state.sent.map((m) => m.body), [COPY.ackNudge.ar], body);
+    assert.deepEqual(state.outbound.map((o) => o.kind), ['ack_nudge'], body);
+    assert.equal(state.assistantCalls.length, 0, body);
+    assert.equal(state.typedCalls.length, 0, body);
+  }
+});
+
+test('the reminder goes once per contact: the next ok stays unanswered', async () => {
+  resetState();
+  greetedAr();
+  state.history = GREETED_AR_HISTORY;
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.n2', WA_ID, 'Ok')])));
+    await POST(signedPost(messagesPayload([textMessage('wamid.n3', WA_ID, 'شكرا')])));
+  });
+  assert.deepEqual(state.sent.map((m) => m.body), [COPY.ackNudge.ar]);
+  const count = state.countCalls.find((c) => c.kind === 'ack_nudge');
+  assert.equal(count.since.getTime(), 0, 'ever, not over a window');
+});
+
+test('a reminder after a bilingual greeting comes in both languages, the contact\'s first, unless the ok says the language', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'fr', greetedAt: new Date(Date.now() - 60 * 1000), handoffUntil: null });
+  state.history = GREETED_AD_HISTORY;
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.n4', WA_ID, 'Ok')])));
+  });
+  assert.deepEqual(state.sent.map((m) => m.body), [inBothLangs(COPY.ackNudge, 'fr')]);
+
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(Date.now() - 60 * 1000), handoffUntil: null });
+  state.history = GREETED_AD_HISTORY;
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.n5', WA_ID, 'شكرا')])));
+  });
+  assert.deepEqual(state.sent.map((m) => m.body), [COPY.ackNudge.ar], 'Arabic letters: darija only');
+});
+
+test('no reminder after a photo, a plan, a read under way, a reminder already sent, or a failed lookup', async () => {
+  const cases = {
+    'a photo sent earlier': () => (state.imageCount = 1),
+    'an album sent earlier': () => (state.albumCount = 1),
+    'a photo in the history': () => (state.history = [...GREETED_AR_HISTORY, { direction: 'user', body: '📷 photo' }, { direction: 'bot', body: 'ما قدرتش نقرا هاد الورقة' }]),
+    'a plan already made (typed measures)': () => (state.latestRead = () => ({ pieceCount: 3, code: 'k7m2qx9dab' })),
+    'a read under way': () => (state.readWait = 'running'),
+    'a read just done': () => (state.readWait = 'done'),
+    'a reminder already sent': () => state.outbound.push({ waId: WA_ID, wamid: 'wamid.OLD', direction: 'bot', kind: 'ack_nudge', body: COPY.ackNudge.ar }),
+    'the photo count failing': () => (state.inboundCountError = new Error('db down')),
+    'the reminder count failing': () => (state.botCountError = new Error('db down')),
+  };
+  for (const [name, arrange] of Object.entries(cases)) {
+    resetState();
+    greetedAr();
+    state.history = GREETED_AR_HISTORY;
+    arrange();
+    await quietly(() =>
+      withEnv(CONFIGURED, async () => {
+        await POST(signedPost(messagesPayload([textMessage('wamid.n6', WA_ID, 'Ok')])));
+      }),
+    );
+    assert.equal(state.sent.length, 0, name);
+    assert.equal(state.assistantCalls.length, 0, name);
+  }
+});
+
+test('no reminder when photos are not read here (WHATSAPP_PHOTO_DAILY_CAP=0)', async () => {
+  resetState();
+  greetedAr();
+  state.history = GREETED_AR_HISTORY;
+  await withEnv({ ...CONFIGURED, WHATSAPP_PHOTO_DAILY_CAP: '0' }, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.n7', WA_ID, 'Ok')])));
+  });
+  assert.equal(state.sent.length, 0);
+});
+
+test('the measures the reminder shows, typed as they are, go to the typed read', async () => {
+  resetState();
+  greetedAr();
+  state.history = [...GREETED_AR_HISTORY, { direction: 'user', body: 'Ok' }, { direction: 'bot', body: COPY.ackNudge.ar }];
+  state.typedOutcome = 'handled';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.n8', WA_ID, '60x40x2')])));
+  });
+  assert.equal(state.typedCalls.length, 1);
+  assert.equal(state.typedCalls[0].text, '60x40x2');
+  assert.equal(state.assistantCalls.length, 0);
+});
+
+// --- The advisor's number at most once per 24 h, on every path -----------------
+// ahmadbao299, 11/12/2026: a video at 21:13 got mediaHandoff and the number,
+// an audio not heard at 21:16 got voiceUnclear and the number again.
+
+const videoMessage = (id, from) => ({ from, id, type: 'video', video: { id: `media-${id}` } });
+const REDIRECT = { ...CONFIGURED, WHATSAPP_HANDOFF_MODE: 'redirect' };
+
+test('redirect mode: a video then an audio not heard give the advisor number once', async () => {
+  resetState();
+  greetedFr();
+  state.voiceResult = () => ({ status: 'unheard', reason: 'empty' });
+  await withEnv(REDIRECT, async () => {
+    await POST(signedPost(messagesPayload([videoMessage('wamid.b1', WA_ID)])));
+    await POST(signedPost(messagesPayload([voiceMessage('wamid.b2', WA_ID)])));
+  });
+  assert.deepEqual(state.sent.map((m) => m.body), [`${COPY.mediaHandoff.fr}\n\n${COPY.redirect.fr}`, COPY.voiceUnclear.fr]);
+  assert.deepEqual(state.outbound.map((o) => o.kind), ['redirect', 'fixed']);
+});
+
+test('redirect mode: media the bot cannot open, once the number went out, gets the text without it', async () => {
+  resetState();
+  greetedFr();
+  state.redirectCount = 1;
+  await withEnv(REDIRECT, async () => {
+    await POST(signedPost(messagesPayload([videoMessage('wamid.b3', WA_ID)])));
+  });
+  assert.deepEqual(state.sent.map((m) => m.body), [COPY.mediaHandoff.fr]);
+  assert.equal(state.outbound[0].kind, 'fixed');
+  const count = state.countCalls.find((c) => c.kind === 'redirect');
+  assert.ok(Math.abs(Date.now() - 24 * 60 * 60 * 1000 - count.since.getTime()) < 5000, 'over the last 24 h');
+});
+
+test('redirect mode: an audio not heard, once the number went out, gets voiceUnclear alone', async () => {
+  resetState();
+  greetedFr();
+  state.redirectCount = 1;
+  state.voiceResult = () => ({ status: 'unheard', reason: 'daily_cap' });
+  await withEnv(REDIRECT, async () => {
+    await POST(signedPost(messagesPayload([voiceMessage('wamid.b4', WA_ID)])));
+  });
+  assert.deepEqual(state.sent.map((m) => m.body), [COPY.voiceUnclear.fr]);
+  assert.equal(state.outbound[0].kind, 'fixed');
+  assert.equal(handoffUpdates().length, 0);
+});
+
+test('redirect mode: the daily cap, once the number went out, answers without it', async () => {
+  for (const message of [textMessage('wamid.b5', WA_ID, 'Encore une question'), voiceMessage('wamid.b6', WA_ID)]) {
+    resetState();
+    greetedFr();
+    state.assistantCount = 20;
+    state.redirectCount = 1;
+    await withEnv(REDIRECT, async () => {
+      await POST(signedPost(messagesPayload([message])));
+    });
+    assert.deepEqual(state.sent.map((m) => m.body), [COPY.fallback.fr], message.type);
+    assert.equal(state.outbound[0].kind, 'fixed', message.type);
+  }
+  // Not given yet: the cap still gives it.
+  resetState();
+  greetedFr();
+  state.assistantCount = 20;
+  await withEnv(REDIRECT, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.b7', WA_ID, 'Encore une question')])));
+  });
+  assert.deepEqual(state.sent.map((m) => m.body), [COPY.advisorRedirect.fr]);
+  assert.equal(state.outbound[0].kind, 'redirect');
 });

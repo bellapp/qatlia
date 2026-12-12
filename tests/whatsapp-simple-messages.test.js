@@ -18,7 +18,19 @@ const JARGON_FR = /optimis|scann?|algorithm|interface|export|PDF|analyse|calepin
 const JARGON_AR = /التحسين|سكان|الذكاء الاصطناعي|PDF|تحليل/;
 const lines = (text) => text.split('\n').filter((line) => line.trim() !== '');
 
-const SHORT = ['howItWorks', 'advisor', 'imageHint', 'mediaHandoff', 'voiceUnclear'];
+const SHORT = ['howItWorks', 'advisor', 'imageHint', 'mediaHandoff', 'voiceUnclear', 'ackNudge'];
+
+// Abd Rafik, 🥰🥰, Abou adam (11-12/12/2026): « Ok », « Oki », « شكرا » after
+// the greeting, never a photo. One reminder: the photo when the sheet is at
+// hand, the measures typed here otherwise. Never « دابا ».
+test('the reminder after a bare ok: the photo of the sheet, or the measures typed here', () => {
+  assert.equal(COPY.ackNudge.ar, '📸 ملي تكون عندك الورقة، صوّرها وصيفطها ليا هنا. ما عندكش الورقة معاك؟ كتب ليا القياسات هنا، بحال: 60x40x2');
+  assert.equal(
+    COPY.ackNudge.fr,
+    '📸 Quand vous avez votre fiche, prenez-la en photo et envoyez-la-moi ici. Pas de fiche sous la main ? Écrivez-moi les mesures ici, par exemple : 60x40x2',
+  );
+  assert.doesNotMatch(COPY.ackNudge.ar, /دابا/);
+});
 
 test('the short fixed replies use everyday words', () => {
   for (const key of [...SHORT, 'pricing']) {

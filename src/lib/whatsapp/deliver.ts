@@ -15,7 +15,18 @@ import { SEND_FAILED_KIND, recordOutbound } from '@/lib/whatsapp/store';
 /** A message carrying the advisor's number (redirect mode). */
 export const ADVISOR_LINK_KIND = 'redirect';
 
-export type DeliverKind = 'fixed' | 'assistant' | 'image_hint' | 'album_missing' | typeof ADVISOR_LINK_KIND | PhotoMessageKind | 'drawing_proposal';
+/** The one reminder after a bare « ok » that followed the greeting (COPY.ackNudge): counted so it never goes twice. */
+export const ACK_NUDGE_KIND = 'ack_nudge';
+
+export type DeliverKind =
+  | 'fixed'
+  | 'assistant'
+  | 'image_hint'
+  | 'album_missing'
+  | typeof ADVISOR_LINK_KIND
+  | typeof ACK_NUDGE_KIND
+  | PhotoMessageKind
+  | 'drawing_proposal';
 
 export function describeError(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error';

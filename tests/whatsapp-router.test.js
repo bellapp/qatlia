@@ -7,7 +7,7 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 const load = (rel) => loadTsModule(path.join(PROJECT_ROOT, rel));
 
 const { COPY, DEMO_VIDEOS, MENU_BUTTONS, MENU_BUTTON_TITLE_MAX, greeting, exampleCaption } = load('src/lib/whatsapp/copy.ts');
-const { detectLang, menuChoice, decide, HANDOFF_HOURS, MAX_ASSISTANT_REPLIES_PER_DAY } = load(
+const { detectLang, menuChoice, decide, looksLikeMeasurements, HANDOFF_HOURS, MAX_ASSISTANT_REPLIES_PER_DAY } = load(
   'src/lib/whatsapp/router.ts',
 );
 
@@ -344,6 +344,26 @@ test('redirect mode: media the bot cannot read gets the link, logged as the advi
   const d = run({ event: { kind: 'video', text: null }, handoffMode: 'redirect' });
   assert.equal(d.text, `${COPY.mediaHandoff.fr}\n\n${COPY.redirect.fr}`);
   assert.equal(d.advisorLink, true);
+});
+
+// ahmadbao299, 11/12/2026: the advisor's number twice in 3 minutes. Every
+// answer that gives it unasked says what to send instead once it went out;
+// the advisor button (an explicit ask) has no such text: it always gives it.
+test('redirect mode: an unasked advisor link comes with its text without the link, the button never', () => {
+  const media = run({ event: { kind: 'video', text: null }, handoffMode: 'redirect' });
+  assert.equal(media.withoutLink, COPY.mediaHandoff.fr);
+  const cap = run({ assistantRepliesLast24h: 20, handoffMode: 'redirect', contact: { lang: 'ar' } });
+  assert.equal(cap.withoutLink, COPY.fallback.ar);
+  const voiceCap = run({ event: { kind: 'audio', text: null }, voiceEnabled: true, assistantRepliesLast24h: 20, handoffMode: 'redirect' });
+  assert.equal(voiceCap.withoutLink, COPY.fallback.fr);
+  assert.equal(run({ event: { text: '3' }, handoffMode: 'redirect' }).withoutLink, undefined);
+  for (const text of [media.withoutLink, cap.withoutLink, voiceCap.withoutLink]) assert.ok(!text.includes(WA_LINK));
+});
+
+test('the measures shown in the reminder are read as measurements', () => {
+  assert.equal(looksLikeMeasurements('60x40x2'), true);
+  assert.ok(COPY.ackNudge.fr.endsWith('60x40x2'));
+  assert.ok(COPY.ackNudge.ar.endsWith('60x40x2'));
 });
 
 test('free text goes to the assistant', () => {

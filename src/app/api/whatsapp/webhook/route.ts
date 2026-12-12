@@ -16,7 +16,16 @@ import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig, lateCheckMs, type WhatsAppConfig } from '@/lib/whatsapp/config';
 import { verifySignature } from '@/lib/whatsapp/signature';
 import { parseWebhook, type EchoEvent, type InboundEvent } from '@/lib/whatsapp/payload';
-import { COPY, EXAMPLE_FICHE_URL, PRICING_TRY, carriesAdvisorLink, panelNoted, type Lang } from '@/lib/whatsapp/copy';
+import {
+  COPY,
+  EXAMPLE_FICHE_URL,
+  PRICING_TRY,
+  carriesAdvisorLink,
+  inBothLangs,
+  isBilingualGreeting,
+  panelNoted,
+  type Lang,
+} from '@/lib/whatsapp/copy';
 import {
   HANDOFF_HOURS,
   decide,
@@ -43,7 +52,7 @@ import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { sendImage } from '@/lib/whatsapp/send';
 import { handlePhoto } from '@/lib/whatsapp/photo';
 import { startPhotoRetry } from '@/lib/whatsapp/photo-retry';
-import { ADVISOR_LINK_KIND, deliver, deliverPicture, describeError } from '@/lib/whatsapp/deliver';
+import { ACK_NUDGE_KIND, ADVISOR_LINK_KIND, deliver, deliverPicture, describeError } from '@/lib/whatsapp/deliver';
 import {
   SEND_FAILED_KIND,
   WhatsAppTablesMissingError,
@@ -412,9 +421,14 @@ async function handleInbound(
   }
 
   if (decision.action === 'send') {
-    const kind = decision.advisorLink ? ADVISOR_LINK_KIND : 'fixed';
+    // The advisor's number given unasked goes at most once per window (ahmadbao299, 11/12/2026).
+    const linkless =
+      decision.advisorLink && decision.withoutLink !== undefined && (await advisorLinkSentLately(db, waId, now))
+        ? decision.withoutLink
+        : null;
+    const kind = decision.advisorLink && linkless === null ? ADVISOR_LINK_KIND : 'fixed';
     const freeTry = decision.freeTry && (await canHaveFreeRead(db, config, waId, now)) ? `\n${decision.freeTry}` : '';
-    const text = `${decision.text}${freeTry}`;
+    const text = `${linkless ?? decision.text}${freeTry}`;
     // A message with buttons that cannot be sent falls back to its plain-text version, so the contact still gets an answer.
     const sent = decision.menu
       ? (await deliver(db, config, waId, text, kind, decision.menu.buttons)) ||
@@ -467,8 +481,10 @@ async function handleVoiceMessage(
 
   if (heard.status === 'unheard') {
     const redirect = config.handoffMode === 'redirect';
-    const text = redirect ? `${COPY.voiceUnclear[storedLang]}\n\n${COPY.redirect[storedLang]}` : COPY.voiceUnclear[storedLang];
-    if (!(await deliver(db, config, waId, text, redirect ? ADVISOR_LINK_KIND : 'fixed'))) return;
+    // The advisor's number at most once per window, like every answer that gives it unasked.
+    const withLink = redirect && !(await advisorLinkSentLately(db, waId, now));
+    const text = withLink ? `${COPY.voiceUnclear[storedLang]}\n\n${COPY.redirect[storedLang]}` : COPY.voiceUnclear[storedLang];
+    if (!(await deliver(db, config, waId, text, withLink ? ADVISOR_LINK_KIND : 'fixed'))) return;
     if (!redirect) await updateContact(db, waId, { handoffUntil: handoffDeadline(now) });
     return;
   }
@@ -534,6 +550,38 @@ async function canHaveFreeRead(db: SupabaseClient, config: WhatsAppConfig, waId:
   }
 }
 
+/**
+ * A bare « ok » after the greeting from a contact who never sent a photo and
+ * never got a plan (Abd Rafik « Ok », 🥰🥰 « Oki », Abou adam « شكرا »,
+ * 11-12/12/2026: then nothing, and no answer): one reminder, ever, for this
+ * number. Any failing lookup counts as no: silence, as before.
+ */
+async function ackNudgeDue(db: SupabaseClient, waId: string, history: HistoryItem[], now: Date): Promise<boolean> {
+  if (history.some((item) => item.direction === 'user' && item.body === '📷 photo')) return false;
+  const ever = new Date(0);
+  try {
+    if ((await countBotMessages(db, waId, ACK_NUDGE_KIND, ever)) > 0) return false;
+    if ((await countInboundMessages(db, waId, 'image', ever)) > 0) return false;
+    if ((await countInboundMessages(db, waId, 'album', ever)) > 0) return false;
+    // A plan already made, from a photo or typed measures, at any time.
+    return (await latestPhotoRead(db, waId, now)) === null;
+  } catch (error) {
+    console.error('[whatsapp] reminder lookup failed', describeError(error));
+    return false;
+  }
+}
+
+/**
+ * The greeting went in both languages and nothing the contact wrote since says
+ * theirs: a fixed answer comes in both too, theirs first (like menuInBothLangs).
+ */
+function greetedInBothLangs(history: HistoryItem[], message: string): boolean {
+  return (
+    history.some((item) => item.direction === 'bot' && isBilingualGreeting(item.body)) &&
+    !languageKnown([...history, { direction: 'user', body: message }])
+  );
+}
+
 /** How long before a text a photo counts as sent with it (PHOTO_JUST_SENT_NOTE). */
 const PHOTO_COMPANION_MS = 30_000;
 
@@ -593,8 +641,15 @@ async function answerWithAssistant(
   const history = await recentHistory(db, waId, HISTORY_MESSAGES, input.wamid);
 
   // A bare « Ok » or « 👍 » that answers no question: nothing to say back
-  // (hassanbaaniz8, 07/12/2026: « 👍 » after his plan got a reply with 2 links).
-  if (acknowledgesOnly(history, input.message)) return;
+  // (hassanbaaniz8, 07/12/2026: « 👍 » after his plan got a reply with 2 links),
+  // except the one reminder to a contact who never sent a photo (ackNudgeDue).
+  if (acknowledgesOnly(history, input.message)) {
+    if (readWait === 'none' && config.photoDailyCap > 0 && (await ackNudgeDue(db, waId, history, now))) {
+      const text = greetedInBothLangs(history, input.message) ? inBothLangs(COPY.ackNudge, lang) : COPY.ackNudge[lang];
+      await deliver(db, config, waId, text, ACK_NUDGE_KIND);
+    }
+    return;
+  }
 
   // A panel size typed while a photo is read: its plan takes it (photo.ts),
   // the prospect is told so (عمر, 08/12/2026: his panel went unanswered, the
