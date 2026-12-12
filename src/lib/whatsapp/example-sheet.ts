@@ -30,8 +30,8 @@ export const EXAMPLE_SHEET_LINES: ReadonlyArray<readonly [number, number, number
  * (one or two), and a handle column (اليد) ticked on the J-handle fronts:
  * 198×48, 70×40 and 40×15. Those three have a single stroke under their
  * width: the handle takes one width side (never banded, handle-panel.ts), the
- * other gets the حافة. A small legend for both, in words only (no digit, so
- * that it is never read as a piece). Meta's sha256 of it is not known until it is sent back once:
+ * other gets the حافة. A small legend in words only (no digit, so that it is
+ * never read as a piece): « ــ : حافة », « ═ : جوج حافات », « ✓ : فيها اليد ». Meta's sha256 of it is not known until it is sent back once:
  * add it to EXAMPLE_SHEET_SHA256 then. The old example above stays known, it
  * is still in older chats.
  */
