@@ -75,11 +75,26 @@ const PACK_LINES_AR = Object.values(CREDIT_PACKS)
   .map((pack) => `• ${pack.credits} رصيد بـ ${pack.priceMAD} درهم`)
   .join('\n');
 
-/** A tappable reply button. Its id is the menu digit, so a tap is routed exactly like typing it. */
+/**
+ * A tappable reply button. A menu button's id is the menu digit, so a tap is
+ * routed exactly like typing it; a drawing's list has its own ids (drawing-answer.ts).
+ */
 export interface MenuButton {
-  id: '1' | '2' | '3';
+  id: '1' | '2' | '3' | 'list_ok' | 'list_edit';
   title: string;
 }
+
+/** Under a piece list proposed from a drawing (src/lib/whatsapp/drawing-pieces.ts). */
+export const DRAWING_BUTTONS: Record<Lang, readonly MenuButton[]> = {
+  ar: [
+    { id: 'list_ok', title: '✅ صحيح' },
+    { id: 'list_edit', title: '✏️ بدّل' },
+  ],
+  fr: [
+    { id: 'list_ok', title: "✅ C'est bon" },
+    { id: 'list_edit', title: '✏️ Corriger' },
+  ],
+};
 
 /** WhatsApp caps a reply button title at 20 characters; the greeting is bilingual, so are the titles. */
 export const MENU_BUTTON_TITLE_MAX = 20;
@@ -392,6 +407,8 @@ export const PHOTO_COPY: {
   retrying: Record<Lang, string>;
   /** The read and its read again failed: the pieces typed here get the plan; never « send the photo again ». */
   ourFault: Record<Lang, string>;
+  /** « ✏️ بدّل » under the piece list proposed from a drawing (drawing-answer.ts). */
+  drawingEdit: Record<Lang, string>;
   /** After the plan, when other photos came during its read (one read per number). */
   others: Record<Lang, string>;
   /**
@@ -464,6 +481,10 @@ ${PIECES_HOW_TO.ar}`,
   },
   // حمدالله and D-EBRAHIM, 28/11/2026: « our team sends you the plan », and
   // nobody did. The pieces typed in one message get the plan (typed-list.ts).
+  drawingEdit: {
+    fr: `Tapez ici la liste corrigée, dans un seul message : longueur x largeur x nombre`,
+    ar: `كتب ليا القطع مصححين هنا فـ ميساج واحد: الطول x العرض x العدد`,
+  },
   ourFault: {
     fr: `Je n'ai pas réussi à lire votre fiche 🙏 Écrivez-moi les pièces ici : longueur x largeur x nombre.
 Exemple : 60x40x2`,

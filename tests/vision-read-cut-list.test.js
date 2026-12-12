@@ -10,7 +10,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 const FIXTURE = require('./fixtures/vision-request.json');
 const IMAGE = `data:image/png;base64,${'a'.repeat(64)}`;
 
-const { readCutList, classifyPhoto, CLASSIFY_PROMPT, ORIENTATION_INSTRUCTION, EASTERN_DIGITS_INSTRUCTION } =loadTsModule('src/lib/vision/read-cut-list.ts');
+const { readCutList, classifyPhoto, classifyImage, parseCarcasses, CLASSIFY_PROMPT, ORIENTATION_INSTRUCTION, EASTERN_DIGITS_INSTRUCTION } =loadTsModule('src/lib/vision/read-cut-list.ts');
 
 async function read(modelAnswer, options, { env = { OPENROUTER_API_KEY: 'or_real' }, status = 200, rawBody, fetchImpl } = {}) {
   const bodies = [];
@@ -143,7 +143,7 @@ test('a bot read with no pieces stays unreadable, whatever else the model says',
   assert.deepEqual((await read(answer({ pieces: [], kind: 'drawing' }), { readPanel: true })).result, { status: 'unreadable' });
 });
 
-async function classify(modelAnswer, { status = 200, fetchImpl, env = { OPENROUTER_API_KEY: 'or_real' } } = {}) {
+async function classify(modelAnswer, { status = 200, fetchImpl, env = { OPENROUTER_API_KEY: 'or_real' }, image = false } = {}) {
   const bodies = [];
   const keys = ['OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'OPENROUTER_MODEL'];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
@@ -155,6 +155,7 @@ async function classify(modelAnswer, { status = 200, fetchImpl, env = { OPENROUT
     return new Response(JSON.stringify({ choices: [{ message: { content: modelAnswer } }] }), { status, headers: { 'Content-Type': 'application/json' } });
   });
   try {
+    if (image) return { image: await classifyImage(IMAGE, { timeoutMs: 8000 }), bodies };
     return { kind: await classifyPhoto(IMAGE, { timeoutMs: 8000 }), bodies };
   } finally {
     globalThis.fetch = originalFetch;
@@ -182,6 +183,47 @@ for (const kind of ['drawing', 'furniture', 'other']) {
     assert.equal((await classify(answer({ kind }))).kind, kind);
   });
 }
+
+// 11/12/2026: a drawing with its dimensions gets a piece list to confirm
+// (src/lib/whatsapp/drawing-pieces.ts). The same call reads the carcasses.
+test('the classify prompt asks the carcasses of a drawing, with dividers and the unit', () => {
+  assert.match(CLASSIFY_PROMPT, /"carcasses"/);
+  assert.match(CLASSIFY_PROMPT, /"unit"/);
+  assert.match(CLASSIFY_PROMPT, /séparations/);
+  assert.match(CLASSIFY_PROMPT, /"other"/);
+});
+
+test('classifyImage: a drawing in mm gives its carcasses in cm, and enough tokens', async () => {
+  const { image, bodies } = await classify(
+    answer({ kind: 'drawing', unit: 'mm', carcasses: [{ height: 800, width: 600, depth: 560, dividers: 0, shelves: 1, doors: 1 }] }),
+    { image: true },
+  );
+  assert.deepEqual(image, { kind: 'drawing', carcasses: [{ height: 80, width: 60, depth: 56, dividers: 0, shelves: 1, doors: 1 }] });
+  assert.equal(bodies[0].max_tokens, 800);
+});
+
+test('classifyImage: another kind has no carcasses; a list or a failure gives null', async () => {
+  const furniture = await classify(answer({ kind: 'furniture', carcasses: [{ height: 80, width: 60, depth: 56 }] }), { image: true });
+  assert.deepEqual(furniture.image, { kind: 'furniture', carcasses: [] });
+  assert.equal((await classify(answer({ kind: 'list' }), { image: true })).image, null);
+  assert.equal((await classify('pas du JSON', { image: true })).image, null);
+});
+
+test('parseCarcasses keeps only carcasses with their three sizes; bad counts are 0; cm by default', () => {
+  assert.deepEqual(
+    parseCarcasses({
+      carcasses: [
+        { height: 72, width: 40, depth: 56, dividers: -1, shelves: 1.5, doors: '2' },
+        { height: 72, width: 40 },
+        { height: 0, width: 40, depth: 56 },
+        { height: 72, width: -40, depth: 56 },
+      ],
+    }),
+    [{ height: 72, width: 40, depth: 56, dividers: 0, shelves: 0, doors: 0 }],
+  );
+  assert.deepEqual(parseCarcasses(null), []);
+  assert.deepEqual(parseCarcasses({ unit: 'cm', carcasses: 'x' }), []);
+});
 
 // daoulasimo4, 06/12/2026: a medical analysis was answered « take the photo
 // again, closer ». The question names such papers, and keeps a poorly taken
@@ -345,4 +387,25 @@ test('diagnose: a good read carries its time and lines too; without diagnose not
   assert.equal(ok.result.diag.lines, 1);
   const plain = await read(answer({ pieces: [] }), { timeoutMs: 30000 });
   assert.deepEqual(plain.result, { status: 'unreadable' });
+});
+
+// Final review 11/12/2026: the carcasses make a longer answer; hidden reasoning
+// must not eat the tokens (a cut answer lost even the kind), and sizes in mm
+// given without their unit are not taken for cm.
+test('classifyImage bounds the reasoning, and keeps the kind of an answer cut short', async () => {
+  const { bodies } = await classify(answer({ kind: 'drawing' }), { image: true });
+  assert.deepEqual(bodies[0].reasoning, { effort: 'low' });
+  const cut = await classify('{"kind": "drawing", "unit": "cm", "carcasses": [{"height": 80, "wid', { image: true });
+  assert.deepEqual(cut.image, { kind: 'drawing', carcasses: [] });
+  const cutOther = await classify('{"kind":"other","carc', { image: true });
+  assert.deepEqual(cutOther.image, { kind: 'other', carcasses: [] });
+});
+
+test('parseCarcasses: sizes above 300 without a unit are millimetres', () => {
+  assert.deepEqual(parseCarcasses({ carcasses: [{ height: 800, width: 600, depth: 560, shelves: 1 }] }), [
+    { height: 80, width: 60, depth: 56, dividers: 0, shelves: 1, doors: 0 },
+  ]);
+  assert.deepEqual(parseCarcasses({ unit: 'cm', carcasses: [{ height: 200, width: 240, depth: 60 }] }), [
+    { height: 200, width: 240, depth: 60, dividers: 0, shelves: 0, doors: 0 },
+  ]);
 });

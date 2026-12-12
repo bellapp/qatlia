@@ -189,13 +189,13 @@ test('the assistant never writes « دابا », in any sense, nor calls itself 
   assert.ok(prompt.includes('parle de toi à la première personne'));
 });
 
-// Owner, 05/12/2026: the pieces of a design are the carpenter's to count. The
-// assistant reminds the pieces of a carcass, like the drawing's own reply.
-test('shown a drawing or a piece of furniture, the assistant reminds the pieces of a carcass and never computes them', () => {
+// Owner, 05/12/2026 then 11/12/2026: a dimensioned drawing gets a list
+// proposed by the bot (drawing-answer.ts), never one the assistant computes;
+// without it, the assistant reminds the pieces of a carcass.
+test('shown a drawing or a piece of furniture, the assistant never computes the pieces itself', () => {
   const prompt = buildSystemPrompt('redirect');
-  assert.ok(prompt.includes('le calcul des pièces, c\'est son travail'));
+  assert.ok(prompt.includes('Ne refais jamais ce calcul toi-même'));
   assert.ok(prompt.includes('les 2 côtés, le dessus et le dessous, les étagères et les portes'));
-  assert.ok(prompt.includes('Ne calcule jamais ses pièces à sa place'));
   assert.ok(!prompt.includes('le bot a besoin des pièces une par une'));
 });
 

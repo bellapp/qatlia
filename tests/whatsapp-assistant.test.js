@@ -7,7 +7,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const load = (rel) => loadTsModule(path.join(PROJECT_ROOT, rel));
 
-const { buildSystemPrompt, askAssistant, MAX_REPLY_CHARS, HISTORY_MESSAGES, MAX_INBOUND_CHARS, ASSISTANT_TIMEOUT_MS } =
+const { buildSystemPrompt, PHOTO_READING_NOTE, askAssistant, MAX_REPLY_CHARS, HISTORY_MESSAGES, MAX_INBOUND_CHARS, ASSISTANT_TIMEOUT_MS } =
   load('src/lib/whatsapp/assistant.ts');
 const { ATELIER_LINK, PRICING_TRY } = load('src/lib/whatsapp/copy.ts');
 const { CREDIT_PACKS, formatMAD } = load('src/lib/billing/catalog.ts');
@@ -576,4 +576,16 @@ test('the assistant is told when a photo just sent already got its own answer', 
   const g = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
   await ask(g);
   assert.ok(!g.calls[0].body.messages[0].content.includes(PHOTO_JUST_SENT_NOTE));
+});
+
+// 11/12/2026: a drawing with its dimensions gets a piece list to confirm with
+// buttons (drawing-answer.ts); the assistant never recomputes it, and points to the buttons.
+test('the assistant knows the piece list proposed from a drawing', () => {
+  const prompt = buildSystemPrompt();
+  assert.doesNotMatch(prompt, /Ne calcule jamais ses pièces à sa place/);
+  assert.match(prompt, /liste proposée/);
+  assert.match(prompt, /✅ صحيح/);
+  assert.match(prompt, /✏️ بدّل/);
+  assert.match(prompt, /les 2 côtés, le dessus et le dessous/);
+  assert.match(PHOTO_READING_NOTE, /une liste de pièces proposée à valider/);
 });

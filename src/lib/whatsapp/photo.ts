@@ -24,11 +24,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import type { InboundEvent } from '@/lib/whatsapp/payload';
-import { PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
+import { DRAWING_BUTTONS, PHOTO_COPY, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
 import { failPhotoRead, latestPhotoRead, reservePhotoRead } from '@/lib/whatsapp/photo-store';
 import { fetchMediaDataUrl } from '@/lib/whatsapp/media';
 import { isExampleSheetMedia, looksLikeExampleSheet } from '@/lib/whatsapp/example-sheet';
-import { classifyPhoto, readCutList, type ReadPiece, type ReadSheet } from '@/lib/vision/read-cut-list';
+import { classifyImage, readCutList, type ReadPiece, type ReadSheet } from '@/lib/vision/read-cut-list';
+import { PROPOSAL_MAX_CHARS, piecesFromCarcasses, proposalText, usableCarcasses } from '@/lib/whatsapp/drawing-pieces';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { MAX_BOT_PIECES, planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
 import type { PlanCard } from '@/lib/whatsapp/send';
@@ -62,7 +63,8 @@ const RETRY_READ_DEADLINE_MS = 160_000;
  * deadline, only while no more than CLASSIFY_UNTIL_MS have gone since the
  * start: the failed reads seen took 5 to 7 s, a slow one keeps its old text.
  */
-const CLASSIFY_TIMEOUT_MS = 8_000;
+// 12 s since 11/12/2026: a drawing's carcasses are read in the same call.
+const CLASSIFY_TIMEOUT_MS = 12_000;
 const CLASSIFY_UNTIL_MS = 30_000;
 /** A photo that came during another's read: no text, only its mark (see sayOthersWaiting). */
 const WAITING_KIND = 'photo_waiting';
@@ -162,6 +164,11 @@ export async function handlePhoto(input: {
    * not-a-list text goes instead.
    */
   deliverExample?: (caption: string) => Promise<boolean>;
+  /**
+   * Sends a text with reply buttons; false when it could not go out. Used for
+   * the piece list proposed from a drawing. Absent, or false, the drawing text goes instead.
+   */
+  deliverChoice?: (text: string, buttons: readonly MenuButton[]) => Promise<boolean>;
   /**
    * This is that read again: "je lis" already went out, the read gets more
    * time, and a failure on our side asks for the pieces typed.
@@ -306,10 +313,28 @@ export async function handlePhoto(input: {
     const picture = media.mimeType !== 'application/pdf';
     if (answer.status === 'unreadable' && picture && clock() - started <= CLASSIFY_UNTIL_MS) {
       // A drawing, the furniture itself or another image: say what the bot needs, never "take it again".
-      const kind = await classifyPhoto(media.dataUrl, { timeoutMs: CLASSIFY_TIMEOUT_MS });
-      if (kind) {
+      const seen = await classifyImage(media.dataUrl, { timeoutMs: CLASSIFY_TIMEOUT_MS });
+      if (seen) {
+        const { kind, carcasses } = seen;
         found = { ...found, notAList: kind };
-        const { deliverExample } = input;
+        const { deliverExample, deliverChoice } = input;
+        // A drawing with its dimensions: its pieces, to confirm (drawing-answer.ts).
+        const usable = kind === 'drawing' && deliverChoice ? usableCarcasses(carcasses) : [];
+        const proposal = piecesFromCarcasses(usable, lang);
+        const text = proposalText(usable, proposal, lang);
+        // Kept only once it went out: a list the person never saw is never planned (drawing-answer.ts).
+        if (proposal.length > 0 && deliverChoice && text.length <= PROPOSAL_MAX_CHARS) {
+          const sent = await deliverChoice(text, DRAWING_BUTTONS[lang]).catch((error: unknown) => {
+            console.error('[whatsapp] could not send the drawing list', describe(error));
+            return false;
+          });
+          if (sent) found = { ...found, proposal };
+          return await fail(
+            `read unreadable, ${kind}${sent ? ', pieces proposed' : ''}`,
+            PHOTO_COPY.notAList.drawing[lang],
+            sent ? async () => true : undefined,
+          );
+        }
         // Another image: the example sheet shows what a list looks like.
         const example = kind === 'other' && deliverExample ? () => deliverExample(PHOTO_COPY.otherExample[lang]) : undefined;
         return await fail(`read unreadable, ${kind}`, PHOTO_COPY.notAList[kind][lang], example);
@@ -350,7 +375,7 @@ export async function handlePhoto(input: {
  * (ismailamhih96, 05/12/2026: « 120x244 »): « عندي دولاب 250 على 180 » is a
  * piece of furniture, never the panel.
  */
-async function typedPanel(db: SupabaseClient, waId: string, photoAt: Date): Promise<ReadSheet | null> {
+export async function typedPanel(db: SupabaseClient, waId: string, photoAt: Date): Promise<ReadSheet | null> {
   try {
     const texts = await inboundTextsSince(db, waId, new Date(photoAt.getTime() - TYPED_PANEL_WINDOW_MS));
     const sinceThePhoto = photoAt.getTime() - CLOCK_SKEW_MS;

@@ -310,6 +310,34 @@ export async function latestPhotoRead(
   return { pieceCount, code: valid ? row.code : null, ...(edgeMeters !== undefined ? { edgeMeters } : {}) };
 }
 
+/** How long a piece list proposed from a drawing waits for its « ✅ ». */
+const PROPOSAL_HOURS = 24;
+
+/**
+ * The piece list proposed from a drawing (src/lib/whatsapp/photo.ts keeps it in
+ * the failed read's details) and when: only the number's newest failed read of
+ * the last 24 hours counts, so a later failed photo replaces it.
+ */
+export async function latestDrawingProposal(
+  db: SupabaseClient,
+  waId: string,
+  now: Date,
+): Promise<{ pieces: ReadPiece[]; at: Date } | null> {
+  const found = await db
+    .from(TABLE)
+    .select('created_at, summary')
+    .eq('wa_id', waId)
+    .eq('status', 'failed')
+    .gte('created_at', new Date(now.getTime() - PROPOSAL_HOURS * 60 * 60 * 1000).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1);
+  check(found.error, 'latest proposal');
+  const row = ((found.data ?? []) as Array<{ created_at: string; summary: { details?: { proposal?: unknown } } | null }>)[0];
+  const proposal = row?.summary?.details?.proposal;
+  if (!row || !Array.isArray(proposal) || proposal.length === 0) return null;
+  return { pieces: proposal as ReadPiece[], at: new Date(row.created_at) };
+}
+
 /** A read whose plan can be made again on another panel: its pieces, and the panel of its current plan. */
 export interface PlannedRead {
   id: string;

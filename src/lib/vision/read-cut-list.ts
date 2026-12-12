@@ -478,9 +478,55 @@ export const CLASSIFY_PROMPT = `Un menuisier a envoyé cette image au lieu de la
 - "furniture" : la photo d'un meuble, d'une cuisine, d'un placard ou d'une pièce de la maison.
 - "list" : une liste ou un tableau de pièces avec leurs mesures, même mal photographié.
 - "other" : autre chose, sans rapport avec des pièces à couper (une analyse médicale, une facture, un papier administratif, une capture d'écran, une personne, un paysage).
-Retourne STRICTEMENT un objet JSON : {"kind": "drawing"}`;
+Pour "drawing" seulement, ajoute "carcasses" : chaque caisson dessiné avec ses cotes EXTÉRIEURES : "height" (hauteur), "width" (largeur), "depth" (profondeur), "dividers" (nombre de séparations verticales à l'intérieur), "shelves" (nombre d'étagères, tout le caisson), "doors" (nombre de portes). Ajoute "unit" : "cm" ou "mm", l'unité des cotes écrites. Un caisson dont la profondeur n'est pas écrite n'est pas mis. Un meuble d'angle, des tiroirs, ou autre chose que des caissons avec étagères, portes et séparations : "carcasses": [].
+Pour les autres réponses, "carcasses": [].
+Retourne STRICTEMENT un objet JSON : {"kind": "drawing", "unit": "cm", "carcasses": [{"height": 200, "width": 240, "depth": 60, "dividers": 2, "shelves": 3, "doors": 6}]}`;
+
+/** One carcass read on a drawing, outside sizes in cm (src/lib/whatsapp/drawing-pieces.ts). */
+export interface DrawnCarcass {
+  height: number;
+  width: number;
+  depth: number;
+  dividers: number;
+  shelves: number;
+  doors: number;
+}
+
+const positive = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
+const count = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0);
+
+const MM_ABOVE = 300;
+
+/** The carcasses of the classify answer, in cm; a carcass without its three sizes is left out. */
+export function parseCarcasses(raw: unknown): DrawnCarcass[] {
+  if (!raw || typeof raw !== 'object') return [];
+  const { unit, carcasses } = raw as { unit?: unknown; carcasses?: unknown };
+  if (!Array.isArray(carcasses)) return [];
+  const out: DrawnCarcass[] = [];
+  for (const item of carcasses) {
+    if (!item || typeof item !== 'object') continue;
+    const c = item as Record<string, unknown>;
+    const height = positive(c.height);
+    const width = positive(c.width);
+    const depth = positive(c.depth);
+    if (height === null || width === null || depth === null) continue;
+    // No piece of furniture is 3 m high or wide: bigger numbers without their unit are millimetres.
+    const mm = unit === 'mm' || (unit !== 'cm' && Math.max(height, width, depth) > MM_ABOVE);
+    const cm = (n: number) => Math.round(n * (mm ? 0.1 : 1) * 10) / 10;
+    out.push({ height: cm(height), width: cm(width), depth: cm(depth), dividers: count(c.dividers), shelves: count(c.shelves), doors: count(c.doors) });
+  }
+  return out;
+}
 
 export async function classifyPhoto(imageDataUrl: string, options: { timeoutMs: number }): Promise<NotAListKind | null> {
+  return (await classifyImage(imageDataUrl, options))?.kind ?? null;
+}
+
+/** What the image shows and, for a drawing, its carcasses. Null for a list, an unknown answer or any failure. */
+export async function classifyImage(
+  imageDataUrl: string,
+  options: { timeoutMs: number },
+): Promise<{ kind: NotAListKind; carcasses: DrawnCarcass[] } | null> {
   const chosen = provider();
   if (!chosen) return null;
   try {
@@ -490,7 +536,9 @@ export async function classifyPhoto(imageDataUrl: string, options: { timeoutMs: 
       signal: AbortSignal.timeout(options.timeoutMs),
       body: JSON.stringify({
         model: chosen.model,
-        max_tokens: 300,
+        max_tokens: 800,
+        // The hidden reasoning counts against the tokens (see readCutList): a cut answer loses the kind.
+        ...(chosen.endpoint.includes('openrouter') ? { reasoning: { effort: 'low' } } : {}),
         response_format: { type: 'json_object' },
         messages: [
           {
@@ -505,8 +553,12 @@ export async function classifyPhoto(imageDataUrl: string, options: { timeoutMs: 
     });
     if (!res.ok) return null;
     const data = await res.json();
-    const parsed = extractJson(data?.choices?.[0]?.message?.content || '') as { kind?: unknown } | null;
-    return parsed?.kind === 'drawing' || parsed?.kind === 'furniture' || parsed?.kind === 'other' ? parsed.kind : null;
+    const content: string = data?.choices?.[0]?.message?.content || '';
+    const parsed = extractJson(content) as { kind?: unknown } | null;
+    // Cut short: the kind still says which text to send, without carcasses.
+    const kind = parsed?.kind ?? /"kind"\s*:\s*"(drawing|furniture|other)"/.exec(content)?.[1];
+    if (kind !== 'drawing' && kind !== 'furniture' && kind !== 'other') return null;
+    return { kind, carcasses: kind === 'drawing' ? parseCarcasses(parsed) : [] };
   } catch {
     return null;
   }
