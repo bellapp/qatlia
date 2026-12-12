@@ -257,14 +257,47 @@ export function isAdPrefill(event: Pick<InboundEvent, 'kind' | 'text' | 'referra
 }
 
 /**
- * A Moroccan number (212…) whose message is the ad's pre-filled text and
- * nothing more, answered in darija: the French text follows the phone, not
- * the reader. A foreign number, or words typed after the text, say nothing sure.
+ * A Moroccan contact: a Moroccan number (212…), or, for a user who hid their
+ * number behind a WhatsApp username, a business-scoped id that Meta prefixes
+ * with the user's ISO country code (« MA.1163… »; @hassan_dahou, @rabie181,
+ * @kadimi_ismail, 11-12/12/2026, got the welcome in both languages).
+ */
+export function isMoroccanId(waId: string): boolean {
+  return waId.startsWith('212') || waId.startsWith('MA.');
+}
+
+/** The ad's pre-filled text and nothing more (not the site button's message). */
+function adTextOnly(text: string): boolean {
+  return !isSiteMessage(text) && AD_PREFILLS.some((prefill) => prefill.test(text)) && typedBeyondPrefill(text) === '';
+}
+
+/**
+ * A Moroccan contact (isMoroccanId) whose message is the ad's pre-filled text
+ * and nothing more, answered in darija: the French text follows the phone, not
+ * the reader. A foreign one, or words typed after the text, say nothing sure.
  */
 function moroccanAdTextOnly(event: Pick<InboundEvent, 'kind' | 'text' | 'referral' | 'waId'>, lang: Lang): boolean {
-  if (lang !== 'ar' || !event.waId.startsWith('212') || event.text === null) return false;
+  if (lang !== 'ar' || !isMoroccanId(event.waId) || event.text === null) return false;
   if (isSiteReferral(event.referral) || isSiteMessage(event.text)) return false;
   return isAdPrefill(event) && typedBeyondPrefill(event.text) === '';
+}
+
+/**
+ * Whether Démo and Tarifs go in both languages (decide's `bilingualMenu`):
+ * nothing the contact wrote tells their language (languageKnown), and they
+ * are not a Moroccan contact who only sent the ad's text, whose greeting was
+ * in darija only (12/12/2026: then Démo and Tarifs came in French and darija).
+ * `history`: the conversation, oldest first (recentHistory).
+ */
+export function bilingualMenuFor(
+  history: ReadonlyArray<{ direction: string; body: string }>,
+  waId: string,
+  lang: Lang,
+): boolean {
+  if (languageKnown(history)) return false;
+  const darijaGreeting =
+    lang === 'ar' && isMoroccanId(waId) && history.some((message) => message.direction === 'user' && adTextOnly(message.body));
+  return !darijaGreeting;
 }
 
 /** The ad speaks darija, so a first contact through it is answered in darija until they write in French. */
@@ -323,8 +356,8 @@ export function decide(input: {
   /** Voice notes are transcribed (WHATSAPP_VOICE_ENABLED and an OpenRouter key); off, they get mediaHandoff. */
   voiceEnabled?: boolean;
   /**
-   * Nothing the contact wrote tells their language (languageKnown): Démo and
-   * Tarifs come in both languages, like the greeting, the contact's first.
+   * Nothing tells the contact's language (bilingualMenuFor): Démo and Tarifs
+   * come in both languages, like the greeting, the contact's first.
    */
   bilingualMenu?: boolean;
 }): Decision {
@@ -379,6 +412,13 @@ export function decide(input: {
   const asksNothing = event.kind === 'text' && event.text !== null && !asksSomething(event.text);
   const site = asksNothing && isSiteMessage(event.text) ? siteQuestion({ lang, voice: input.voiceEnabled === true }) : null;
 
+  // Arabic letters say the reader reads Arabic, and so does a Moroccan contact
+  // that only sent the ad's text (11/12/2026: two thirds of them never answered
+  // the long welcome in both languages): the greeting (4b) and the menu again
+  // (5) in darija only. Anything else gets both languages.
+  const darija =
+    event.text !== null && (ARABIC_LETTER.test(event.text) || isLatinDarija(event.text) || moroccanAdTextOnly(event, lang));
+
   // 4. First contact through the site button.
   if (contact.greetedAt === null && site) {
     return {
@@ -392,13 +432,7 @@ export function decide(input: {
   }
 
   // 4b. First contact: the menu comes as buttons, so one tap is enough to answer.
-  // Arabic letters say the reader reads Arabic, and so does a Moroccan number
-  // that only sent the ad's text (11/12/2026: two thirds of them never answered
-  // the long welcome in both languages). Anything else gets both languages.
   if (contact.greetedAt === null) {
-    const darija =
-      event.text !== null &&
-      (ARABIC_LETTER.test(event.text) || isLatinDarija(event.text) || moroccanAdTextOnly(event, lang));
     const bilingual = !darija;
     const { text, plain } = greeting({ lang, bilingual, voice: input.voiceEnabled === true });
     // A real question (not the ad's text, not a hello) is answered after the greeting.
@@ -427,12 +461,16 @@ export function decide(input: {
     const quietMinutes = site ? SITE_BURST_MINUTES : REGREET_QUIET_MINUTES;
     const quietUntil = contact.greetedAt.getTime() + quietMinutes * 60 * 1000;
     if (now.getTime() < quietUntil) return { action: 'silent' };
+    // A darija reader (see `darija`) gets « Re-bonjour » in darija only, like the greeting.
+    const again = darija
+      ? { text: COPY.menuAgainAr, plain: COPY.menuAgainArPlain }
+      : { text: COPY.menuAgain, plain: COPY.menuAgainPlain };
     return {
       action: 'send',
-      text: site ? site.text : COPY.menuAgain,
+      text: site ? site.text : again.text,
       markGreeted: false,
       handoff: false,
-      menu: { buttons: MENU_BUTTONS, fallbackText: site ? site.plain : COPY.menuAgainPlain },
+      menu: { buttons: MENU_BUTTONS, fallbackText: site ? site.plain : again.plain },
     };
   }
 

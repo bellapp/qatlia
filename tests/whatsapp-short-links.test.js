@@ -29,6 +29,8 @@ test('no bot text, nor the assistant prompt, shows a utm tag', () => {
     COPY.greetingPlain,
     COPY.menuAgain,
     COPY.menuAgainPlain,
+    COPY.menuAgainAr,
+    COPY.menuAgainArPlain,
     ...['howItWorks', 'pricing', 'advisor', 'redirect', 'imageHint', 'mediaHandoff', 'voiceUnclear', 'fallback'].flatMap((key) => [COPY[key].fr, COPY[key].ar]),
     PHOTO_COPY.unreadable.fr,
     PHOTO_COPY.already('fr', photoLink('k7m2qx9dab')),
