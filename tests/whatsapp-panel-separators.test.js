@@ -16,6 +16,58 @@ test('two dots, an ellipsis or « و » between the two sizes still give the pan
   }
 });
 
+// 12/12/2026: what J and the others typed or said for their 280 × 210.
+test('two dots with spaces, a dash or a tatweel between the two sizes give the panel', () => {
+  for (const text of ['210 .. 280', '210-280', '210 - 280', '210–280', '210ـ280', '280 - 210']) {
+    assert.deepEqual(panelSizeInMessage(text), { height: 280, width: 210 }, text);
+    assert.deepEqual(panelSizeAlone(text), { height: 280, width: 210 }, text);
+  }
+});
+
+test('« ف » or « فـ » between two sizes means « x », as « في » and « على » do', () => {
+  for (const text of ['280 ف 210', '280 فـ 210', '280 فـ210', '280ف210', '280 في 210', '280 على 210']) {
+    assert.deepEqual(panelSizeInMessage(text), { height: 280, width: 210 }, text);
+    assert.deepEqual(panelSizeAlone(text), { height: 280, width: 210 }, text);
+  }
+});
+
+test('a panel said in a voice note, in a sentence, gives the panel', () => {
+  for (const text of ['بغيت اللوحة 280 على 210', 'بغيت اللوحة 280 فـ 210', 'اللوحة ديالي 280 ف 210 ديال 18']) {
+    assert.deepEqual(panelSizeInMessage(text), { height: 280, width: 210 }, text);
+  }
+});
+
+test('a piece with its count, whatever the separator, is never a panel', () => {
+  for (const text of [
+    '280 على 210 على 2',
+    '280 في 210 في 2',
+    '280 ف 210 ف 2',
+    '280 فـ 210 فـ 2',
+    '210-280-2',
+    '210 - 280 - 2',
+    '210..280..2',
+    '280x210x2',
+  ]) {
+    assert.equal(panelSizeInMessage(text), null, text);
+    assert.equal(panelSizeAlone(text), null, text);
+  }
+});
+
+test('a list of pieces is never a panel', () => {
+  for (const text of [
+    '60 فوق 45',
+    '250 ف 60\n250 ف 60',
+    '280 ف 210\n60 ف 45',
+    '2 بيبان 200 ف 45',
+    '280-210 و 60-45',
+    '0661-65-83-38',
+    '12-12-2026',
+  ]) {
+    assert.equal(panelSizeInMessage(text), null, text);
+    assert.equal(panelSizeAlone(text), null, text);
+  }
+});
+
 test('a panel said in a sentence, its two sizes apart, with a panel word: the panel', () => {
   assert.deepEqual(panelSizeInMessage('اللوحة الطول 280 والعرض 210'), { height: 280, width: 210 });
   assert.deepEqual(panelSizeInMessage('البلاكة عندي طولها 244 وعرضها 122 ديال 18'), { height: 244, width: 122 });

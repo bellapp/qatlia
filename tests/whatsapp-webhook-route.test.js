@@ -1931,6 +1931,25 @@ test('no plan changed: the message goes on to the typed list and the assistant a
   });
 });
 
+// J, 11/12/2026: his 280 × 210 said twice in voice notes, twice asked to type it.
+test('a panel said in a voice note goes to the panel change like a typed one; when it re-plans, the assistant stays quiet', async () => {
+  resetState();
+  greetedFr();
+  state.contacts.get(WA_ID).lang = 'ar';
+  state.voiceResult = () => ({ status: 'heard', text: 'بغيت اللوحة 280 فـ 210' });
+  state.panelOutcome = 'handled';
+  state.assistantResult = () => ({ reply: 'كتب ليا قياس اللوحة', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([voiceMessage('wamid.p5', WA_ID)])));
+    assert.equal(state.panelCalls.length, 1);
+    assert.equal(state.panelCalls[0].text, 'بغيت اللوحة 280 فـ 210');
+    assert.equal(state.panelCalls[0].lang, 'ar');
+    assert.equal(state.typedCalls.length, 0);
+    assert.equal(state.assistantCalls.length, 0);
+    assert.equal(state.sent.length, 0);
+  });
+});
+
 test('a photo still being read: its plan is not changed under it', async () => {
   resetState();
   greetedFr();
