@@ -102,7 +102,8 @@ export function joinDashPairs(text: string): string {
 
 // « اللوح 280 في 183 »: how the Saudi prospect said his panel (11/12/2026).
 const PANEL_WORD = /^(?:panneau|plaque|panel|بلاكة|بلاكا|اللوحة|لوحة|اللوح|لوح|البانو|بانو)\s*/i;
-const PANEL_PAIR = /^(\d{3,4}(?:[.,]\d+)?)\s*(?:x|×|\*|\/|\.{2,}|…|في|على|و)\s*(\d{3,4}(?:[.,]\d+)?)$/i;
+// « 210-280 », « 280 فـ 210 » too (12/12/2026).
+const PANEL_PAIR = /^(\d{3,4}(?:[.,]\d+)?)\s*(?:x|×|\*|\/|-|–|ـ|\.{2,}|…|في|فـ?|على|و)\s*(\d{3,4}(?:[.,]\d+)?)$/i;
 
 /**
  * A whole panel's size typed alone (ismailamhih96, 05/12/2026: « 120x244 »,
