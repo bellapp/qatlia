@@ -14,6 +14,7 @@ import type { AtelierDraft } from '@/lib/atelier-draft';
 import type { Lang } from '@/lib/whatsapp/copy';
 import type { DisplayUnit } from '@/lib/units';
 import { getResolvedPieceColor } from '@/lib/pieces/catalog';
+import { edgeLengthM } from '@/lib/whatsapp/edge-length';
 
 /** Lines of the cut list repeated in the reply; the rest is counted. */
 const SHOWN_LINES = 5;
@@ -89,6 +90,12 @@ export const BOT_PLAN_MAX_PIECES = 450;
 
 const pieceTotal = (pieces: Array<{ quantity: number }>) => pieces.reduce((sum, p) => sum + p.quantity, 0);
 
+/** The sheet's edge banding for the summary: none when it marks no edge (never « 0 m »). */
+function edgeTotal(pieces: ReadPiece[]): { edgeMeters?: number } {
+  const edgeMeters = edgeLengthM(pieces);
+  return edgeMeters > 0 ? { edgeMeters } : {};
+}
+
 /** The counts of a list too long to plan here: no panel count, no waste. */
 export function listSummary(pieces: ReadPiece[], sheet: ReadSheet | null): PhotoSummary {
   return {
@@ -99,6 +106,7 @@ export function listSummary(pieces: ReadPiece[], sheet: ReadSheet | null): Photo
     sheet: fittingPanel(pieces, sheet).panel,
     unplaced: 0,
     ...(fittingPanel(pieces, sheet).fitted ? { fitted: true as const } : {}),
+    ...edgeTotal(pieces),
   };
 }
 
@@ -145,6 +153,7 @@ export function summarizeCutList(pieces: ReadPiece[], sheet: ReadSheet | null): 
     unplaced: result.unplacedPieces.length,
     ...(fitted ? { fitted: true as const } : {}),
     ...(reusableM2 > 0 ? { reusableM2 } : {}),
+    ...edgeTotal(pieces),
   };
 }
 
@@ -170,6 +179,19 @@ function offcutLines(lang: Lang, summary: PhotoSummary): string[] {
   }
   const share = panels < 1 ? `${percent} % d'un panneau` : `${number(panels, lang)} ${panels >= 2 ? 'panneaux' : 'panneau'}`;
   return [`♻️ Chutes réutilisables : ${share} (≈ ${value} DH)`];
+}
+
+/**
+ * The edge banding the sheet marks, quantities counted: cc (11/12/2026) got
+ * his plan, then asked twice « شحال من ميترو ديال شو ». « حافة », the word the
+ * example sheet uses; a comma before the decimal in both languages, as the
+ * assistant says it. None when the sheet marks no edge, nor for an older read.
+ */
+function edgeLines(lang: Lang, summary: PhotoSummary): string[] {
+  const rounded = Math.round((summary.edgeMeters ?? 0) * 10) / 10;
+  if (!(rounded > 0)) return [];
+  const value = String(rounded).replace('.', ',');
+  return lang === 'ar' ? [`📏 الحافة: ${ltr(lang, value)} متر`] : [`📏 Chant : ${value} m`];
 }
 
 const isDefaultPanel = (sheet: ReadSheet) =>
@@ -261,7 +283,7 @@ export function photoResultText(lang: Lang, summary: PhotoSummary, pieces: ReadP
   const cta = lang === 'ar'
     ? `👉 شوف مخطط التقطيع ديالك (الرابط صالح ${ltr(lang, '24')} ساعة): ${link}`
     : `👉 Voir votre plan de coupe (lien valable 24 h) : ${link}`;
-  return [head, ...panelNote, ...offcutLines(lang, summary), pieceLines(pieces, lang), ...warning, cta].join('\n');
+  return [head, ...edgeLines(lang, summary), ...panelNote, ...offcutLines(lang, summary), pieceLines(pieces, lang), ...warning, cta].join('\n');
 }
 
 /**
@@ -274,7 +296,7 @@ export function photoResultCaption(lang: Lang, summary: PhotoSummary, link: stri
   const cta = lang === 'ar'
     ? `👆 هادا طرف من مخطط التقطيع ديالك. شوفو كامل هنا (الرابط صالح ${ltr(lang, '24')} ساعة): ${link}`
     : `👆 Voici le début de votre plan de coupe. Voyez-le en entier ici (lien valable 24 h) : ${link}`;
-  return [head, ...panelNote, ...offcutLines(lang, summary), ...warning, cta].join('\n');
+  return [head, ...edgeLines(lang, summary), ...panelNote, ...offcutLines(lang, summary), ...warning, cta].join('\n');
 }
 
 /** The button under the plan picture (WhatsApp: 20 characters at most). */
@@ -295,7 +317,7 @@ export function photoResultCard(lang: Lang, summary: PhotoSummary, link: string)
   const pointer = lang === 'ar'
     ? `👆 هادا طرف من مخطط التقطيع ديالك. كليكي على «${PLAN_BUTTON.ar}» باش تشوفو كامل (صالح ${ltr(lang, '24')} ساعة).`
     : `👆 Voici le début de votre plan de coupe. Touchez « ${PLAN_BUTTON.fr} » pour le voir en entier (valable 24 h).`;
-  return { image: `${link}/plan.jpg`, body: [head, ...panelNote, ...offcutLines(lang, summary), ...warning, pointer].join('\n'), button: PLAN_BUTTON[lang], url: link };
+  return { image: `${link}/plan.jpg`, body: [head, ...edgeLines(lang, summary), ...panelNote, ...offcutLines(lang, summary), ...warning, pointer].join('\n'), button: PLAN_BUTTON[lang], url: link };
 }
 
 /**
@@ -306,12 +328,14 @@ export function bigListText(lang: Lang, summary: PhotoSummary, link: string): st
   if (lang === 'ar') {
     return [
       `✅ القطع اللي تقرات: ${ltr(lang, String(summary.pieceCount))} (${ltr(lang, String(summary.lineCount))} سطر)`,
+      ...edgeLines(lang, summary),
       'هادي لائحة كبيرة: المخطط ديالها كيتوجد فالورشة.',
       `👉 حلها هنا (الرابط صالح ${ltr(lang, '24')} ساعة): ${link}`,
     ].join('\n');
   }
   return [
     `✅ ${summary.pieceCount} pièces lues (${summary.lineCount} lignes)`,
+    ...edgeLines(lang, summary),
     "C'est une grande liste : son plan de coupe se fait dans l'atelier.",
     `👉 Ouvrez-la ici (lien valable 24 h) : ${link}`,
   ].join('\n');
