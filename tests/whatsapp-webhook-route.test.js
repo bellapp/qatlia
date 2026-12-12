@@ -2374,14 +2374,40 @@ test('no photo being read: an empty reply is not allowed, the fallback still goe
 
 const { inBothLangs } = loadTsModule('src/lib/whatsapp/copy.ts');
 
+// A foreign number: nothing says the language. (A Moroccan number is answered
+// in darija since 12/12/2026, like its greeting: see whatsapp-darija-menus.test.js.)
 test('a tap from a contact whose language nothing says: Tarifs in both languages, theirs first', async () => {
   resetState();
-  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(Date.now() - 60 * 60 * 1000), handoffUntil: null });
+  const foreign = '33612345678';
+  state.contacts.set(foreign, { waId: foreign, lang: 'ar', greetedAt: new Date(Date.now() - 60 * 60 * 1000), handoffUntil: null });
   state.history = [{ direction: 'user', body: 'Bonjour ! Puis-je en savoir plus à ce sujet ?' }, { direction: 'bot', body: 'مرحبا بيك' }];
   await withEnv(CONFIGURED, async () => {
-    await POST(signedPost(messagesPayload([textMessage('wamid.bl1', WA_ID, '2')])));
+    await POST(signedPost(messagesPayload([textMessage('wamid.bl1', foreign, '2')])));
     assert.equal(state.historyCalls[0].excludeWamid, 'wamid.bl1');
     assert.ok(state.sent[0].body.startsWith(inBothLangs(COPY.pricing, 'ar')));
+  });
+});
+
+// 12/12/2026: the darija-only greeting (PR #239), then Tarifs in French and darija.
+test('a tap from a Moroccan number that only sent the ad text: Tarifs in darija only, like its greeting', async () => {
+  for (const waId of [WA_ID, 'MA.1163870366035687']) {
+    resetState();
+    state.contacts.set(waId, { waId, lang: 'ar', greetedAt: new Date(Date.now() - 60 * 60 * 1000), handoffUntil: null });
+    state.history = [{ direction: 'user', body: 'Bonjour ! Puis-je en savoir plus à ce sujet ?' }, { direction: 'bot', body: 'مرحبا بيك' }];
+    await withEnv(CONFIGURED, async () => {
+      await POST(signedPost(messagesPayload([textMessage('wamid.bl1m', waId, '2')])));
+      const body = state.sent[0].body;
+      assert.ok(body === COPY.pricing.ar || body === `${COPY.pricing.ar}\n${PRICING_TRY.ar}`, `${waId}: ${body}`);
+    });
+  }
+});
+
+test('a Moroccan number greeted earlier, back through the ad: « Re-bonjour » in darija only', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(Date.now() - 2 * 60 * 60 * 1000), handoffUntil: null });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([adPrefill('wamid.bl1r', WA_ID)])));
+    assert.deepEqual(state.sent.map((m) => [m.body, m.buttons]), [[COPY.menuAgainAr, MENU_BUTTONS]]);
   });
 });
 
