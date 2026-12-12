@@ -87,7 +87,7 @@ export function furnitureSize(raw: string | null): FurnitureSize | null {
   const text = toLatinDigits(raw);
   if (PAIR.test(text)) return null;
 
-  const numbers = [...text.matchAll(NUMBER)].map((m) => {
+  const numbers = Array.from(text.matchAll(NUMBER)).map((m) => {
     const start = m.index ?? 0;
     const end = start + m[0].length;
     const unit = UNIT_AFTER.exec(text.slice(end))?.[1];
@@ -96,8 +96,9 @@ export function furnitureSize(raw: string | null): FurnitureSize | null {
   // One piece of furniture: its three sizes, and no count or price beside them.
   if (numbers.length !== 3) return null;
 
-  const words = KEYWORDS.flatMap(({ role, re }) => [...text.matchAll(re)].map((m) => ({ role, start: m.index ?? 0, end: (m.index ?? 0) + m[0].length })))
-    .sort((a, b) => a.start - b.start);
+  const words = KEYWORDS.flatMap(({ role, re }) =>
+    Array.from(text.matchAll(re)).map((m) => ({ role, start: m.index ?? 0, end: (m.index ?? 0) + m[0].length })),
+  ).sort((a, b) => a.start - b.start);
 
   const found: Partial<Record<Role, number>> = {};
   const used = new Set<number>();
