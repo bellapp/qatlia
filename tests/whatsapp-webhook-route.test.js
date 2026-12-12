@@ -73,6 +73,8 @@ function resetState() {
     typedOutcome: 'fallback',
     drawingCalls: [],
     drawingOutcome: 'none',
+    furnitureCalls: [],
+    furnitureOutcome: 'fallback',
     panelCalls: [],
     panelOutcome: 'fallback',
     panelSize: null,
@@ -228,6 +230,16 @@ stubModule('@/lib/whatsapp/drawing-answer', {
   handleDrawingAnswer: async (input) => {
     state.drawingCalls.push(input);
     return state.drawingOutcome;
+  },
+});
+// furnitureSize is pure: the real one; the handler is tested in whatsapp-typed-furniture.test.js.
+const { furnitureSize } = loadTsModule('src/lib/whatsapp/typed-furniture.ts');
+stubModule('@/lib/whatsapp/typed-furniture', {
+  furnitureSize,
+  handleTypedFurniture: async (input) => {
+    state.order.push('furniture');
+    state.furnitureCalls.push(input);
+    return state.furnitureOutcome;
   },
 });
 stubModule('@/lib/whatsapp/panel-change', {
@@ -2690,4 +2702,81 @@ test('a message that is not a yes never asks for a drawing list', async () => {
     await POST(signedPost(messagesPayload([textMessage('wamid.dr3', WA_ID, 'شحال الثمن؟')])));
   });
   assert.equal(state.drawingCalls.length, 0);
+});
+
+// 11/12/2026: Salah and Lahrizi typed the overall sizes of their furniture and
+// got « حساب البياسات خدمتك نتا » from the assistant. The drawing's proposal goes first.
+const SALAH = 'إرتفاع. 1.95》العرض. 2.63》profondeur 48';
+const LAHRIZI = 'بغيت يكون فيه فالطول 200 والعرض 210 ولغرق 60 بغيتو كوليس اول';
+
+test('furniture sizes typed: the proposal goes out, before the typed list and the assistant', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  state.furnitureOutcome = 'handled';
+  state.assistantResult = () => ({ reply: 'حساب البياسات خدمتك نتا', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.fu1', WA_ID, SALAH)])));
+    assert.equal(state.furnitureCalls.length, 1);
+    const call = state.furnitureCalls[0];
+    assert.deepEqual(call.size, { height: 195, width: 263, depth: 48, sliding: false });
+    assert.equal(call.waId, WA_ID);
+    assert.equal(call.lang, 'ar');
+    assert.equal(call.config.photoDailyCap, 300);
+    assert.equal(state.typedCalls.length, 0);
+    assert.equal(state.assistantCalls.length, 0);
+    assert.equal(state.sent.length, 0);
+    // The list goes with « ✅ / ✏️ » as a drawing_proposal: a typed « واخا » right under it says yes (drawing-answer.ts).
+    const { DRAWING_BUTTONS } = loadTsModule('src/lib/whatsapp/copy.ts');
+    assert.equal(await call.deliverChoice('القائمة', DRAWING_BUTTONS.ar), true);
+    assert.deepEqual(state.sent[0].buttons, DRAWING_BUTTONS.ar);
+    assert.equal(state.outbound.at(-1).kind, 'drawing_proposal');
+  });
+});
+
+test('furniture sizes the proposal cannot take (plan already had, no read): typed list, then the assistant as before', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  state.furnitureOutcome = 'fallback';
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.fu2', WA_ID, LAHRIZI)])));
+    assert.deepEqual(state.furnitureCalls[0].size, { height: 200, width: 210, depth: 60, sliding: true });
+    assert.deepEqual(state.order.filter((step) => step === 'furniture' || step === 'typed'), ['furniture', 'typed']);
+    assert.deepEqual(state.sent.map((m) => m.body), ['ok']);
+  });
+});
+
+test('another read running: the furniture proposal stays silent, nothing else answers', async () => {
+  resetState();
+  greetedFr();
+  state.furnitureOutcome = 'silent';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.fu3', WA_ID, 'Hauteur 200 largeur 120 profondeur 60')])));
+    assert.equal(state.typedCalls.length, 0);
+    assert.equal(state.assistantCalls.length, 0);
+    assert.equal(state.sent.length, 0);
+  });
+});
+
+test('a piece list or a panel size never reaches the furniture proposal', async () => {
+  for (const text of ['200x60x2\n100x50x4', '280x207', 'الطول 200 والعرض 100']) {
+    resetState();
+    greetedFr();
+    state.typedOutcome = 'handled';
+    await withEnv(CONFIGURED, async () => {
+      await POST(signedPost(messagesPayload([textMessage(`wamid.fu4.${text.length}`, WA_ID, text)])));
+    });
+    assert.equal(state.furnitureCalls.length, 0, text);
+  }
+});
+
+test('a photo still being read: no furniture proposal', async () => {
+  resetState();
+  greetedFr();
+  state.readWait = 'running';
+  state.assistantResult = () => ({ reply: '', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.fu5', WA_ID, SALAH)])));
+  });
+  assert.equal(state.furnitureCalls.length, 0);
 });

@@ -27,6 +27,7 @@ function category(row: FailedPhotoRead): string {
   if (row.notAList === 'drawing') return 'Dessin du meuble';
   if (row.notAList === 'furniture') return 'Photo du meuble';
   if (row.notAList === 'other') return 'Autre image (pas une liste)';
+  if (row.notAList === 'dimensions') return 'Dimensions du meuble tapées (liste proposée)';
   if (row.media) return `Téléchargement : ${row.media.reason ?? '?'}${row.media.status !== undefined ? ` (${row.media.status})` : ''}`;
   if (row.category) return CATEGORY_LABELS[row.category] ?? row.category;
   return 'Non détaillé';

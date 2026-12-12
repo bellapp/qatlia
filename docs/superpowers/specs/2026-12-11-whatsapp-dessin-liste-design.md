@@ -88,6 +88,20 @@ La proposition est gardée dans la lecture ratée du dessin (`whatsapp_photo_rea
 - Profondeur seulement sur une autre photo : pas de combinaison de photos, réponse actuelle (choix à moi).
 - Le prompt de l'assistant qui dit « jamais d'estimation de pièces à partir d'un dessin » est mis à jour en même temps.
 
+### 5. Les dimensions du meuble tapées (ajout du 12/12/2026)
+
+Constat (11/12/2026) : deux prospects ont tapé les dimensions générales de leur meuble au lieu d'envoyer un dessin (« إرتفاع. 1.95》العرض. 2.63》profondeur 48 », « فالطول 200 والعرض 210 ولغرق 60 بغيتو كوليس »). L'assistant leur a répondu « حساب البياسات خدمتك نتا » et ils sont partis.
+
+Même calcul et même proposition que pour un dessin (`src/lib/whatsapp/typed-furniture.ts`) :
+
+- **Détection sans IA** (`furnitureSize`) : un mot de hauteur (ارتفاع, علو, hauteur, H), de largeur (عرض, largeur, L) et de profondeur (غرق, عمق, profondeur, P), chacun suivi de son nombre, et **exactement 3 nombres** dans le message. Les mots arabes sont reconnus avec leurs préfixes (فالطول, والعرض, ولغرق) ; H, L, P seulement en majuscules (« l'armoire » n'est pas une largeur). « طول » / longueur = la hauteur s'il n'y a pas de mot de hauteur, sinon la largeur. Rien d'autre : une liste de pièces (`200x60x2`), une taille de panneau, deux dimensions seulement, un quatrième nombre (« 3 بيبان », un prix) → chemin habituel.
+- **Unités, nombre par nombre** : unité écrite après le nombre (cm, mm, m, سم, مم, متر) sinon < 10 → mètres (1.95), > 300 → mm, le reste en cm. Bornes : hauteur 30–300, largeur 20–300, profondeur 10–100 cm.
+- **Caisson** : les défauts d'un dessin sans détails, donc 0 séparation, 0 étagère, 0 porte (`parseCarcasses` met 0 à ce qui n'est pas lu) : côtés + dessus et dessous, chant devant.
+- **Proposition** : `proposalText(..., { typed: true })` : pas de « شفت الرسم » ; les dimensions sont nommées (« العلو 195 × العرض 263 × الغرق 48 ») pour qu'on voie quel nombre a été pris pour quoi ; une ligne dit que seul le caisson est compté (« حسبت غير الصندوق: بلا رفوف، بلا فواصل، بلا بيبان. »). Portes coulissantes (كوليس, coulissant) : pas de pièces inventées, la ligne devient « حسبت غير الصندوق: بلا رفوف وبلا فواصل. البيبان الكوليس ما حسبتهمش. » Mêmes boutons ✅ / ✏️, envoyée comme `drawing_proposal`.
+- **Stockage et lecture gratuite** : comme le dessin, la proposition est gardée dans une lecture ratée du numéro (`summary.details.proposal`, avec `notAList: 'dimensions'` pour que la réservation tapée du ✅ ne la compte pas comme un échec), seulement si elle est partie. Réservation `typed: true`. ✅ / « واخا » / ✏️ suivent ensuite exactement le chemin du dessin (`handleDrawingAnswer`).
+- **Place dans la route** : dans `answerWithAssistant`, après le changement de panneau et avant la liste tapée et l'assistant, pas pendant qu'une photo est lue. Les notes vocales passent aussi par là.
+- Numéro qui a déjà eu son plan : pas de proposition, la réponse habituelle (vers la ورشة). Une autre lecture en cours : rien.
+
 ## Laissé au constructeur
 
 - Forme exacte du JSON des caissons et du prompt étendu.
