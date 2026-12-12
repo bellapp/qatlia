@@ -240,6 +240,10 @@ export const COPY: {
   menuAgain: string;
   /** The same as plain text with a typed 1/2/3 menu. */
   menuAgainPlain: string;
+  /** menuAgain in darija only, for a contact whose greeting is darija only (router.ts decide, step 5). */
+  menuAgainAr: string;
+  /** The same as plain text with a typed 1/2/3 menu. */
+  menuAgainArPlain: string;
   howItWorks: Record<Lang, string>;
   /** Démo tapped while the contact's photo is being read: its plan is on the way, no photo explanation. */
   planComing: Record<Lang, string>;
@@ -272,6 +276,14 @@ ${MENU_AGAIN_AR}`,
 3️⃣ Parler à un conseiller
 
 ${MENU_AGAIN_AR}
+جاوب بـ 1 / 2 / 3`,
+
+  menuAgainAr: MENU_AGAIN_AR,
+
+  menuAgainArPlain: `${MENU_AGAIN_AR}
+1️⃣ كيفاش كيخدم
+2️⃣ الأثمنة
+3️⃣ مستشار
 جاوب بـ 1 / 2 / 3`,
 
   // Written for carpenters not at ease with technology: one thing to do, in

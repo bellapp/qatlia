@@ -35,15 +35,21 @@ const SIZE = String.raw`(?:\d,\d+|\d+(?:\.\d+)?)`;
  * Between two sizes: « x », « / », « على »… The Arabic comma always; the
  * Latin one before a size of three digits (mustaphadakhla85's « الاوحي280,210 »,
  * 09/12/2026), so « 2,80 x 1,22 » keeps its decimals. An apostrophe or a dash
- * too (Abdeltif's « 278'208 », 10/12/2026, left without a plan).
+ * too (Abdeltif's « 278'208 », 10/12/2026, left without a plan), or a
+ * tatweel; « ف » and « فـ » as « في » (« 280 فـ 210 », said in voice notes).
  */
-const BETWEEN = String.raw`(?:x|×|\*|/|،|,(?=\s*\d{3})|'|’|-|–|\.{2,}|…|على|في|و|sur)`;
+const BETWEEN = String.raw`(?:x|×|\*|/|،|,(?=\s*\d{3})|'|’|-|–|ـ|\.{2,}|…|على|في|فـ?|و|sur)`;
 /** A word naming the panel: two loose sizes next to it are its size (J, 11/12/2026). */
 const PANEL_WORD = /لوح|بلاك|بانو|panneau|plaque|\bpanel/i;
 /** Two sizes: « 280x122 », « 130/280 », « 280 على 210 », « 244 sur 122 », « 280,210 ». */
 const PAIR = new RegExp(String.raw`(${SIZE})\s*${BETWEEN}\s*(${SIZE})`, 'gi');
-/** Three sizes in a row (« 280x122x4 »): a piece and its count, never a panel. */
-const TRIPLE = new RegExp(String.raw`${SIZE}\s*(?:x|×|\*|/)\s*${SIZE}\s*(?:x|×|\*|/)\s*${SIZE}`, 'i');
+/**
+ * Three sizes in a row (« 280x122x4 », « 280 على 210 على 2 », « 210-280-2 »):
+ * a piece and its count, never a panel. Not « و » nor the comma: « 280 و 210
+ * و 18 » may give the thickness, a comma list is COMMA_LIST's.
+ */
+const TRIPLE_BETWEEN = String.raw`(?:x|×|\*|/|-|–|ـ|\.{2,}|…|على|في|فـ?)`;
+const TRIPLE = new RegExp(String.raw`${SIZE}\s*${TRIPLE_BETWEEN}\s*${SIZE}\s*${TRIPLE_BETWEEN}\s*${SIZE}`, 'i');
 /** Three whole numbers parted by commas (« 280,210,2 », « 300،45،190 »): pieces again. */
 const COMMA_LIST = /\d{2,4}\s*[,،]\s*\d{2,4}\s*[,،]\s*\d+/;
 /** A thickness (« mdf ديال 18 ») may come with the size; any larger number makes it something else. */

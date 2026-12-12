@@ -28,6 +28,7 @@ import {
 } from '@/lib/whatsapp/copy';
 import {
   HANDOFF_HOURS,
+  bilingualMenuFor,
   decide,
   detectLang,
   isPricingQuestion,
@@ -169,13 +170,15 @@ async function advisorLinkSentLately(db: SupabaseClient, waId: string, now: Date
  * A tap on Démo or Tarifs from a contact whose language nothing says (the
  * ad's French text follows the phone: alihfhug1468, 28/11/2026, got the
  * prices in darija only): the answer comes in both languages, like the
- * greeting. Only these taps read the history; a failing read keeps one language.
+ * greeting. A Moroccan contact who only sent the ad's text was greeted in
+ * darija only, and keeps darija (bilingualMenuFor). Only these taps read the
+ * history; a failing read keeps one language.
  */
-async function menuInBothLangs(db: SupabaseClient, waId: string, event: InboundEvent): Promise<boolean> {
+async function menuInBothLangs(db: SupabaseClient, waId: string, event: InboundEvent, lang: Lang): Promise<boolean> {
   const choice = menuChoice(event.text);
   if (choice !== 1 && choice !== 2) return false;
   try {
-    return !languageKnown(await recentHistory(db, waId, HISTORY_MESSAGES, event.wamid));
+    return bilingualMenuFor(await recentHistory(db, waId, HISTORY_MESSAGES, event.wamid), waId, lang);
   } catch (error) {
     console.error('[whatsapp] language lookup failed', describeError(error));
     return false;
@@ -366,7 +369,7 @@ async function handleInbound(
   }
 
   const assistantRepliesLast24h = await countAssistantReplies(db, waId, new Date(now.getTime() - DAY_MS));
-  const bilingualMenu = await menuInBothLangs(db, waId, event);
+  const bilingualMenu = await menuInBothLangs(db, waId, event, lang);
   const decideFor = (state: typeof contact): Decision =>
     decide({
       event,

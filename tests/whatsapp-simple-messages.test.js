@@ -73,7 +73,7 @@ test('an unreadable photo asks for a new one here (the failed read frees the num
 });
 
 test('the menu sent again also invites the photo', () => {
-  for (const text of [COPY.menuAgain, COPY.menuAgainPlain]) {
+  for (const text of [COPY.menuAgain, COPY.menuAgainPlain, COPY.menuAgainAr, COPY.menuAgainArPlain]) {
     assert.match(text, /📸/);
   }
 });
