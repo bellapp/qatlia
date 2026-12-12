@@ -27,7 +27,9 @@ export const EXAMPLE_SHEET_LINES: ReadonlyArray<readonly [number, number, number
 /**
  * The example sent since 12/12/2026 (public/whatsapp/exemple-fiche-simple.jpg):
  * 10 lines in whole cm, 27 pieces, the chants drawn as strokes under the sizes
- * (one or two). Meta's sha256 of it is not known until it is sent back once:
+ * (one or two), and a handle column (اليد) ticked on the J-handle fronts:
+ * 198×48, 70×40 and 40×15, with a small legend for both, in words only (no
+ * digit, so that it is never read as a piece). Meta's sha256 of it is not known until it is sent back once:
  * add it to EXAMPLE_SHEET_SHA256 then. The old example above stays known, it
  * is still in older chats.
  */
