@@ -69,6 +69,14 @@ const LEADING_PANEL_WORD =
 /** The tatweel stretches a letter (« فـ »), it parts nothing (« 210ـ280 »). */
 const TATWEEL = /ـ/g;
 
+/**
+ * What is not part of a word: spaces, signs, the Arabic comma and question
+ * mark (« ، », « ؟ »). Words are Latin letters (accents too), Arabic letters
+ * and digits (« 3la »).
+ */
+// The accented Latin letters skip « × » (U+00D7) and « ÷ » (U+00F7): signs, not letters.
+const NOT_WORD = /[^A-Za-zÀ-ÖØ-öø-ɏء-غف-يٱ-ۓ\d]+/;
+
 interface NumberToken {
   raw: string;
   start: number;
@@ -108,7 +116,7 @@ function latinRun(text: string, from: number, step: -1 | 1): string {
  */
 function numbersOf(text: string): NumberToken[] {
   const tokens: NumberToken[] = [];
-  for (const match of text.matchAll(NUMBER)) {
+  for (const match of Array.from(text.matchAll(NUMBER))) {
     const start = match.index ?? 0;
     const end = start + match[0].length;
     const before = latinRun(text, start - 1, -1);
@@ -131,10 +139,7 @@ function numbersOf(text: string): NumberToken[] {
 function adjacent(text: string, left: NumberToken, right: NumberToken): boolean {
   const gap = text.slice(left.end, right.start);
   if (gap.includes('\n')) return false;
-  const words = gap
-    .replace(TATWEEL, '')
-    .split(/[\s\p{P}\p{S}]+/u)
-    .filter((word) => /\p{L}|\d/u.test(word));
+  const words = gap.replace(TATWEEL, '').split(NOT_WORD).filter(Boolean);
   if (words.length === 0) return true;
   return words.length === 1 && JOINING_WORDS.has(words[0].toLowerCase());
 }

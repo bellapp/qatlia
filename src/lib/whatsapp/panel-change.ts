@@ -19,7 +19,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Lang } from '@/lib/whatsapp/copy';
 import type { ReadSheet } from '@/lib/vision/read-cut-list';
-import { readPanelSize } from '@/lib/whatsapp/panel-size';
+import { mightBePanel, readPanelSize, type AskPanel } from '@/lib/whatsapp/panel-size';
 import { newPhotoCode, plannedPhotoRead, replanPhotoRead } from '@/lib/whatsapp/photo-store';
 import { BOT_PLAN_MAX_PIECES, summarizeCutList } from '@/lib/whatsapp/photo-summary';
 import { planMessages, sendPlan, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
@@ -51,10 +51,12 @@ export async function handlePanelChange(input: {
   now: Date;
   deliver: (text: string, kind: PhotoMessageKind) => Promise<boolean>;
   deliverImage?: (link: string, caption: string, kind: PhotoMessageKind, card: PlanCard) => Promise<boolean>;
+  /** The model, for a message that may give a panel the rule misses (panel-model.ts); asked only when there is a plan. */
+  askModel?: AskPanel;
 }): Promise<PanelChangeOutcome> {
-  const { db, waId, lang, now, deliver, deliverImage } = input;
-  const panel = panelSizeInMessage(input.text);
-  if (!panel) return 'fallback';
+  const { db, waId, lang, now, deliver, deliverImage, askModel } = input;
+  let panel = panelSizeInMessage(input.text);
+  if (!panel && !(askModel && mightBePanel(input.text))) return 'fallback';
 
   let read;
   try {
@@ -64,6 +66,8 @@ export async function handlePanelChange(input: {
     return 'fallback';
   }
   if (!read) return 'fallback';
+  if (!panel && askModel) panel = await askModel(input.text);
+  if (!panel) return 'fallback';
   if (samePanel(read.panel, panel)) return 'unchanged';
   // Over this the bot never planned the list: the atelier does.
   if (read.pieces.reduce((sum, p) => sum + p.quantity, 0) > BOT_PLAN_MAX_PIECES) return 'fallback';

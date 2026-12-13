@@ -1168,3 +1168,38 @@ test('a drawing stores what the photo showed', async () => {
   assert.equal(state.failures[0].details.notAList, 'drawing');
   assert.equal(state.failures[0].details.read.category, 'no_pieces');
 });
+
+// Owner's call, 13/12/2026: a panel the rule misses, typed since the photo, is
+// asked of the model; never one typed before it.
+test('a panel the rule misses, typed while the photo is read: the model finds it, the plan takes it', async () => {
+  reset();
+  state.texts = [said('طول 280 عرض 210', 10)];
+  const calls = [];
+  await run({}, 'ar', () => 0, {
+    askPanel: async (text) => {
+      calls.push(text);
+      return { height: 280, width: 210 };
+    },
+  });
+  assert.deepEqual(calls, ['طول 280 عرض 210']);
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 280, width: 210 });
+});
+
+test('typed before the photo, or no model to ask: the default panel', async () => {
+  reset();
+  state.texts = [said('طول 280 عرض 210', -300)];
+  const calls = [];
+  await run({}, 'ar', () => 0, {
+    askPanel: async (text) => {
+      calls.push(text);
+      return { height: 280, width: 210 };
+    },
+  });
+  assert.equal(calls.length, 0);
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 278, width: 208 });
+
+  reset();
+  state.texts = [said('طول 280 عرض 210', 10)];
+  await run({}, 'ar');
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 278, width: 208 });
+});

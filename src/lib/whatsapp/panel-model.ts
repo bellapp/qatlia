@@ -8,7 +8,8 @@
  */
 
 import type { ReadSheet } from '@/lib/vision/read-cut-list';
-import { panelInRange } from '@/lib/whatsapp/panel-size';
+import type { WhatsAppConfig } from '@/lib/whatsapp/config';
+import { panelInRange, type AskPanel } from '@/lib/whatsapp/panel-size';
 
 export const PANEL_MODEL_TIMEOUT_MS = 4000;
 
@@ -48,6 +49,13 @@ function sheetFrom(answer: unknown): { outcome: Outcome; sheet: ReadSheet | null
   if (typeof long !== 'number' || typeof short !== 'number') return { outcome: 'error', sheet: null };
   const sheet = panelInRange(long, short);
   return { outcome: sheet ? 'found' : 'rejected', sheet };
+}
+
+/** The bot's model as an AskPanel; undefined without an OpenRouter key (the rule alone then). */
+export function panelAsker(config: Pick<WhatsAppConfig, 'openrouterKey' | 'model'>): AskPanel | undefined {
+  const apiKey = config.openrouterKey;
+  if (!apiKey) return undefined;
+  return (text) => askPanelSize({ text, apiKey, model: config.model });
 }
 
 /** The panel size the model reads in a message; null when none, out of a panel's sizes, or on any failure. */

@@ -36,6 +36,7 @@ import type { PlanCard } from '@/lib/whatsapp/send';
 import { countBotMessages, inboundTextsSince, recordOutbound } from '@/lib/whatsapp/store';
 import { panelSizeInMessage } from '@/lib/whatsapp/panel-change';
 import { panelSizeAlone } from '@/lib/whatsapp/router';
+import { mightBePanel, type AskPanel } from '@/lib/whatsapp/panel-size';
 
 export type PhotoOutcome = 'handled' | 'hint' | 'silent';
 export { MAX_BOT_PIECES };
@@ -180,6 +181,8 @@ export async function handlePhoto(input: {
    * first read, before the read again began). Absent: `now`.
    */
   photosSince?: Date;
+  /** The model, for a panel the rule misses in a message typed since the photo (panel-model.ts). */
+  askPanel?: AskPanel;
   /** Milliseconds now; tests move it. */
   clock?: () => number;
 }): Promise<PhotoOutcome> {
@@ -359,7 +362,7 @@ export async function handlePhoto(input: {
   }
 
   // A panel the prospect typed or said around the photo outranks the one read on the sheet.
-  const typed = await typedPanel(db, event.waId, input.photosSince ?? now);
+  const typed = await typedPanel(db, event.waId, input.photosSince ?? now, input.askPanel);
   if (typed) read = { ...read, sheet: typed };
 
   const outcome = await planAndAnswer({ db, readId, read, lang, now, deliver, deliverImage, fail });
@@ -373,15 +376,27 @@ export async function handlePhoto(input: {
  * عمر, 08/12/2026: « اللوحة 280 على 122 » typed while his photo was read, and
  * the plan came on 278 × 208. Before the photo only a size typed alone counts
  * (ismailamhih96, 05/12/2026: « 120x244 »): « عندي دولاب 250 على 180 » is a
- * piece of furniture, never the panel.
+ * piece of furniture, never the panel. A message since the photo that may give
+ * a panel the rule misses is asked of the model, when there is one (askModel);
+ * one before the photo never is.
  */
-export async function typedPanel(db: SupabaseClient, waId: string, photoAt: Date): Promise<ReadSheet | null> {
+export async function typedPanel(
+  db: SupabaseClient,
+  waId: string,
+  photoAt: Date,
+  askModel?: AskPanel,
+): Promise<ReadSheet | null> {
   try {
     const texts = await inboundTextsSince(db, waId, new Date(photoAt.getTime() - TYPED_PANEL_WINDOW_MS));
     const sinceThePhoto = photoAt.getTime() - CLOCK_SKEW_MS;
     for (const { text, at } of [...texts].reverse()) {
-      const panel = at.getTime() >= sinceThePhoto ? panelSizeInMessage(text) : panelSizeAlone(text);
+      const since = at.getTime() >= sinceThePhoto;
+      const panel = since ? panelSizeInMessage(text) : panelSizeAlone(text);
       if (panel) return panel;
+      if (since && askModel && mightBePanel(text)) {
+        const asked = await askModel(text);
+        if (asked) return asked;
+      }
     }
   } catch (error) {
     console.error('[whatsapp] typed panel lookup failed', describe(error));

@@ -78,6 +78,8 @@ function resetState() {
     panelCalls: [],
     panelOutcome: 'fallback',
     panelSize: null,
+    askPanelCalls: [],
+    askPanelResult: null,
     order: [],
     readWait: 'none',
     readWaitCalls: [],
@@ -258,6 +260,16 @@ stubModule('@/lib/whatsapp/panel-change', {
     return state.panelOutcome;
   },
   panelSizeInMessage: () => state.panelSize,
+});
+// Never the real model in these tests.
+const askPanelSize = async (input) => {
+  state.askPanelCalls.push(input);
+  return state.askPanelResult;
+};
+stubModule('@/lib/whatsapp/panel-model', {
+  askPanelSize,
+  panelAsker: (config) =>
+    config.openrouterKey ? (text) => askPanelSize({ text, apiKey: config.openrouterKey, model: config.model }) : undefined,
 });
 stubModule('@/lib/whatsapp/assistant', {
   HISTORY_MESSAGES: 10,
@@ -1999,6 +2011,34 @@ test('a panel typed while a photo is read: told it is noted, nothing else answer
     assert.equal(state.panelCalls.length, 0);
     assert.equal(state.typedCalls.length, 0);
     assert.equal(state.assistantCalls.length, 0);
+  });
+});
+
+// askorelhsn, 13/12/2026: « 210 280 » typed while his photo was read got no answer.
+test('a panel the rule misses while a photo is read: the model finds it, told it is noted', async () => {
+  resetState();
+  greetedFr();
+  state.contacts.get(WA_ID).lang = 'ar';
+  state.readWait = 'running';
+  state.askPanelResult = { height: 280, width: 210 };
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.p5m', WA_ID, 'طول 280 عرض 210')])));
+    assert.deepEqual(state.askPanelCalls.map((call) => [call.text, call.apiKey]), [['طول 280 عرض 210', 'sk-or-real-key']]);
+    assert.deepEqual(state.sent.map((m) => m.body), [panelNoted('ar', { height: 280, width: 210 })]);
+    assert.equal(state.assistantCalls.length, 0);
+  });
+});
+
+test('after a plan the panel change can ask the model; a question with no number never asks it', async () => {
+  resetState();
+  greetedFr();
+  state.readWait = 'none';
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.p5n', WA_ID, 'شحال الثمن؟')])));
+    assert.equal(typeof state.panelCalls[0].askModel, 'function');
+    assert.equal(state.askPanelCalls.length, 0);
   });
 });
 
