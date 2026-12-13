@@ -16,7 +16,7 @@ import { BankTransferDetails, WalletPaymentDetails, type BankTransferDetailsData
 import { checkoutErrorKey, creditPackLabelKeys } from '@/i18n/domain';
 import { LEGAL_DOCS, LEGAL_ROUTES } from '@/lib/legal';
 import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, TYPED_LISTS_PER_CREDIT, VISION_CREDIT_COST } from '@/lib/billing/policy';
-import { RIB_SHOWN } from '@/lib/billing/payment-methods';
+import { RIB_SHOWN, cardOffered } from '@/lib/billing/payment-methods';
 import { packPriceCurrency, purchaseIntentFromQuery, signInToBuyHref } from '@/lib/billing/purchase-intent';
 
 /** Payment providers are proper nouns, so they are interpolated, not translated. */
@@ -55,8 +55,9 @@ export default function CreditsPage() {
   const [euroCard, setEuroCard] = useState(false);
   const [providerKnown, setProviderKnown] = useState(false);
   // The owner's switch (CARD_PAYMENT_SHOWN in Vercel), sent by the server: the
-  // card stays hidden until it says so, and if it cannot be asked.
-  const [cardShown, setCardShown] = useState(false);
+  // card stays hidden until it says so, and if it cannot be asked. Accounts
+  // outside the dirham get the card anyway (cardOffered, below).
+  const [cardSwitch, setCardSwitch] = useState(false);
   const { currency } = useCurrency();
 
   const packs = PACK_IDS.map((id) => CREDIT_PACKS[id]);
@@ -70,7 +71,7 @@ export default function CreditsPage() {
         const data = await res.json();
         if (!cancelled && (data?.provider === 'creem' || data?.provider === 'stripe')) setCardProvider(data.provider);
         if (!cancelled) setEuroCard(data?.euroCard === true);
-        if (!cancelled) setCardShown(data?.cardShown === true);
+        if (!cancelled) setCardSwitch(data?.cardShown === true);
       } catch { /* the cards keep their account-currency price */ } finally {
         if (!cancelled) setProviderKnown(true);
       }
@@ -225,12 +226,21 @@ export default function CreditsPage() {
     }
   };
 
+  // The currency the packs are priced in (packPriceCurrency). Null until both
+  // answers are in, so no price flips on screen.
+  const shownCurrency: AppCurrency | null =
+    currency === null || !providerKnown ? null : packPriceCurrency(currency, euroCard);
+  // The switch for dirham accounts; the card always for the others, who have
+  // no other way to pay (src/lib/billing/payment-methods.ts).
+  const cardShown = cardOffered(cardSwitch, shownCurrency, cardProvider);
+
   // Back from the sign-in with the pack chosen before it (?pack=…): its
   // payment opens on its own, once. Only for a signed-in buyer, so the same
-  // address received as a link shows the pack list and opens nothing.
+  // address received as a link shows the pack list and opens nothing. It
+  // waits for the account currency too: that decides whether the card is offered.
   const resumedPurchase = useRef(false);
   useEffect(() => {
-    if (resumedPurchase.current || !providerKnown) return;
+    if (resumedPurchase.current || !providerKnown || shownCurrency === null) return;
     const intent = purchaseIntentFromQuery(window.location.search);
     if (!intent) return;
     resumedPurchase.current = true;
@@ -252,12 +262,8 @@ export default function CreditsPage() {
     })();
     // The two handlers are recreated on every render; the ref makes this run once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [providerKnown, cardShown]);
+  }, [providerKnown, shownCurrency, cardShown]);
 
-  // The currency the packs are priced in (packPriceCurrency). Null until both
-  // answers are in, so no price flips on screen.
-  const shownCurrency: AppCurrency | null =
-    currency === null || !providerKnown ? null : packPriceCurrency(currency, euroCard);
   // A dirham account pays by card through Creem in dollars: that price is
   // shown under the button. Other accounts are charged the price on the card.
   const cardCurrency = shownCurrency ? cardCurrencyFor(shownCurrency, euroCard) : 'USD';

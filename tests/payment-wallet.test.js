@@ -71,7 +71,8 @@ test('the card follows CARD_PAYMENT_SHOWN: on only for "true", hidden when unset
   const route = fs.readFileSync(path.resolve('src/app/api/credits/checkout/route.ts'), 'utf8');
   assert.match(route, /cardPaymentShown\(process\.env\.CARD_PAYMENT_SHOWN\)/);
   assert.match(route, /NextResponse\.json\(\{ provider, euroCard, cardShown \}\)/);
-  assert.match(page, /setCardShown\(data\?\.cardShown === true\)/);
+  assert.match(page, /setCardSwitch\(data\?\.cardShown === true\)/);
+  assert.match(page, /const cardShown = cardOffered\(cardSwitch, shownCurrency, cardProvider\);/);
   // The pack button opens the card checkout, or the Cash Plus order with the card off,
   // and waits for the server's answer before it can be pressed.
   assert.match(page, /onClick=\{\(\) => \(cardShown \? handleCheckout\(p\.id\) : handleManualOrder\(p\.id\)\)\}/);
@@ -85,6 +86,23 @@ test('the card follows CARD_PAYMENT_SHOWN: on only for "true", hidden when unset
   const gated = page.match(/\{RIB_SHOWN && bankDetails && <BankTransferDetails bank=/g) || [];
   assert.equal(ribs.length, 2);
   assert.equal(gated.length, ribs.length);
+});
+
+// 13/12/2026 (user decision): a Gulf or European visitor cannot pay in Cash
+// Plus or by transfer to a Moroccan account, so the card is offered to every
+// account outside the dirham, even with the switch off.
+test('an account outside the dirham always gets the card through Creem; a dirham account follows the switch', () => {
+  for (const currency of ['USD', 'EUR']) {
+    assert.equal(methods.cardOffered(false, currency, 'creem'), true, currency);
+    assert.equal(methods.cardOffered(true, currency, 'creem'), true, currency);
+  }
+  assert.equal(methods.cardOffered(false, 'MAD', 'creem'), false);
+  assert.equal(methods.cardOffered(true, 'MAD', 'creem'), true);
+  // Not before the account currency is known, and not through Stripe (dirhams only)
+  // or without a card provider.
+  assert.equal(methods.cardOffered(false, null, 'creem'), false);
+  assert.equal(methods.cardOffered(false, 'USD', 'stripe'), false);
+  assert.equal(methods.cardOffered(false, 'USD', null), false);
 });
 
 test('the wallet number is the customer line, copied without spaces', () => {

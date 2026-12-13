@@ -71,8 +71,9 @@ test('the purchase page opens the chosen pack once, for a signed-in buyer only',
   const page = read('src/app/(site)/credits/page.tsx');
   const from = page.indexOf('const resumedPurchase = useRef(false);');
   assert.ok(from > 0, 'the resume is guarded by a ref');
-  const effect = page.slice(from, page.indexOf('}, [providerKnown, cardShown]);', from));
-  assert.match(effect, /if \(resumedPurchase\.current \|\| !providerKnown\) return;/);
+  const effect = page.slice(from, page.indexOf('}, [providerKnown, shownCurrency, cardShown]);', from));
+  // It waits for the account currency: that decides whether the card is offered.
+  assert.match(effect, /if \(resumedPurchase\.current \|\| !providerKnown \|\| shownCurrency === null\) return;/);
   assert.match(effect, /purchaseIntentFromQuery\(window\.location\.search\)/);
   // The address forgets the pack before anything opens: a reload or the Back
   // button from the card page must not start a second order.
