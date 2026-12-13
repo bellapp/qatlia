@@ -11,6 +11,7 @@ import { browserSignupMetadata, loadAcquisition, withAcquisitionTags } from '@/l
 import { ReferralCodeField, referralSignupMetadata } from '@/components/ReferralCodeField';
 import { CHROME_HANDOFF_MS, PHOTO_CODE_SESSION_KEY, chromeHandoff, socialAppGoogleHandoff } from '@/lib/open-in-chrome';
 import { isStoreAppDocument } from '@/lib/store-app';
+import { trackEmailSignUp, trackGoogleStart } from '@/lib/analytics-client';
 
 /**
  * In Facebook's or Instagram's browser, what to do before Google sign-in, which
@@ -38,9 +39,10 @@ export function socialAppGoogleHandoffHere(): ReturnType<typeof socialAppGoogleH
  * Returns false when the browser is not one of those, and the caller signs in
  * with Google as usual.
  */
-export function handleSocialAppGoogle(done: (refused: boolean) => void): boolean {
+export function handleSocialAppGoogle(done: (refused: boolean) => void, surface: 'modal' | 'login' = 'modal'): boolean {
   const social = socialAppGoogleHandoffHere();
   if (!social) return false;
+  trackGoogleStart(social.kind, surface);
   if (social.kind === 'blocked') {
     done(true);
     return true;
@@ -284,6 +286,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     // wait, Chrome did not open, and the sign-in goes on here as before.
     const chrome = chromeHandoffHere();
     if (chrome) {
+      trackGoogleStart('whatsapp_chrome', 'modal');
       window.location.href = chrome;
       setTimeout(() => {
         if (document.visibilityState === 'visible') void signInWithGoogle();
@@ -291,6 +294,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }, CHROME_HANDOFF_MS);
       return;
     }
+    trackGoogleStart('direct', 'modal');
     void signInWithGoogle();
   };
 
@@ -338,6 +342,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           setIsLogin(true);
           return;
         }
+        trackEmailSignUp('modal', data.session !== null);
         // Email confirmation is on: the account exists but nobody is signed
         // in yet. Say so instead of closing as if it had worked.
         if (!data.session) {

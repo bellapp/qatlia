@@ -131,6 +131,8 @@ function loadAuthErrorMapper() {
     '@/lib/store-app': loadTsModule(path.join(PROJECT_ROOT, 'src/lib/store-app.ts')),
     // The friend's code on the sign-up form: a component, and the user_metadata it adds.
     '@/components/ReferralCodeField': { ReferralCodeField: () => null, referralSignupMetadata: () => ({}) },
+    // Audience measurement (PostHog): nothing to measure here.
+    '@/lib/analytics-client': { trackGoogleStart: () => {}, trackEmailSignUp: () => {} },
   };
   const mod = new Module.Module(AUTH_MODAL_PATH, module);
   mod.filename = AUTH_MODAL_PATH;

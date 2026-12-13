@@ -144,7 +144,8 @@ export const legalEn: LegalCatalog = {
           '- To process payments and keep our accounts (legal obligation).\n' +
           '- To protect the service against fraud and abuse (legitimate interest).\n' +
           '- To answer your support requests.\n' +
-          '- To link your account to your WhatsApp conversation, so we can answer you and follow up on your request (legitimate interest).\n\n' +
+          '- To link your account to your WhatsApp conversation, so we can answer you and follow up on your request (legitimate interest).\n' +
+          '- To measure the site’s audience: where visits come from and at which step visitors stop before creating an account, so we can improve our pages (legitimate interest).\n\n' +
           'We do not sell your data, we show no advertising and we do not use your projects to train an AI model.',
       },
       s4: {
@@ -156,19 +157,21 @@ export const legalEn: LegalCatalog = {
           '- OpenRouter, which passes your photos to the AI model that reads them (currently Google Gemini);\n' +
           '- Google: signing in with a Google account, if you choose it;\n' +
           '- Creem: card payments, as authorized reseller;\n' +
-          '- WhatsApp and YCloud, our WhatsApp provider, and our email service: conversations with our assistant and with support.\n\n' +
+          '- WhatsApp and YCloud, our WhatsApp provider, and our email service: conversations with our assistant and with support;\n' +
+          '- PostHog, hosted in the European Union: audience measurement for the site. On the public and sign-up pages it also records how the visit unfolds (scrolling, clicks), never what you type into the fields.\n\n' +
           'These providers are located outside Morocco (European Union, United States), so your data is transferred there, under the contractual safeguards they offer.',
       },
       s5: {
         title: 'Cookies and local storage',
         body:
-          'QatliA only uses the cookies and local storage it needs to work:\n' +
+          'QatliA uses the cookies and local storage it needs to work:\n' +
           '- session cookies, to keep you signed in;\n' +
           '- your language, theme and display unit;\n' +
           '- your company details for quotes, kept in your browser only;\n' +
           '- where your first visit came from (for instance a link received on WhatsApp), kept for 30 days and then saved with your account if you sign up;\n' +
           '- the referral code of a link received from a friend, kept for 30 days at most, while you create your account.\n\n' +
-          'No advertising or audience-measurement cookies. The Creem payment page uses its own cookies.',
+          'For audience measurement, PostHog keeps a visit identifier in the open tab only (session storage, erased when the tab closes), with no cookie. Once you are signed in, that identifier is linked to your account by its internal id, never by your email.\n\n' +
+          'No advertising cookies. The Creem payment page uses its own cookies.',
       },
       s6: {
         title: 'How long we keep it',
