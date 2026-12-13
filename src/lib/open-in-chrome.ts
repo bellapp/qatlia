@@ -1,5 +1,7 @@
 /**
- * Google sign-in from WhatsApp's own browser (owner, 27/11/2026). A plan link
+ * Google sign-in from an app's own browser.
+ *
+ * WhatsApp (owner, 27/11/2026). A plan link
  * the bot sends opens in WhatsApp's in-app browser, which does not share the
  * phone's Google accounts: Google asks for an address and a password the
  * artisan often does not know, and may refuse an embedded browser outright.
@@ -43,6 +45,31 @@ export function chromeIntentUrl(pageUrl: string): string | null {
   }
   if (url.protocol !== 'https:') return null;
   return `intent://${url.host}${url.pathname}${url.search}#Intent;scheme=https;package=${CHROME_PACKAGE};end`;
+}
+
+/**
+ * Facebook's, Messenger's or Instagram's own browser, on Android or iPhone.
+ * Google refuses to sign anyone in there (« disallowed_useragent »): on the
+ * Gulf boost (12/12/2026), 2 Google sign-ins started from it, none came back.
+ */
+export function isSocialAppBrowser(userAgent: string): boolean {
+  return /FBAN|FBAV|FB_IAB|FBIOS|Instagram/i.test(userAgent);
+}
+
+/**
+ * Before Google sign-in in Facebook's or Instagram's browser: on Android, the
+ * link that reopens this same page in Chrome ('chrome'); on an iPhone, where no
+ * link can open Safari, nothing to try ('blocked'). Null anywhere else, and in
+ * the Play Store app, whose sign-in stays in the app.
+ */
+export function socialAppGoogleHandoff(input: {
+  userAgent: string;
+  pageUrl: string;
+  storeApp: boolean;
+}): { kind: 'chrome'; url: string } | { kind: 'blocked' } | null {
+  if (input.storeApp || !isSocialAppBrowser(input.userAgent)) return null;
+  const url = /Android/i.test(input.userAgent) ? chromeIntentUrl(input.pageUrl) : null;
+  return url ? { kind: 'chrome', url } : { kind: 'blocked' };
 }
 
 /**

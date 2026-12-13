@@ -15,9 +15,11 @@ const SURFACES = ['src/components/AuthModal.tsx', 'src/app/(site)/auth/login/pag
 for (const file of SURFACES) {
   const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
 
+  // Except in Facebook's or Instagram's browser, where Google refuses every
+  // sign-in (13/12/2026): the form is shown there (tests/social-app-browser.test.js).
   test(`${file}: the email form is folded on sign-up and shown on sign-in`, () => {
-    assert.match(source, /const showEmailForm = isLogin \|\| emailOpen;/);
-    assert.match(source, /useState\(false\);\s*\r?\n\s*const showEmailForm/);
+    assert.match(source, /const showEmailForm = isLogin \|\| emailOpen \|\| inSocialApp;/);
+    assert.match(source, /const \[emailOpen, setEmailOpen\] = useState\(false\);/);
     assert.match(source, /\{showEmailForm && \(\s*\r?\n\s*<form onSubmit=\{handleAuth\}/);
     assert.match(source, /\{!showEmailForm && \(/);
     assert.match(source, /onClick=\{\(\) => setEmailOpen\(true\)\}/);
@@ -31,7 +33,7 @@ for (const file of SURFACES) {
     const button = source.slice(google, source.indexOf('</button>', google));
     assert.match(button, /border-brand-400/);
     assert.match(button, /font-black text-base/);
-    assert.match(source, /\{!isLogin && <p[^>]*>\{t\('auth\.googleHint'\)\}<\/p>\}/);
+    assert.match(source, /\{!isLogin && !inSocialApp && <p[^>]*>\{t\('auth\.googleHint'\)\}<\/p>\}/);
   });
 }
 

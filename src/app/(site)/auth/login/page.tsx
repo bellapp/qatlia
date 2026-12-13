@@ -7,7 +7,7 @@ import { ArrowRight, Lock, Mail, User, Eye, EyeOff, Gift, ShieldCheck, Scissors 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { QatlIALogo } from '@/components/QatlIALogo';
 import { LocaleSwitcher, useLocale } from '@/components/LocaleProvider';
-import { authErrorKey, isExistingAccount } from '@/components/AuthModal';
+import { authErrorKey, handleSocialAppGoogle, isExistingAccount, useInSocialAppBrowser } from '@/components/AuthModal';
 import type { TranslationKey } from '@/i18n';
 import { SIGNUP_FREE_CREDITS } from '@/lib/billing/policy';
 import { browserSignupMetadata } from '@/lib/acquisition';
@@ -48,7 +48,9 @@ function AuthForm() {
   // Sign-up leads with Google (no password, no email to confirm); the email
   // form stays folded until asked for. Sign-in shows it, as in AuthModal.
   const [emailOpen, setEmailOpen] = useState(false);
-  const showEmailForm = isLogin || emailOpen;
+  // Facebook's or Instagram's browser: Google refuses there, the email form is the way in.
+  const inSocialApp = useInSocialAppBrowser();
+  const showEmailForm = isLogin || emailOpen || inSocialApp;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -126,6 +128,12 @@ function AuthForm() {
   const handleOAuthGoogle = async () => {
     setOauthLoading(true);
     setErrorMsg(null);
+    // Facebook's or Instagram's browser: Google refuses, Chrome is tried on Android.
+    const social = handleSocialAppGoogle((refused) => {
+      if (refused) setErrorMsg(t('auth.inAppBrowser'));
+      setOauthLoading(false);
+    });
+    if (social) return;
     const supabase = createClient();
     try {
       const origin = typeof window !== 'undefined' ? window.location.origin : 'https://qatlia.vercel.app';
@@ -267,6 +275,10 @@ function AuthForm() {
             <div role="status" className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-medium">{successMsg}</div>
           )}
 
+          {inSocialApp && errorMsg !== t('auth.inAppBrowser') && (
+            <p role="note" className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs font-medium">{t('auth.inAppBrowser')}</p>
+          )}
+
           <button
             type="button"
             onClick={handleOAuthGoogle}
@@ -277,7 +289,7 @@ function AuthForm() {
             <GoogleMark />
             {oauthLoading ? t('auth.googleRedirect') : t('auth.google')}
           </button>
-          {!isLogin && <p className="-mt-3 text-center text-xs text-slate-600 dark:text-slate-400">{t('auth.googleHint')}</p>}
+          {!isLogin && !inSocialApp && <p className="-mt-3 text-center text-xs text-slate-600 dark:text-slate-400">{t('auth.googleHint')}</p>}
 
           {/* A friend's code rides on both the Google button and the email form. */}
           {!isLogin && <ReferralCodeField />}

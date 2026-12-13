@@ -7,10 +7,57 @@ import { QatlIALogo } from '@/components/QatlIALogo';
 import { useLocale } from '@/components/LocaleProvider';
 import type { TranslationKey } from '@/i18n';
 import { SIGNUP_FREE_CREDITS } from '@/lib/billing/policy';
-import { browserSignupMetadata } from '@/lib/acquisition';
+import { browserSignupMetadata, loadAcquisition, withAcquisitionTags } from '@/lib/acquisition';
 import { ReferralCodeField, referralSignupMetadata } from '@/components/ReferralCodeField';
-import { CHROME_HANDOFF_MS, PHOTO_CODE_SESSION_KEY, chromeHandoff } from '@/lib/open-in-chrome';
+import { CHROME_HANDOFF_MS, PHOTO_CODE_SESSION_KEY, chromeHandoff, socialAppGoogleHandoff } from '@/lib/open-in-chrome';
 import { isStoreAppDocument } from '@/lib/store-app';
+
+/**
+ * In Facebook's or Instagram's browser, what to do before Google sign-in, which
+ * Google refuses there (see src/lib/open-in-chrome.ts). Null anywhere else.
+ * Shared with /auth/login.
+ */
+export function socialAppGoogleHandoffHere(): ReturnType<typeof socialAppGoogleHandoff> {
+  try {
+    return socialAppGoogleHandoff({
+      userAgent: navigator.userAgent,
+      // The ad's tags were taken off the address once saved here: Chrome, which
+      // cannot read this browser's storage, gets them back in the link.
+      pageUrl: withAcquisitionTags(window.location.href, loadAcquisition(window.localStorage, Date.now())?.tags),
+      storeApp: isStoreAppDocument(),
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Google sign-in in Facebook's or Instagram's browser: Chrome is tried on
+ * Android; still on screen after the wait (or on an iPhone), the visitor is
+ * told to use their email (`done(true)`); gone to Chrome, `done(false)`.
+ * Returns false when the browser is not one of those, and the caller signs in
+ * with Google as usual.
+ */
+export function handleSocialAppGoogle(done: (refused: boolean) => void): boolean {
+  const social = socialAppGoogleHandoffHere();
+  if (!social) return false;
+  if (social.kind === 'blocked') {
+    done(true);
+    return true;
+  }
+  window.location.href = social.url;
+  setTimeout(() => done(document.visibilityState === 'visible'), CHROME_HANDOFF_MS);
+  return true;
+}
+
+/** Whether this page is in Facebook's or Instagram's browser; false until mounted (server render). */
+export function useInSocialAppBrowser(): boolean {
+  const [inSocialApp, setInSocialApp] = useState(false);
+  useEffect(() => {
+    setInSocialApp(socialAppGoogleHandoffHere() !== null);
+  }, []);
+  return inSocialApp;
+}
 
 /** The Chrome link to open before Google sign-in, or null (see src/lib/open-in-chrome.ts). */
 function chromeHandoffHere(): string | null {
@@ -162,7 +209,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
    * Signing in shows the form, for the accounts made with an email.
    */
   const [emailOpen, setEmailOpen] = useState(false);
-  const showEmailForm = isLogin || emailOpen;
+  /** Facebook's or Instagram's browser: Google refuses there, the email form is the way in. Known after mount. */
+  const inSocialApp = useInSocialAppBrowser();
+  const showEmailForm = isLogin || emailOpen || inSocialApp;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -224,6 +273,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleOAuthGoogle = () => {
     setOauthLoading(true);
     setErrorMsg(null);
+    // Facebook's or Instagram's browser: Google refuses, Chrome is tried on Android.
+    const social = handleSocialAppGoogle((refused) => {
+      if (refused) setErrorMsg(t('auth.inAppBrowser'));
+      setOauthLoading(false);
+    });
+    if (social) return;
     // In WhatsApp's browser on Android, Google lists none of the phone's
     // accounts: the plan opens in Chrome first. Still on screen after the
     // wait, Chrome did not open, and the sign-in goes on here as before.
@@ -336,6 +391,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div role="status" className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs">{infoMsg}</div>
         )}
 
+        {inSocialApp && errorMsg !== t('auth.inAppBrowser') && (
+          <p role="note" className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs">{t('auth.inAppBrowser')}</p>
+        )}
+
         <button
           type="button"
           onClick={handleOAuthGoogle}
@@ -345,7 +404,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <GoogleMark />
           {oauthLoading ? t('auth.googleRedirect') : t('auth.google')}
         </button>
-        {!isLogin && <p className="-mt-3 text-center text-xs text-slate-600 dark:text-slate-400">{t('auth.googleHint')}</p>}
+        {!isLogin && !inSocialApp && <p className="-mt-3 text-center text-xs text-slate-600 dark:text-slate-400">{t('auth.googleHint')}</p>}
 
         {/* A friend's code rides on both the Google button and the email form. */}
         {!isLogin && <ReferralCodeField />}
