@@ -7,7 +7,9 @@ import { StoreAppGuard } from '@/components/StoreAppGuard';
 import { LocaleProvider } from '@/components/LocaleProvider';
 import { WhatsAppFloating } from '@/components/WhatsAppContact';
 import { ReferralAutoAttach } from '@/components/ReferralAutoAttach';
+import { AnalyticsTracker } from '@/components/AnalyticsTracker';
 import { recordBrowserVisit, withoutTracking } from '@/lib/acquisition';
+import { ANALYTICS_WAIT_MS, startAnalytics } from '@/lib/analytics-client';
 import type { Locale } from '@/i18n';
 
 export function ClientShell({ children, pinnedLocale }: { children: React.ReactNode; pinnedLocale?: Locale }) {
@@ -17,18 +19,29 @@ export function ClientShell({ children, pinnedLocale }: { children: React.ReactN
   useEffect(() => {
     recordBrowserVisit(window.location.search);
     const clean = withoutTracking(window.location.pathname, window.location.search, window.location.hash);
-    if (clean === null) return;
-    // One tick later: the App Router patches replaceState in its own effect,
-    // which runs after this one. With a null state it then keeps its internal
-    // history state and moves its own URL too, so the tags do not come back.
-    const timer = window.setTimeout(() => {
-      try {
-        window.history.replaceState(null, '', clean);
-      } catch {
-        // The address keeps its tags; nothing else depends on them.
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
+    let cancelled = false;
+    let timer: number | undefined;
+    // PostHog sends the first page view with the tags still in the address
+    // (src/lib/analytics-client.ts); they leave it once that is done, or after
+    // ANALYTICS_WAIT_MS if PostHog is slow to load.
+    const waited = new Promise<void>((resolve) => window.setTimeout(resolve, ANALYTICS_WAIT_MS));
+    void Promise.race([startAnalytics(), waited]).then(() => {
+      if (cancelled || clean === null) return;
+      // One tick later: the App Router patches replaceState in its own effect,
+      // which runs after this one. With a null state it then keeps its internal
+      // history state and moves its own URL too, so the tags do not come back.
+      timer = window.setTimeout(() => {
+        try {
+          window.history.replaceState(null, '', clean);
+        } catch {
+          // The address keeps its tags; nothing else depends on them.
+        }
+      }, 0);
+    });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, []);
 
   return (
@@ -38,6 +51,8 @@ export function ClientShell({ children, pinnedLocale }: { children: React.ReactN
           <StoreAppGuard>{children}</StoreAppGuard>
           {/* Attaches the account to its parrain while a referral link's code is kept here. */}
           <ReferralAutoAttach />
+          {/* Audience measurement (PostHog): page changes and the signed-in account. */}
+          <AnalyticsTracker />
           {/* The WhatsApp button, on the pages where it covers nothing (src/lib/whatsapp/site-contact.ts). */}
           <WhatsAppFloating />
         </PwaShell>

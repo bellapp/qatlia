@@ -11,6 +11,7 @@ import { authErrorKey, handleSocialAppGoogle, isExistingAccount, useInSocialAppB
 import type { TranslationKey } from '@/i18n';
 import { SIGNUP_FREE_CREDITS } from '@/lib/billing/policy';
 import { browserSignupMetadata } from '@/lib/acquisition';
+import { trackEmailSignUp, trackGoogleStart } from '@/lib/analytics-client';
 import { ReferralCodeField, referralSignupMetadata } from '@/components/ReferralCodeField';
 import { useCurrency } from '@/components/currency-store';
 import { CREDIT_PACKS, formatPrice, packPrice } from '@/lib/billing/catalog';
@@ -132,8 +133,9 @@ function AuthForm() {
     const social = handleSocialAppGoogle((refused) => {
       if (refused) setErrorMsg(t('auth.inAppBrowser'));
       setOauthLoading(false);
-    });
+    }, 'login');
     if (social) return;
+    trackGoogleStart('direct', 'login');
     const supabase = createClient();
     try {
       const origin = typeof window !== 'undefined' ? window.location.origin : 'https://qatlia.vercel.app';
@@ -178,9 +180,11 @@ function AuthForm() {
           setErrorMsg(t('auth.errors.alreadyRegistered'));
           setIsLogin(true);
         } else if (data.session) {
+          trackEmailSignUp('login', true);
           router.push(redirectTo);
           router.refresh();
         } else {
+          trackEmailSignUp('login', false);
           setSuccessMsg(t('loginPage.signupPending'));
           setIsLogin(true);
         }

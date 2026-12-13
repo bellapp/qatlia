@@ -154,7 +154,8 @@ export const legalFr = {
           '- Traiter les paiements et tenir notre comptabilité (obligation légale).\n' +
           '- Protéger le service contre la fraude et les abus (intérêt légitime).\n' +
           '- Répondre à vos demandes de support.\n' +
-          '- Relier votre compte à votre conversation WhatsApp, pour vous répondre et suivre votre demande (intérêt légitime).\n\n' +
+          '- Relier votre compte à votre conversation WhatsApp, pour vous répondre et suivre votre demande (intérêt légitime).\n' +
+          '- Mesurer l’audience du site : d’où viennent les visites et à quelle étape les visiteurs s’arrêtent avant de créer un compte, pour améliorer nos pages (intérêt légitime).\n\n' +
           'Nous ne vendons pas vos données, nous n’affichons pas de publicité et nous n’utilisons pas vos projets pour entraîner un modèle d’intelligence artificielle.',
       },
       s4: {
@@ -166,19 +167,21 @@ export const legalFr = {
           '- OpenRouter, qui transmet vos photos au modèle d’intelligence artificielle chargé de les lire (actuellement Google Gemini) ;\n' +
           '- Google : connexion avec un compte Google, si vous la choisissez ;\n' +
           '- Creem : paiements par carte, en tant que revendeur officiel ;\n' +
-          '- WhatsApp et YCloud, notre fournisseur WhatsApp, ainsi que notre messagerie e-mail : échanges avec notre assistant et le support.\n\n' +
+          '- WhatsApp et YCloud, notre fournisseur WhatsApp, ainsi que notre messagerie e-mail : échanges avec notre assistant et le support ;\n' +
+          '- PostHog, hébergé dans l’Union européenne : mesure d’audience du site. Sur les pages publiques et d’inscription, il enregistre aussi le déroulé de la visite (défilement, clics), sans jamais enregistrer ce que vous tapez dans les champs.\n\n' +
           'Ces prestataires sont situés en dehors du Maroc (Union européenne, États-Unis). Vos données y sont donc transférées, avec les garanties contractuelles qu’ils proposent.',
       },
       s5: {
         title: 'Cookies et stockage local',
         body:
-          'QatliA n’utilise que des cookies et un stockage local nécessaires à son fonctionnement :\n' +
+          'QatliA utilise les cookies et le stockage local nécessaires à son fonctionnement :\n' +
           '- cookies de session, pour vous garder connecté ;\n' +
           '- votre langue, votre thème et votre unité d’affichage ;\n' +
           '- les coordonnées de votre entreprise pour les devis, gardées dans votre navigateur seulement ;\n' +
           '- la provenance de votre première visite (par exemple un lien reçu sur WhatsApp), gardée 30 jours puis enregistrée avec votre compte si vous vous inscrivez ;\n' +
           '- le code de parrainage d’un lien reçu d’un ami, gardé 30 jours au plus, le temps de créer votre compte.\n\n' +
-          'Aucun cookie publicitaire ni de mesure d’audience. La page de paiement Creem utilise ses propres cookies.',
+          'Pour la mesure d’audience, PostHog garde un identifiant de visite dans l’onglet ouvert seulement (stockage de session, effacé à sa fermeture), sans cookie. Une fois connecté, cet identifiant est relié à votre compte par son identifiant interne, jamais par votre e-mail.\n\n' +
+          'Aucun cookie publicitaire. La page de paiement Creem utilise ses propres cookies.',
       },
       s6: {
         title: 'Durée de conservation',
