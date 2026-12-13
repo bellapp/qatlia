@@ -775,6 +775,7 @@ export const en: Catalog = {
     googleHint: 'One tap, no password, no email to confirm.',
     useEmail: 'Use my email address',
     googleError: 'Google sign-in failed',
+    inAppBrowser: 'You are inside Facebook or Instagram, where Google refuses to sign you in. Sign up with your email below, or open this page in Chrome or Safari (menu ⋯ → “Open in browser”).',
     genericError: 'Something went wrong',
     errors: {
       invalidCredentials: 'Wrong email or password.',

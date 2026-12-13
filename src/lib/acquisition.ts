@@ -100,6 +100,26 @@ export function rememberAcquisition(storage: StorageLike, search: string, now: n
 }
 
 /**
+ * A page URL carrying the remembered visit's tags again, for a page reopened in
+ * another browser (Chrome, from Facebook's browser: 13/12/2026), where this
+ * browser's storage is not. The page's own tags win; an unusable URL is kept as is.
+ */
+export function withAcquisitionTags(pageUrl: string, tags: Acquisition['tags'] | null | undefined): string {
+  if (!tags?.signup_source) return pageUrl;
+  let url: URL;
+  try {
+    url = new URL(pageUrl);
+  } catch {
+    return pageUrl;
+  }
+  for (const [param, key] of Object.entries(TAGS) as Array<[keyof typeof TAGS, MetadataKey]>) {
+    const value = tags[key];
+    if (value && !url.searchParams.has(param)) url.searchParams.set(param, value);
+  }
+  return url.toString();
+}
+
+/**
  * The URL to show once a visit is recorded: the same page without its utm
  * tags (other parameters and the hash kept), or null when it has none.
  */

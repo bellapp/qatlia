@@ -849,6 +849,8 @@ export const fr = {
     googleHint: 'En un clic, sans mot de passe ni e-mail à confirmer.',
     useEmail: 'Utiliser mon adresse e-mail',
     googleError: 'Erreur lors de la connexion Google',
+    /** Facebook's or Instagram's own browser, where Google refuses every sign-in. */
+    inAppBrowser: 'Vous êtes dans Facebook ou Instagram : Google y refuse la connexion. Inscrivez-vous avec votre e-mail ci-dessous, ou ouvrez cette page dans Chrome ou Safari (menu ⋯ → « Ouvrir dans le navigateur »).',
     genericError: 'Une erreur est survenue',
     /**
      * Customer-facing copy for the Supabase auth failures an artisan can
