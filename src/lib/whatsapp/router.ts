@@ -9,6 +9,7 @@
 import type { HandoffMode } from '@/lib/whatsapp/config';
 import { COPY, MENU_BUTTONS, PRICING_TRY, exampleCaption, greeting, inBothLangs, siteQuestion, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
 import type { InboundEvent } from '@/lib/whatsapp/payload';
+import { readPanelSize } from '@/lib/whatsapp/panel-size';
 import { isSiteMessage, isSiteReferral, typedBeyondSiteMessage } from '@/lib/whatsapp/site-contact';
 
 export const HANDOFF_HOURS = 24;
@@ -106,29 +107,15 @@ export function joinDashPairs(text: string): string {
   return text.replace(new RegExp(DASH_PAIR, 'g'), (pair) => pair.replace(new RegExp(DASH), 'x'));
 }
 
-// « اللوح 280 في 183 »: how the Saudi prospect said his panel (11/12/2026).
-const PANEL_WORD = /^(?:panneau|plaque|panel|بلاكة|بلاكا|اللوحة|لوحة|اللوح|لوح|البانو|بانو)\s*/i;
-// « 210-280 », « 280 فـ 210 » too (12/12/2026).
-const PANEL_PAIR = /^(\d{3,4}(?:[.,]\d+)?)\s*(?:x|×|\*|\/|-|–|ـ|\.{2,}|…|في|فـ?|على|و)\s*(\d{3,4}(?:[.,]\d+)?)$/i;
-
 /**
  * A whole panel's size typed alone (ismailamhih96, 05/12/2026: « 120x244 »,
- * his panel, then his pieces in the next message): one pair, in cm or mm, the
- * long side 240 to 310 cm and the short one 120 to 215 cm. Anything else (a
- * count, a second pair, a smaller pair) is not a panel.
+ * his panel, then his pieces in the next message; the Saudi prospect's « اللوح
+ * 280 في 183 », 11/12/2026): one pair, a panel word at most in front, whatever
+ * parts the two sizes. Anything else (a count, a second pair, a smaller pair)
+ * is not a panel. The rule is panel-size.ts's.
  */
 export function panelSizeAlone(text: string): { height: number; width: number } | null {
-  const match = PANEL_PAIR.exec(text.trim().replace(PANEL_WORD, ''));
-  if (!match) return null;
-  const cm = (raw: string) => {
-    const value = Number(raw.replace(',', '.'));
-    return value >= 1000 ? value / 10 : value;
-  };
-  const [a, b] = [cm(match[1]), cm(match[2])];
-  const height = Math.max(a, b);
-  const width = Math.min(a, b);
-  if (height < 240 || height > 310 || width < 120 || width > 215) return null;
-  return { height, width };
+  return readPanelSize(text, 'alone');
 }
 
 /** Arabic if any Arabic letter or darija in Latin letters, French if at least 3 Latin letters, otherwise null. */
