@@ -33,7 +33,7 @@ import { PROPOSAL_MAX_CHARS, piecesFromCarcasses, proposalText, usableCarcasses 
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { MAX_BOT_PIECES, planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
 import type { PlanCard } from '@/lib/whatsapp/send';
-import { countBotMessages, inboundTextsSince, recordOutbound } from '@/lib/whatsapp/store';
+import { countBotMessages, panelTextsSince, recordOutbound } from '@/lib/whatsapp/store';
 import { panelSizeInMessage } from '@/lib/whatsapp/panel-change';
 import { panelSizeAlone } from '@/lib/whatsapp/router';
 import { mightBePanel, type AskPanel } from '@/lib/whatsapp/panel-size';
@@ -378,7 +378,9 @@ export async function handlePhoto(input: {
  * (ismailamhih96, 05/12/2026: « 120x244 »): « عندي دولاب 250 على 180 » is a
  * piece of furniture, never the panel. A message since the photo that may give
  * a panel the rule misses is asked of the model, when there is one (askModel);
- * one before the photo never is.
+ * one before the photo never is. A panel the bot told the prospect it noted
+ * while the photo was read (the webhook asked the model) is the one planned
+ * on, read back from that message: the prospect was told so.
  */
 export async function typedPanel(
   db: SupabaseClient,
@@ -387,15 +389,24 @@ export async function typedPanel(
   askModel?: AskPanel,
 ): Promise<ReadSheet | null> {
   try {
-    const texts = await inboundTextsSince(db, waId, new Date(photoAt.getTime() - TYPED_PANEL_WINDOW_MS));
+    const texts = await panelTextsSince(db, waId, new Date(photoAt.getTime() - TYPED_PANEL_WINDOW_MS));
     const sinceThePhoto = photoAt.getTime() - CLOCK_SKEW_MS;
-    for (const { text, at } of [...texts].reverse()) {
+    let asked = false;
+    for (const { text, at, noted } of [...texts].reverse()) {
       const since = at.getTime() >= sinceThePhoto;
+      if (noted) {
+        const panel = since ? panelSizeInMessage(text) : null;
+        if (panel) return panel;
+        continue;
+      }
       const panel = since ? panelSizeInMessage(text) : panelSizeAlone(text);
       if (panel) return panel;
-      if (since && askModel && mightBePanel(text)) {
-        const asked = await askModel(text);
-        if (asked) return asked;
+      // One call at most, for the latest message: each may wait up to 4 s, after
+      // a read that may have used most of the webhook's 60 s.
+      if (since && askModel && !asked && mightBePanel(text)) {
+        asked = true;
+        const answer = await askModel(text);
+        if (answer) return answer;
       }
     }
   } catch (error) {

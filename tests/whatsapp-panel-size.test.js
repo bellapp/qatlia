@@ -75,10 +75,62 @@ test('panelInRange keeps the panel sizes only, longer side first', () => {
 });
 
 test('mightBePanel: one line, two or three numbers, no price, no piece with its count', () => {
-  for (const text of ['طول 280 عرض 210', 'deux mètres 80 et 210', '280 210']) {
+  for (const text of ['طول 280 عرض 210', 'deux mètres 80 et 210', '280 210', '280 cm x 210 cm']) {
     assert.equal(mightBePanel(text), true, text);
   }
   for (const text of ['280 210\n60 45', '180x60x2', '250/200 درهم', 'شحال الثمن؟', '280', '1 2 3 4']) {
+    assert.equal(mightBePanel(text), false, text);
+  }
+});
+
+// Final review, 13/12/2026: inputs no test covered.
+test('two small numbers typed alone are no panel (« 3 2 » is not 300 × 200)', () => {
+  for (const text of ['3 2', '2 3', '3x2', '2x3', '3/2', '3 فـ 2', '2.5 2', '3 1.5']) {
+    assert.equal(panelSizeAlone(text), null, text);
+    assert.equal(panelSizeInMessage(text), null, text);
+  }
+  assert.deepEqual(panelSizeAlone('2.80 2.10'), panel(280, 210));
+  assert.deepEqual(panelSizeAlone('2440x1220'), panel(244, 122));
+});
+
+test('a year is no size in millimetres (« 2026 280 »)', () => {
+  assert.equal(panelSizeAlone('2026 280'), null);
+  assert.equal(panelSizeInMessage('2026 280'), null);
+  assert.deepEqual(panelSizeInMessage('2800 2070'), panel(280, 207));
+});
+
+test('a thickness written beside the panel stays a thickness', () => {
+  for (const text of ['280x210 18mm', '280x210 18', 'mdf 18 280x210', '280x210 mdf 18', 'لوحة 280 على 210 18 مم']) {
+    assert.deepEqual(panelSizeInMessage(text), panel(280, 210), text);
+    assert.equal(mightBePanel(text), true, text);
+  }
+  assert.equal(panelSizeInMessage('280 210 4'), null);
+});
+
+test('a count before the pair, furniture, or a price is never the panel', () => {
+  for (const text of [
+    '4 بياسات 280 210',
+    '280 210 qte 2',
+    'عندي 2 دولابات 250 180',
+    'دولاب 250 180',
+    'باب 250 180',
+    '250 200 دراهم',
+    '250 200 dirham',
+    '250 200 dirhams',
+    '250 200 ريال',
+    'شحال 280 210',
+    '280 210 بشحال',
+  ]) {
+    assert.equal(panelSizeInMessage(text), null, text);
+  }
+  // A count of panels keeps the panel.
+  assert.deepEqual(panelSizeInMessage('3 لوحات 280 على 210'), panel(280, 210));
+  assert.deepEqual(panelSizeInMessage('2 panneaux 280x210'), panel(280, 210));
+  assert.deepEqual(panelSizeInMessage('2 بلايك 280x210'), panel(280, 210));
+});
+
+test('mightBePanel needs a size of a panel side: pieces, dates and phones are never asked', () => {
+  for (const text of ['60x45', '60 45', '80x40', '1 2', 'le 13/12', '0661 658338', 'دولاب 250 180', '250 200 دراهم']) {
     assert.equal(mightBePanel(text), false, text);
   }
 });

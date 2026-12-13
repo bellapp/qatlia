@@ -10,7 +10,7 @@ import type { PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
 import { pictureCheckMs, planCodeFromImageUrl } from '@/lib/whatsapp/plan-image';
 import { storePlanPicture } from '@/lib/whatsapp/plan-picture-store';
 import { sendButtons, sendPlanCard, sendText, type PlanCard } from '@/lib/whatsapp/send';
-import { SEND_FAILED_KIND, recordOutbound } from '@/lib/whatsapp/store';
+import { PANEL_NOTED_KIND, SEND_FAILED_KIND, recordOutbound } from '@/lib/whatsapp/store';
 
 /** A message carrying the advisor's number (redirect mode). */
 export const ADVISOR_LINK_KIND = 'redirect';
@@ -25,6 +25,7 @@ export type DeliverKind =
   | 'album_missing'
   | typeof ADVISOR_LINK_KIND
   | typeof ACK_NUDGE_KIND
+  | typeof PANEL_NOTED_KIND
   | PhotoMessageKind
   | 'drawing_proposal';
 

@@ -90,7 +90,7 @@ stubModule('@/lib/whatsapp/store', {
     state.claims.add(row.wamid);
     return true;
   },
-  inboundTextsSince: async (db, waId, since) => {
+  panelTextsSince: async (db, waId, since) => {
     state.textsCalls.push({ waId, since });
     if (state.textsError) throw state.textsError;
     return state.texts;
@@ -1201,5 +1201,36 @@ test('typed before the photo, or no model to ask: the default panel', async () =
   reset();
   state.texts = [said('طول 280 عرض 210', 10)];
   await run({}, 'ar');
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 278, width: 208 });
+});
+
+// Final review, 13/12/2026: the prospect told « panneau noté » must get the plan on it,
+// even when the photo's own call to the model fails (402, out of time).
+test('a panel the bot said it noted is the one planned on, without asking the model again', async () => {
+  reset();
+  const { panelNoted } = loadTsModule('src/lib/whatsapp/copy.ts');
+  state.texts = [said('طول 280 عرض 210', 10), { ...said(panelNoted('ar', { height: 280, width: 210 }), 14), noted: true }];
+  const calls = [];
+  await run({}, 'ar', () => 0, {
+    askPanel: async (text) => {
+      calls.push(text);
+      return null;
+    },
+  });
+  assert.equal(calls.length, 0);
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 280, width: 210 });
+});
+
+test('the model is asked once at most, for the latest message since the photo', async () => {
+  reset();
+  state.texts = [said('طول 280 عرض 210', 10), said('le grand 244 le petit 122', 20)];
+  const calls = [];
+  await run({}, 'ar', () => 0, {
+    askPanel: async (text) => {
+      calls.push(text);
+      return null;
+    },
+  });
+  assert.deepEqual(calls, ['le grand 244 le petit 122']);
   assert.deepEqual(state.completed[0].summary.sheet, { height: 278, width: 208 });
 });

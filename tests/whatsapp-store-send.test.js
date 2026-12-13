@@ -49,6 +49,7 @@ function fakeDb(respond) {
         eq(column, value) { query.filters.push(['eq', column, value]); return builder; },
         is(column, value) { query.filters.push(['is', column, value]); return builder; },
         neq(column, value) { query.filters.push(['neq', column, value]); return builder; },
+        in(column, values) { query.filters.push(['in', column, values]); return builder; },
         gte(column, value) { query.filters.push(['gte', column, value]); return builder; },
         gt(column, value) { query.filters.push(['gt', column, value]); return builder; },
         order(column, options) { query.orders.push([column, options]); return builder; },
@@ -379,32 +380,35 @@ test('inboundAfter is empty for a message not stored, and rethrows database erro
 });
 
 // عمر, 08/12/2026: his panel typed while his photo was read, then the plan on 278 × 208.
-test('inboundTextsSince gives what the contact typed or said since an instant, oldest first, with its time', async () => {
-  const { inboundTextsSince } = load('src/lib/whatsapp/store.ts');
+test('panelTextsSince gives what the contact typed or said, and the panels the bot noted, since an instant, oldest first', async () => {
+  const { panelTextsSince } = load('src/lib/whatsapp/store.ts');
   const at = (m) => `2026-12-08T10:0${m}:00.000Z`;
   const rows = [
-    { kind: 'text', body: 'اللوحة 280 على 210', created_at: at(1) },
-    { kind: 'image', body: null, created_at: at(2) },
-    { kind: 'audio', body: 'البانو ديالي 244 على 122', created_at: at(3) },
-    { kind: 'audio', body: null, created_at: at(4) },
-    { kind: 'button', body: 'Oui', created_at: at(5) },
+    { direction: 'user', kind: 'text', body: 'اللوحة 280 على 210', created_at: at(1) },
+    { direction: 'user', kind: 'image', body: null, created_at: at(2) },
+    { direction: 'user', kind: 'audio', body: 'البانو ديالي 244 على 122', created_at: at(3) },
+    { direction: 'user', kind: 'audio', body: null, created_at: at(4) },
+    { direction: 'user', kind: 'button', body: 'Oui', created_at: at(5) },
+    { direction: 'bot', kind: 'panel_noted', body: '✅ مفهوم، اللوحة ديالك 244×122.', created_at: at(6) },
+    { direction: 'bot', kind: 'fixed', body: 'اللوحة 280 على 210', created_at: at(7) },
   ];
   const db = fakeDb(() => ok(rows));
   const since = new Date('2026-12-08T10:00:00.000Z');
-  assert.deepEqual(await inboundTextsSince(db, '212600000000', since), [
+  assert.deepEqual(await panelTextsSince(db, '212600000000', since), [
     { text: 'اللوحة 280 على 210', at: new Date(at(1)) },
     { text: 'البانو ديالي 244 على 122', at: new Date(at(3)) },
+    { text: '✅ مفهوم، اللوحة ديالك 244×122.', at: new Date(at(6)), noted: true },
   ]);
   const q = db.queries[0];
   assert.equal(q.table, 'whatsapp_messages');
   assert.deepEqual(q.filters, [
     ['eq', 'wa_id', '212600000000'],
-    ['eq', 'direction', 'user'],
+    ['in', 'direction', ['user', 'bot']],
     ['gte', 'created_at', '2026-12-08T10:00:00.000Z'],
   ]);
   assert.deepEqual(q.orders, [['id', { ascending: true }]]);
-  assert.deepEqual(await inboundTextsSince(fakeDb(() => ok(null)), '1', since), []);
-  await assert.rejects(() => inboundTextsSince(fakeDb(() => fail('XX000')), '1', since));
+  assert.deepEqual(await panelTextsSince(fakeDb(() => ok(null)), '1', since), []);
+  await assert.rejects(() => panelTextsSince(fakeDb(() => fail('XX000')), '1', since));
 });
 
 test('setInboundBody writes the transcript on the inbound row only', async () => {

@@ -72,6 +72,7 @@ import {
   setInboundBody,
   updateContact,
   upsertContact,
+  PANEL_NOTED_KIND,
 } from '@/lib/whatsapp/store';
 
 export const dynamic = 'force-dynamic';
@@ -669,7 +670,8 @@ async function answerWithAssistant(
       panelSizeInMessage(input.message) ??
       (askModel && mightBePanel(input.message) ? await askModel(input.message) : null);
     if (panel) {
-      await deliver(db, config, waId, panelNoted(lang, panel), 'fixed');
+      // Its own kind: the photo's plan reads the panel back from it (photo.ts typedPanel).
+      await deliver(db, config, waId, panelNoted(lang, panel), PANEL_NOTED_KIND);
       return;
     }
   }

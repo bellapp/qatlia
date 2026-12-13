@@ -101,6 +101,7 @@ stubModule('@supabase/supabase-js', {
 });
 stubModule('@/lib/whatsapp/store', {
   SEND_FAILED_KIND: 'send_failed',
+  PANEL_NOTED_KIND: 'panel_noted',
   WhatsAppTablesMissingError,
   upsertContact: async (db, input) => {
     assert.equal(db, DB);
@@ -2027,6 +2028,8 @@ test('a panel the rule misses while a photo is read: the model finds it, told it
     assert.deepEqual(state.askPanelCalls.map((call) => [call.text, call.apiKey]), [['طول 280 عرض 210', 'sk-or-real-key']]);
     assert.deepEqual(state.sent.map((m) => m.body), [panelNoted('ar', { height: 280, width: 210 })]);
     assert.equal(state.assistantCalls.length, 0);
+    // Stored as its own kind: the photo's plan reads it back (photo.ts typedPanel).
+    assert.deepEqual(state.outbound.filter((row) => row.direction === 'bot').map((row) => row.kind), ['panel_noted']);
   });
 });
 

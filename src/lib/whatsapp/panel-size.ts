@@ -53,14 +53,25 @@ const UNIT_AFTER = new Set(['x', 'm', 'cm', 'mm']);
 /** Words that join two sizes (« 280 على 210 », « 244 sur 122 », « 280 3la 210 »). */
 const JOINING_WORDS = new Set(['x', 'على', 'علي', 'في', 'ف', 'و', 'sur', 'par', 'fi', '3la', 'ala']);
 
-/** Prices (« 250/200 درهم », « prix 280x210 ? ») are never sizes. */
-const MONEY = /درهم|ثمن|فلوس|prix|(?<![a-z])(?:dhs?|mad)(?![a-z])/i;
+/** Prices (« 250/200 درهم », « 250 200 دراهم », « شحال 280 210 ») are never sizes. */
+const MONEY = /درهم|دراهم|ريال|ثمن|تمن|سعر|فلوس|شحال|بكم|prix|dirham|(?<![a-z])(?:dhs?|mad)(?![a-z])/i;
+
+/** Furniture (« دولاب 250 180 », « باب 250 180 »): its sizes, never the panel's, unless the panel is named. */
+const FURNITURE = /دولاب|دواليب|خزانة|باب|بيبان|كوزينة|سرير|طابلة|placard|armoire|\bporte|meuble|cuisine|tiroir|\blit\b|\btable\b/i;
+
+/** The usual thicknesses in mm: one written after the panel's sizes is no count (« 280x210 18 »). */
+const THICKNESSES = new Set([16, 18, 19, 22]);
+/** A small number in mm (« 18mm », « 18 مم ») or after a material (« mdf 18 ») is a thickness. */
+const MM_AFTER = /^\s*(?:mm|مم|ملم|ملي)/i;
+const MATERIAL_BEFORE = /(?:mdf|agglo|ميديام|ملامين)\s*$/i;
+/** A small number before panels (« 3 لوحات 280 على 210 ») counts the panels, not pieces. */
+const PANELS_AFTER = /^\s*(?:لوح|ألواح|الواح|بلاك|بلايك|panneaux?|plaques?|lawhat|blakat)/i;
 
 /** Three whole numbers parted by commas (ibrahim ma's « 300،45،190،45 », « 280,210,2 »): pieces. */
 const COMMA_LIST = /\d{2,4}\s*[,،]\s*\d{2,4}\s*[,،]\s*\d+/;
 
 /** A word naming the panel, anywhere: two sizes apart next to it are its size (J, 11/12/2026). */
-const PANEL_WORD = /لوح|بلاك|بانو|panneau|paneau|plaque|\bpanel|\blawha|\blouha|\blou7a|\bblaka|\bplaka|\bbano/i;
+const PANEL_WORD = /لوح|ألواح|الواح|بلاك|بلايك|بانو|panneau|paneau|plaque|\bpanel|\blawha|\blouha|\blou7a|\bblaka|\bplaka|\bbano/i;
 
 /** A panel word in front of a size typed alone (« بلاكة 244/122 », « Lawha 210/280 »). */
 const LEADING_PANEL_WORD =
@@ -83,7 +94,10 @@ interface NumberToken {
   end: number;
   /** The size in cm: millimetres (2440) and metres (2,80) brought back. */
   cm: number;
-  /** A size rather than a count or a thickness: a decimal, or above 40. */
+  /**
+   * A size rather than a count or a thickness: a decimal, or above 40.
+   * Millimetres are whole centimetres (2440, 2070): « 2026 » is a year.
+   */
   isSize: boolean;
   line: number;
 }
@@ -123,12 +137,13 @@ function numbersOf(text: string): NumberToken[] {
     const after = latinRun(text, end, 1);
     if ((before && !UNIT_BEFORE.has(before)) || (after && !UNIT_AFTER.has(after))) continue;
     const raw = match[0];
+    const value = Number(raw.replace(',', '.'));
     tokens.push({
       raw,
       start,
       end,
       cm: toCm(raw),
-      isSize: /[.,]/.test(raw) || Number(raw) > 40,
+      isSize: (/[.,]/.test(raw) || value > 40) && (value < 1000 || value % 10 === 0),
       line: text.slice(0, start).split('\n').length,
     });
   }
@@ -145,15 +160,27 @@ function adjacent(text: string, left: NumberToken, right: NumberToken): boolean 
 }
 
 /**
+ * A small number written with the panel's two sizes that is its thickness:
+ * in mm (« 18mm », « 18 مم »), after a material (« mdf 18 »), or after the
+ * sizes, brought by « و » (« 280 و 210 و 18 ») or a usual thickness (« 280x210 18 »).
+ */
+function isThickness(text: string, token: NumberToken, sizes: NumberToken[]): boolean {
+  if (token.isSize) return false;
+  if (MM_AFTER.test(text.slice(token.end)) || MATERIAL_BEFORE.test(text.slice(0, token.start))) return true;
+  const last = sizes[sizes.length - 1];
+  if (!last || token.start < last.end) return false;
+  return /^\s*و\s*$/.test(text.slice(last.end, token.start)) || THICKNESSES.has(Number(token.raw));
+}
+
+/**
  * Three numbers in a row (« 280x122x4 », « 210-280-2 »): a piece and its count.
- * Not a small number after « و » (« 280 و 210 و 18 »): that is the thickness.
+ * Not when one of them is the thickness (« 280 و 210 و 18 », « mdf 18 280x210 »).
  */
 function hasTriple(text: string, tokens: NumberToken[]): boolean {
   for (let i = 0; i + 2 < tokens.length; i++) {
     const [a, b, c] = [tokens[i], tokens[i + 1], tokens[i + 2]];
     if (!adjacent(text, a, b) || !adjacent(text, b, c)) continue;
-    const thickness = !c.isSize && /^\s*و\s*$/.test(text.slice(b.end, c.start));
-    if (!thickness) return true;
+    if (!isThickness(text, c, [a, b]) && !isThickness(text, a, [b, c])) return true;
   }
   return false;
 }
@@ -165,37 +192,35 @@ function alone(text: string): ReadSheet | null {
   const tokens = numbersOf(rest);
   if (tokens.length !== 2) return null;
   const [first, second] = tokens;
-  // Nothing before the first size, nothing after the second but a unit.
+  // Two sizes (« 3 2 » is no 300 × 200), nothing before the first, nothing after the second but a unit.
+  if (!first.isSize || !second.isSize) return null;
   if (rest.slice(0, first.start).trim() !== '') return null;
   if (!/^\s*(?:cm|mm)?\s*$/i.test(rest.slice(second.end))) return null;
   if (!adjacent(rest, first, second)) return null;
   return panelInRange(first.cm, second.cm);
 }
 
+/** Furniture named, and no panel: its sizes are the furniture's. */
+const furnitureOnly = (text: string) => FURNITURE.test(text) && !PANEL_WORD.test(text);
+
 function inSentence(text: string): ReadSheet | null {
-  if (MONEY.test(text) || COMMA_LIST.test(text)) return null;
+  if (MONEY.test(text) || COMMA_LIST.test(text) || furnitureOnly(text)) return null;
   const tokens = numbersOf(text);
   if (linesWithNumbers(tokens) > 1 || hasTriple(text, tokens)) return null;
   const sizes = tokens.filter((token) => token.isSize);
   const small = tokens.filter((token) => !token.isSize);
   // One small number may be a thickness (« mdf ديال 18 »); two make a date or a list.
   if (sizes.length !== 2 || small.length > 1) return null;
-  // Joined to a size, a small number is a count (« 4 280x122 »), unless « و » brings it after the sizes (a thickness).
-  const isCount = (count: NumberToken) =>
-    sizes.some((size) => {
-      const [left, right] = ordered(size, count);
-      if (!adjacent(text, left, right)) return false;
-      return !(right === count && /^\s*و\s*$/.test(text.slice(left.end, right.start)));
-    });
-  if (small.some(isCount)) return null;
+  // Any other small number is a count of pieces (« 4 280x122 », « 4 بياسات 280 210 », « qte 2 »),
+  // unless it counts the panels (« 3 لوحات 280 على 210 »).
+  const countsPanels = (token: NumberToken) => PANELS_AFTER.test(text.slice(token.end));
+  if (small.some((token) => !isThickness(text, token, sizes) && !countsPanels(token))) return null;
   const [first, second] = sizes;
   const sideBySide = tokens.indexOf(second) === tokens.indexOf(first) + 1 && adjacent(text, first, second);
   // Apart (« اللوحة الطول 280 والعرض 210 »), the two sizes need the panel named.
   if (!sideBySide && !PANEL_WORD.test(text)) return null;
   return panelInRange(first.cm, second.cm);
 }
-
-const ordered = (a: NumberToken, b: NumberToken): [NumberToken, NumberToken] => (a.start < b.start ? [a, b] : [b, a]);
 
 /** The one panel size a message gives; null for anything else (a piece, a count, a price, a date). */
 export function readPanelSize(text: string, mode: PanelMode): ReadSheet | null {
@@ -204,15 +229,22 @@ export function readPanelSize(text: string, mode: PanelMode): ReadSheet | null {
   return mode === 'alone' ? alone(cleaned) : inSentence(cleaned);
 }
 
+/** A side of a panel, either one, in cm: what a message must hold to be worth asking about. */
+const SIDE_MIN = SHORT_MIN;
+const SIDE_MAX = LONG_MAX;
+
 /**
  * Worth asking the model whether it gives a panel: one line with two or three
- * numbers, no price, no piece with its count. Never a list of pieces.
+ * numbers, one of them a panel's side, no price, no furniture, no piece with
+ * its count. Never a list of pieces, a piece (« 60x45 »), a date or a phone:
+ * each would wait for the model before its own answer.
  */
 export function mightBePanel(text: string): boolean {
   if (!text) return false;
   const cleaned = clean(text);
-  if (MONEY.test(cleaned)) return false;
+  if (MONEY.test(cleaned) || furnitureOnly(cleaned)) return false;
   const tokens = numbersOf(cleaned);
   if (tokens.length < 2 || tokens.length > 3) return false;
+  if (!tokens.some((token) => token.isSize && token.cm >= SIDE_MIN && token.cm <= SIDE_MAX)) return false;
   return linesWithNumbers(tokens) === 1 && !hasTriple(cleaned, tokens);
 }

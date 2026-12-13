@@ -313,27 +313,36 @@ export async function countInboundMessages(db: SupabaseClient, waId: string, kin
   return count ?? 0;
 }
 
+/** The bot's « panneau noté » (copy.ts panelNoted): the photo's plan reads the panel back from it. */
+export const PANEL_NOTED_KIND = 'panel_noted';
+
 /**
  * What this contact typed or said (a voice note's transcript) since `since`,
- * oldest first, with when it came: the photo's plan takes a panel given there
- * (src/lib/whatsapp/photo.ts).
+ * and the panels the bot told it it noted (`noted`), oldest first, with when
+ * each came: the photo's plan takes a panel given there (src/lib/whatsapp/photo.ts).
  */
-export async function inboundTextsSince(
+export async function panelTextsSince(
   db: SupabaseClient,
   waId: string,
   since: Date,
-): Promise<Array<{ text: string; at: Date }>> {
+): Promise<Array<{ text: string; at: Date; noted?: true }>> {
   const { data, error } = await db
     .from(MESSAGES)
-    .select('kind, body, created_at')
+    .select('direction, kind, body, created_at')
     .eq('wa_id', waId)
-    .eq('direction', 'user')
+    .in('direction', ['user', 'bot'])
     .gte('created_at', since.toISOString())
     .order('id', { ascending: true });
-  if (error) raise(error, 'read inbound texts');
-  return ((data ?? []) as Array<{ kind: string; body: string | null; created_at: string }>)
-    .filter((row) => (row.kind === 'text' || row.kind === 'audio') && row.body)
-    .map((row) => ({ text: row.body as string, at: new Date(row.created_at) }));
+  if (error) raise(error, 'read panel texts');
+  type Row = { direction: string; kind: string; body: string | null; created_at: string };
+  return ((data ?? []) as Row[])
+    .filter((row) => row.body)
+    .flatMap((row) => {
+      const at = new Date(row.created_at);
+      if (row.direction === 'user' && (row.kind === 'text' || row.kind === 'audio')) return [{ text: row.body as string, at }];
+      if (row.direction === 'bot' && row.kind === PANEL_NOTED_KIND) return [{ text: row.body as string, at, noted: true as const }];
+      return [];
+    });
 }
 
 /**
