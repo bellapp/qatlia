@@ -44,6 +44,8 @@ async function load(pathname: string, search: string): Promise<PostHog | null> {
       // Replay starts only on the public pages (syncRecording).
       disable_session_recording: true,
       session_recording: { maskAllInputs: true },
+      // No surveys: one script less to download on a phone.
+      disable_surveys: true,
       before_send: (event) => (event && eventAllowed(event.event, window.location.pathname) ? event : null),
     });
     posthog.register({ env, in_app: isSocialAppBrowser(navigator.userAgent) });
