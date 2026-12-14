@@ -10,10 +10,23 @@ const WHATSAPP_SHORT_LINKS = [
   { source: '/wa/credits', destination: '/credits?utm_source=whatsapp' },
 ];
 
+/**
+ * The Gulf ads (campaigns named « …golfe… ») were published with links to
+ * /ar, Morocco's page, and a Facebook post's link cannot be edited: their
+ * visitors are sent to the standard Arabic page instead (owner, 2026-12-14).
+ * The query string, campaign tags included, goes along.
+ */
+const GULF_CAMPAIGN_REDIRECT = {
+  source: '/ar',
+  has: [{ type: 'query', key: 'utm_campaign', value: '.*golfe.*' }],
+  destination: '/ar-sa',
+  permanent: false,
+};
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   async redirects() {
-    return WHATSAPP_SHORT_LINKS.map((link) => ({ ...link, permanent: false }));
+    return [...WHATSAPP_SHORT_LINKS.map((link) => ({ ...link, permanent: false })), GULF_CAMPAIGN_REDIRECT];
   },
 };
 
