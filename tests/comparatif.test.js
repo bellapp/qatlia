@@ -152,7 +152,9 @@ test('the QatliA price cell follows the currency, in the page language', () => {
   // Before the visitor's currency is known (and without JavaScript): dirhams in French
   // and Arabic, dollars in English, as the home pages.
   assert.deepEqual(prices.COMPARATIF_DEFAULT_CURRENCY, { fr: 'MAD', ar: 'MAD', en: 'USD' });
-  assert.deepEqual(prices.COMPARATIF_DEFAULT_CURRENCY, seo.LANDING_CURRENCY);
+  for (const [locale, currency] of Object.entries(prices.COMPARATIF_DEFAULT_CURRENCY)) {
+    assert.equal(currency, seo.LANDING_CURRENCY[locale], locale);
+  }
   assert.match(read('src/components/comparatif/QatliaPriceCell.tsx'), /currency \?\? COMPARATIF_DEFAULT_CURRENCY\[locale\]/);
   assert.match(read(VIEW), /<QatliaPriceCell locale=\{locale\} \/>/);
 });

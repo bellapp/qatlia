@@ -39,6 +39,7 @@ export const fr = {
     fr: 'français',
     en: 'anglais',
     ar: 'arabe',
+    ary: 'darija',
   },
   /**
    * The landing page's hero. The demo card shows one real job: the sheet in

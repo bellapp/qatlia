@@ -40,6 +40,7 @@ export const STORE_APP_WINDOW_FLAG = '__qatliaStoreApp';
 export const STORE_APP_REDIRECTS: Readonly<Record<string, string>> = {
   '/': '/atelier',
   '/ar': '/atelier',
+  '/ar-sa': '/atelier',
   '/en': '/atelier',
   '/credits': '/account/credits',
   '/credits/success': '/account/credits',

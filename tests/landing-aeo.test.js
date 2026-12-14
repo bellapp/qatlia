@@ -116,9 +116,9 @@ test('llms.txt quotes the real prices, credits and free allowance', () => {
 
 test('the English landing is served at /en, listed in the sitemap and in every hreflang', () => {
   assert.equal(seo.LANDING_PATHS.en, '/en');
-  assert.deepEqual(seo.LANDING_ALTERNATES, { fr: '/', ar: '/ar', en: '/en', 'x-default': '/' });
+  assert.deepEqual(seo.LANDING_ALTERNATES, { fr: '/', 'ar-MA': '/ar', ar: '/ar-sa', en: '/en', 'x-default': '/' });
   assert.ok(seo.PUBLIC_ROUTES.includes('/en'));
-  for (const file of ['src/app/(site)/page.tsx', 'src/app/(ar)/ar/page.tsx', 'src/app/(en)/en/page.tsx']) {
+  for (const file of ['src/app/(site)/page.tsx', 'src/app/(ar)/ar/page.tsx', 'src/app/(ar-sa)/ar-sa/page.tsx', 'src/app/(en)/en/page.tsx']) {
     assert.match(read(file), /languages: LANDING_ALTERNATES/, file);
   }
   assert.match(read('src/app/(en)/en/page.tsx'), /canonical: LANDING_PATHS\.en/);

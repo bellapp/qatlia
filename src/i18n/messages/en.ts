@@ -31,6 +31,7 @@ export const en: Catalog = {
     fr: 'French',
     en: 'English',
     ar: 'Arabic',
+    ary: 'Darija',
   },
   hero: {
     badge: 'Still writing your cut lists by hand?',
