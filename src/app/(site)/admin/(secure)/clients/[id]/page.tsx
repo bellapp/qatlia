@@ -10,6 +10,7 @@ import {
   ORDER_STATUS_STYLES,
   PAYMENT_METHOD_LABELS,
   PROVIDER_LABELS,
+  countryName,
   formatDate,
   formatDateTime,
   formatMad,
@@ -130,6 +131,7 @@ export default async function ClientPage({ params }: { params: { id: string } })
               ? `${identity.signupSource}${identity.signupCampaign ? ` · ${identity.signupCampaign}` : ''}`
               : '—'}
           </Field>
+          <Field label="Pays d’inscription">{countryName(identity.signupCountry) ?? '—'}</Field>
           <Field label="WhatsApp">
             {identity.whatsapp ? (
               identity.whatsapp.startsWith('+') ? (

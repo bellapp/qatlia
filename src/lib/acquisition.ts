@@ -204,7 +204,14 @@ export function parseAcquisitionCookie(header: string | null): Acquisition['tags
 
 interface AccountLike {
   created_at?: string | null;
+  email_confirmed_at?: string | null;
   user_metadata?: Record<string, unknown> | null;
+}
+
+/** Whether this moment of the account's life is within the new-account window. */
+function isRecent(moment: string | null | undefined, now: number): boolean {
+  const at = moment ? Date.parse(moment) : NaN;
+  return Number.isFinite(at) && now - at <= NEW_ACCOUNT_WINDOW_MS && at - now <= 60 * 1000;
 }
 
 /** The tags to write into an account the sign-in just created, or null when there is nothing to write. */
@@ -215,11 +222,37 @@ export function tagsForNewAccount(
 ): Acquisition['tags'] | null {
   if (!user || !tags.signup_source) return null;
   if (typeof user.user_metadata?.signup_source === 'string') return null;
-  const createdAt = user.created_at ? Date.parse(user.created_at) : NaN;
-  if (!Number.isFinite(createdAt) || now - createdAt > NEW_ACCOUNT_WINDOW_MS || createdAt - now > 60 * 1000) {
-    return null;
-  }
-  return tags;
+  return isRecent(user.created_at, now) ? tags : null;
+}
+
+// --- Country of the sign-up -----------------------------------------------------
+
+/**
+ * The country a new account signed up from (ISO code, « MA », « OM »), in
+ * user_metadata like the source, so sign-ups can be counted by country:
+ *
+ *   select raw_user_meta_data->>'signup_country' as country, count(*)
+ *   from auth.users group by 1;
+ *
+ * Only the server knows it (Vercel's geolocation header), so it is written at
+ * /auth/callback: at a Google sign-up, and when an email sign-up opens its
+ * confirmation link (the address was confirmed moments ago). It is written
+ * once: an account that signs in later from elsewhere keeps its first country.
+ */
+export const SIGNUP_COUNTRY_KEY = 'signup_country';
+
+const COUNTRY_CODE = /^[A-Za-z]{2}$/;
+
+/** The country to write into an account this sign-in just created or confirmed, or null. */
+export function countryForNewAccount(
+  user: AccountLike | null | undefined,
+  country: string | null | undefined,
+  now: number,
+): string | null {
+  if (!user || !country || !COUNTRY_CODE.test(country)) return null;
+  if (typeof user.user_metadata?.[SIGNUP_COUNTRY_KEY] === 'string') return null;
+  if (!isRecent(user.created_at, now) && !isRecent(user.email_confirmed_at, now)) return null;
+  return country.toUpperCase();
 }
 
 /** signupMetadata for the current browser; empty wherever localStorage is unavailable. */
