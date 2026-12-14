@@ -41,6 +41,14 @@ function LegalLinks({ className, linkClassName, testId }: { className: string; l
   );
 }
 
+/** Scrolls an element to the top of the screen and moves the focus onto it. */
+function bringIntoView(el: HTMLElement | null) {
+  if (!el) return;
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  el.focus({ preventScroll: true });
+}
+
 export default function CreditsPage() {
   const { t, tn, n, locale } = useLocale();
   const router = useRouter();
@@ -157,6 +165,19 @@ export default function CreditsPage() {
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [ordersVersion, setOrdersVersion] = useState(0);
+
+  // The order and the error message are shown above the packs, while the button that
+  // opened them sits far below on a phone: the page is brought up to them, or
+  // the buyer sees nothing happen (2026-12-14).
+  const manualOrderRef = useRef<HTMLDivElement>(null);
+  const checkoutErrorRef = useRef<HTMLParagraphElement>(null);
+  const shownOrderNumber = manualOrder?.order_number ?? null;
+  useEffect(() => {
+    if (shownOrderNumber) bringIntoView(manualOrderRef.current);
+  }, [shownOrderNumber]);
+  useEffect(() => {
+    if (checkoutError && !shownOrderNumber) bringIntoView(checkoutErrorRef.current);
+  }, [checkoutError, shownOrderNumber]);
 
   const cancelManualOrder = async (orderNumber: string) => {
     setCancelling(true);
@@ -332,14 +353,14 @@ export default function CreditsPage() {
         <ReferralPurchaseCode />
 
         {checkoutError && (
-          <p role="alert" className="text-center text-xs font-semibold text-red-500">
+          <p ref={checkoutErrorRef} tabIndex={-1} role="alert" className="scroll-mt-6 text-center text-xs font-semibold text-red-500 outline-none">
             {checkoutError}
           </p>
         )}
 
         {/* Manual payment confirmation */}
         {manualOrder && (
-          <div role="dialog" aria-label={t('creditsPage.manual.dialogTitle')} className="rounded-2xl border-2 border-[#F5A623] bg-gradient-to-b from-[#1E3A5F] to-[#0F172A] p-6 space-y-4">
+          <div ref={manualOrderRef} tabIndex={-1} role="dialog" aria-label={t('creditsPage.manual.dialogTitle')} className="scroll-mt-6 outline-none rounded-2xl border-2 border-[#F5A623] bg-gradient-to-b from-[#1E3A5F] to-[#0F172A] p-6 space-y-4">
             <div className="flex items-center gap-2">
               <Landmark className="w-5 h-5 text-[#F5A623]" aria-hidden="true" />
               <h2 className="text-base font-black text-white">
