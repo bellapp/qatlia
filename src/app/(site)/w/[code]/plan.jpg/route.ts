@@ -20,6 +20,10 @@ import { PICTURE_CACHE, planImageLayout } from '@/lib/whatsapp/plan-image';
 import { PlanImage } from '@/lib/whatsapp/plan-image-view';
 
 export const dynamic = 'force-dynamic';
+// Without this, Next's Data Cache keeps the first read of the draft for good
+// (see src/app/api/rawaj/results/route.ts): a list corrected later would keep
+// its old picture.
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 
 const notFound = () => new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });

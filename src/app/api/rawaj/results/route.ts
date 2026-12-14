@@ -3,6 +3,10 @@ import { getAdminDb, isMissingMigration } from '@/lib/admin/db';
 import { count, isRawajRequest, parseRange, rawajSecret } from '@/lib/rawaj/results';
 
 export const dynamic = 'force-dynamic';
+// On a GET-only handler, `force-dynamic` alone leaves Next 14's Data Cache on
+// for the Supabase calls: a range asked once kept answering its first count
+// (14/12/2026, read 12/12 at 15:00 = 0 while the day ended at 4).
+export const fetchCache = 'force-no-store';
 
 /**
  * GET /api/rawaj/results?from=YYYY-MM-DD&to=YYYY-MM-DD
