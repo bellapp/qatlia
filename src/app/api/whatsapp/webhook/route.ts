@@ -32,6 +32,7 @@ import {
   decide,
   detectLang,
   isPricingQuestion,
+  isSignupQuestion,
   languageKnown,
   looksLikeMeasurements,
   menuChoice,
@@ -288,6 +289,9 @@ async function handlePhotoMessage(
   if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
 }
 
+/** One « this message did not reach me » per contact in this window (handleUnsupported). */
+const UNSUPPORTED_REPLY_WINDOW_MINUTES = 60;
+
 /** Photos sent this long before an album count as its own (they can be stored before the marker). */
 const ALBUM_COMPANION_MS = 30_000;
 
@@ -321,9 +325,46 @@ async function handleAlbum(
 }
 
 /**
+ * A message WhatsApp did not deliver, not an album (Youness Bouzbaira,
+ * 14/12/2026 12:14: « Message type unknown », no answer at all). It often
+ * comes with photos (✌️✌️✌️✌️, 13/12/2026 11:16: the marker and two photos,
+ * all in the same second): after the album's wait, it gets its own reply only
+ * when no photo came around it and nothing came after it. A failing lookup
+ * counts as nothing: one short reply rather than silence. Several in a row
+ * (UNSUPPORTED_REPLY_WINDOW_MINUTES) get one reply.
+ */
+async function handleUnsupported(
+  db: SupabaseClient,
+  config: WhatsAppConfig,
+  event: InboundEvent,
+  contact: { greetedAt: Date | null },
+  lang: Lang,
+  now: Date,
+  /** A later message of this delivery, from the same contact: it is answered, this one is not. */
+  laterInBatch: boolean,
+): Promise<void> {
+  const { waId } = event;
+  if (laterInBatch) return;
+  if (config.albumWaitMs > 0) await sleep(config.albumWaitMs);
+  try {
+    const since = new Date(now.getTime() - ALBUM_COMPANION_MS);
+    if ((await countInboundMessages(db, waId, 'image', since)) > 0) return;
+    if ((await inboundAfter(db, waId, event.wamid)).length > 0) return;
+    // Once per window: several such messages in a row get one reply.
+    const lately = new Date(now.getTime() - UNSUPPORTED_REPLY_WINDOW_MINUTES * 60 * 1000);
+    if ((await countBotMessages(db, waId, 'unsupported_reply', lately)) > 0) return;
+  } catch (error) {
+    console.error('[whatsapp] unsupported message companions lookup failed', describeError(error));
+  }
+  if (!(await deliver(db, config, waId, COPY.unsupported[lang], 'unsupported_reply'))) return;
+  if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
+}
+
+/**
  * `overtakenInBatch`: a later message of this delivery, from the same contact, gets its own answer.
  * `origin`: this deployment's address, where a photo read stopped on our side starts again.
  * `photoInBatch`: a later message of this delivery, from the same contact, is a photo.
+ * `laterInBatch`: any later message of this delivery comes from the same contact.
  */
 async function handleInbound(
   db: SupabaseClient,
@@ -332,6 +373,7 @@ async function handleInbound(
   overtakenInBatch = false,
   origin: string | null = null,
   photoInBatch = false,
+  laterInBatch = false,
 ): Promise<void> {
   // Written through the site's WhatsApp button: stored and answered like a contact from the ad.
   const event = withSiteReferral(inboundEvent);
@@ -408,6 +450,11 @@ async function handleInbound(
 
   if (decision.action === 'album') {
     await handleAlbum(db, config, waId, contact, lang, now, photoInBatch);
+    return;
+  }
+
+  if (decision.action === 'unsupported') {
+    await handleUnsupported(db, config, event, contact, lang, now, laterInBatch);
     return;
   }
 
@@ -784,6 +831,11 @@ async function answerWithAssistant(
       await deliver(db, config, waId, `${COPY.pricing[lang]}${tryLine}`, 'fixed');
       return;
     }
+    // A sign-up question still gets the way to sign up (Imad, 14/12/2026: « كفاش ندير حساب فابور »).
+    if (isSignupQuestion(input.message)) {
+      await deliver(db, config, waId, COPY.signup[lang], 'fixed');
+      return;
+    }
     const withLink = redirect && !linkSent;
     const text = withLink ? `${COPY.fallback[lang]}\n\n${COPY.redirect[lang]}` : COPY.fallback[lang];
     if (!(await deliver(db, config, waId, text, withLink ? ADVISOR_LINK_KIND : 'fixed'))) return;
@@ -866,7 +918,7 @@ export async function POST(request: Request): Promise<Response> {
         .filter((later): later is InboundEvent => later.type === 'inbound' && later.waId === event.waId);
       const overtakenInBatch = laterOfSameContact.some((later) => answersItself({ kind: later.kind, body: later.text }));
       const photoInBatch = laterOfSameContact.some((later) => later.kind === 'image');
-      await handleInbound(db, config, event, overtakenInBatch, origin, photoInBatch);
+      await handleInbound(db, config, event, overtakenInBatch, origin, photoInBatch, laterOfSameContact.length > 0);
     } catch (error) {
       if (error instanceof WhatsAppTablesMissingError) {
         console.error('[whatsapp] migration 016 non appliquée');

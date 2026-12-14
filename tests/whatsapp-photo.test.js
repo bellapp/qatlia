@@ -28,6 +28,7 @@ function reset() {
     choiceResult: true,
     classifyCalls: [],
     alreadyCount: 0,
+    alreadyDay: 0,
     countCalls: [],
     claims: new Set(),
     claimCalls: [],
@@ -81,6 +82,8 @@ stubModule('@/lib/whatsapp/store', {
   countBotMessages: async (db, waId, kind, since) => {
     state.countCalls.push({ kind, since });
     if (kind === 'photo_waiting') return state.waiting;
+    // Over the last day: the "already read" answers sent before (alreadyAgainText).
+    if (kind === 'photo_already' && NOW.getTime() - since.getTime() > 60_000) return state.alreadyDay;
     return state.alreadyCount;
   },
   // whatsapp_messages.wamid is unique: the first insert of a claim wins.
@@ -101,7 +104,7 @@ const { handlePhoto } = loadTsModule('src/lib/whatsapp/photo.ts');
 const { PHOTO_COPY } = loadTsModule('src/lib/whatsapp/copy.ts');
 const { photoLink } = loadTsModule('src/lib/whatsapp/photo-summary.ts');
 const { looksLikeMeasurements } = loadTsModule('src/lib/whatsapp/router.ts');
-const { DRAWING_BUTTONS } = loadTsModule('src/lib/whatsapp/copy.ts');
+const { DRAWING_BUTTONS, ATELIER_LINK } = loadTsModule('src/lib/whatsapp/copy.ts');
 const { piecesFromCarcasses, proposalText } = loadTsModule('src/lib/whatsapp/drawing-pieces.ts');
 
 const WA = '212600000001';
@@ -272,14 +275,16 @@ test('the read gets what is left of 45 s, at most 40 s', async () => {
 });
 
 // 🤲, 28/11/2026: a photo 2 min 20 s after an "already read" answer got
-// nothing at all (the window was 10 minutes). Only photos sent together share one answer.
-test('a number already served gets its link and the atelier, once per minute', async () => {
+// nothing at all (the window was 10 minutes). الحمدلله 🤲🏼, 14/12/2026: one
+// 57 s after got nothing either (the window was 1 minute). Only photos sent
+// together share one answer.
+test('a number already served gets its link and the atelier, once per 30 seconds', async () => {
   reset();
   state.reservation = { status: 'already', code: 'k7m2qx9dab' };
   assert.equal(await run(), 'handled');
   assert.deepEqual(state.delivered, [{ text: PHOTO_COPY.already('fr', photoLink('k7m2qx9dab')), kind: 'photo_already' }]);
   assert.equal(state.countCalls[0].kind, 'photo_already');
-  assert.equal(NOW.getTime() - state.countCalls[0].since.getTime(), 60 * 1000);
+  assert.equal(NOW.getTime() - state.countCalls[0].since.getTime(), 30 * 1000);
   assert.equal(state.readCalls.length, 0);
 
   state.alreadyCount = 1;
@@ -322,6 +327,32 @@ test('an expired first read : the atelier only', async () => {
   state.reservation = { status: 'already', code: null };
   await run();
   assert.equal(state.delivered[0].text, PHOTO_COPY.already('fr', null));
+});
+
+// Morad Drissi, Salam, mohamex, الحمدلله (14/12/2026): new photos, other files,
+// all told « الورقة ديالك تقرات من قبل », as if the same sheet came back. Only
+// the first sheet was read: that is all the text may say, link or not.
+test('the "already read" text never says this photo is the sheet read before', () => {
+  for (const link of [null, 'L']) {
+    assert.ok(PHOTO_COPY.already('ar', link).startsWith('الورقة الأولى ديالك تقرات'), PHOTO_COPY.already('ar', link));
+    assert.ok(PHOTO_COPY.already('fr', link).startsWith('Votre première fiche'), PHOTO_COPY.already('fr', link));
+  }
+});
+
+// ✌️✌️✌️✌️ (13-14/12/2026): the same long text three times; mohamex twice
+// in 33 minutes. After a first one that day, a short line for the atelier.
+test('a number told already today gets a short line for the atelier, not the same long text', async () => {
+  for (const lang of ['ar', 'fr']) {
+    reset();
+    state.reservation = { status: 'already', code: 'k7m2qx9dab' };
+    state.alreadyDay = 1;
+    assert.equal(await run({}, lang), 'handled');
+    assert.deepEqual(state.delivered, [{ text: PHOTO_COPY.alreadyAgain[lang], kind: 'photo_already' }]);
+    const day = state.countCalls.find((c) => c.kind === 'photo_already' && NOW.getTime() - c.since.getTime() > 60_000);
+    assert.equal(NOW.getTime() - day.since.getTime(), 24 * 60 * 60 * 1000);
+    assert.ok(PHOTO_COPY.alreadyAgain[lang].length < PHOTO_COPY.already(lang, 'L').length);
+    assert.ok(PHOTO_COPY.alreadyAgain[lang].includes(ATELIER_LINK));
+  }
 });
 
 for (const status of ['too_many_failures', 'daily_cap', 'unavailable']) {

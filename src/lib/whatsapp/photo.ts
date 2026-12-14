@@ -74,9 +74,12 @@ const CLOCK_SKEW_MS = 5_000;
 /**
  * One "already read" answer per number in this window: photos sent together
  * share it. It was 10 minutes until a photo sent 2 min 20 s after the last
- * answer got nothing at all (🤲, 28/11/2026).
+ * answer got nothing at all (🤲, 28/11/2026), then 1 minute until one sent 57 s
+ * after got nothing either (الحمدلله 🤲🏼, 14/12/2026).
  */
-const ALREADY_COOLDOWN_MS = 60 * 1000;
+const ALREADY_COOLDOWN_MS = 30 * 1000;
+/** Told "already read" in this window: the next photo gets the short line (PHOTO_COPY.alreadyAgain). */
+const ALREADY_AGAIN_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** A panel typed alone this long before the photo, or given since, is the one planned on (typedPanel). */
 const TYPED_PANEL_WINDOW_MS = 30 * 60 * 1000;
 
@@ -99,6 +102,20 @@ async function claimAlready(db: SupabaseClient, waId: string, now: Date): Promis
     kind: 'photo_already_claim',
     body: null,
   });
+}
+
+/**
+ * Whether this number was told "already read" in the last day (✌️✌️✌️✌️,
+ * 13-14/12/2026: the same long text three times). A failing lookup counts as
+ * no: the long text, as before.
+ */
+async function toldAlreadyToday(db: SupabaseClient, waId: string, now: Date): Promise<boolean> {
+  try {
+    return (await countBotMessages(db, waId, 'photo_already', new Date(now.getTime() - ALREADY_AGAIN_WINDOW_MS))) > 0;
+  } catch (error) {
+    console.error('[whatsapp] earlier "already read" lookup failed', describe(error));
+    return false;
+  }
 }
 
 /** Marks a photo that came during another's read; a failure only leaves it unmentioned, as before. */
@@ -219,7 +236,10 @@ export async function handlePhoto(input: {
   if (reservation.status === 'already') {
     if (!(await claimAlready(db, event.waId, now))) return 'silent';
     const link = reservation.code ? photoLink(reservation.code) : null;
-    await deliver(PHOTO_COPY.already(lang, link, reservation.typed === true), 'photo_already');
+    const text = (await toldAlreadyToday(db, event.waId, now))
+      ? PHOTO_COPY.alreadyAgain[lang]
+      : PHOTO_COPY.already(lang, link, reservation.typed === true);
+    await deliver(text, 'photo_already');
     return 'handled';
   }
   if (reservation.status !== 'reserved') return 'hint';

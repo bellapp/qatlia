@@ -592,6 +592,15 @@ test('panelSizeAlone: one pair of whole-panel sizes, alone, in cm or mm, the lon
   }
 });
 
+test('a message WhatsApp does not deliver is handled on its own, unless a human has the chat', () => {
+  assert.deepEqual(run({ event: { kind: 'unsupported', text: null } }), { action: 'unsupported' });
+  assert.deepEqual(run({ event: { kind: 'unsupported', text: null }, contact: { greetedAt: null } }), { action: 'unsupported' });
+  assert.deepEqual(
+    run({ event: { kind: 'unsupported', text: null }, contact: { handoffUntil: new Date(NOW.getTime() + 3600_000) } }),
+    { action: 'silent' },
+  );
+});
+
 test('an album is handled on its own (the route waits for its photos), unless a human has the chat', () => {
   assert.deepEqual(run({ event: { kind: 'album', text: null } }), { action: 'album' });
   assert.deepEqual(run({ event: { kind: 'album', text: null }, contact: { greetedAt: null } }), { action: 'album' });

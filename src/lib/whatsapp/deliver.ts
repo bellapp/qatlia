@@ -23,6 +23,7 @@ export type DeliverKind =
   | 'assistant'
   | 'image_hint'
   | 'album_missing'
+  | 'unsupported_reply'
   | typeof ADVISOR_LINK_KIND
   | typeof ACK_NUDGE_KIND
   | typeof PANEL_NOTED_KIND

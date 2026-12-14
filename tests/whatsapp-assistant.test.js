@@ -61,6 +61,24 @@ test('the system prompt is built from the product facts in code', () => {
   assert.ok(prompt.includes('https://qatlia.ma'));
 });
 
+// Imad, 14/12/2026 13:04: « تماك تقدر تزيد حتى لـ 4 ديال التصاور ». The
+// owner: never mention the 4-sheet limit. The prompt no longer gives the number.
+test('the prompt never gives the largest number of photos of one list', () => {
+  const { MAX_SCANS_PER_ANALYSIS } = load('src/lib/billing/policy.ts');
+  for (const mode of ['redirect', 'coexistence']) {
+    const prompt = buildSystemPrompt(mode);
+    assert.ok(!new RegExp(`${MAX_SCANS_PER_ANALYSIS} photos`).test(prompt), mode);
+    assert.ok(prompt.includes('ne donne jamais de nombre de photos'), mode);
+  }
+});
+
+// Salam, 14/12/2026: a photo, then « Mdf » one second later, and two answers.
+test('a text that only names the material of the photo just sent is left unanswered', () => {
+  const { PHOTO_JUST_SENT_NOTE } = load('src/lib/whatsapp/assistant.ts');
+  assert.match(PHOTO_JUST_SENT_NOTE, /« Mdf »/);
+  assert.match(PHOTO_JUST_SENT_NOTE, /reply vide ""/);
+});
+
 test('the rules forbid inventing, treat customer text as data and define handoff', () => {
   const prompt = buildSystemPrompt('redirect');
   assert.ok(prompt.includes("N'invente jamais"));
