@@ -49,6 +49,8 @@ import { handleTypedList } from '@/lib/whatsapp/typed-list';
 import { drawingReply, handleDrawingAnswer } from '@/lib/whatsapp/drawing-answer';
 import { furnitureSize, handleTypedFurniture } from '@/lib/whatsapp/typed-furniture';
 import { handlePanelChange, panelSizeInMessage } from '@/lib/whatsapp/panel-change';
+import { mightBePanel } from '@/lib/whatsapp/panel-size';
+import { panelAsker } from '@/lib/whatsapp/panel-model';
 import { latestPhotoRead, photoReadRunning } from '@/lib/whatsapp/photo-store';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { sendImage } from '@/lib/whatsapp/send';
@@ -70,6 +72,7 @@ import {
   setInboundBody,
   updateContact,
   upsertContact,
+  PANEL_NOTED_KIND,
 } from '@/lib/whatsapp/store';
 
 export const dynamic = 'force-dynamic';
@@ -257,6 +260,8 @@ async function handlePhotoMessage(
     deliver: (text, kind) => deliver(db, config, waId, text, kind),
     deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
     deliverExample: (caption) => deliverExample(db, config, waId, caption, 'photo_failed'),
+    // A panel typed since the photo that the rule misses (panel-model.ts).
+    askPanel: panelAsker(config),
     // The piece list of a drawing, with « ✅ / ✏️ » (src/lib/whatsapp/drawing-answer.ts).
     deliverChoice: (text, buttons) => deliver(db, config, waId, text, 'drawing_proposal', buttons),
     // A read stopped on our side starts again with its own 60 s (src/lib/whatsapp/photo-retry.ts).
@@ -657,11 +662,18 @@ async function answerWithAssistant(
 
   // A panel size typed while a photo is read: its plan takes it (photo.ts),
   // the prospect is told so (عمر, 08/12/2026: his panel went unanswered, the
-  // plan came on 278 × 208).
-  const panel = panelSizeInMessage(input.message);
-  if (readWait === 'running' && panel) {
-    await deliver(db, config, waId, panelNoted(lang, panel), 'fixed');
-    return;
+  // plan came on 278 × 208). One the rule misses is asked of the model
+  // (askorelhsn, 13/12/2026: « 210 280 » got no answer).
+  const askModel = panelAsker(config);
+  if (readWait === 'running') {
+    const panel =
+      panelSizeInMessage(input.message) ??
+      (askModel && mightBePanel(input.message) ? await askModel(input.message) : null);
+    if (panel) {
+      // Its own kind: the photo's plan reads the panel back from it (photo.ts typedPanel).
+      await deliver(db, config, waId, panelNoted(lang, panel), PANEL_NOTED_KIND);
+      return;
+    }
   }
 
   // A panel size typed after the plan: the same pieces planned on it (A,
@@ -676,6 +688,7 @@ async function answerWithAssistant(
       now,
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
+      askModel,
     });
     if (changed === 'handled' || changed === 'silent') return;
     // The photo just read was planned on this panel: its card shows it.

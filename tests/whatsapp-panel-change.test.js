@@ -189,3 +189,64 @@ test('the read changed meanwhile (another panel typed at once, its card on the w
   assert.equal(await run('305*185'), 'silent');
   assert.equal(state.images.length + state.delivered.length, 0);
 });
+
+// Owner's call, 13/12/2026: the rule first, the model only for what it misses,
+// and only when there is a plan to change.
+function askCounting(answer) {
+  const ask = async (text) => {
+    ask.calls.push(text);
+    return answer;
+  };
+  ask.calls = [];
+  return ask;
+}
+
+function runAsking(text, askModel) {
+  return handlePanelChange({
+    db: {},
+    waId: '212600000001',
+    text,
+    lang: 'ar',
+    now: NOW,
+    deliver: async (body, kind) => {
+      state.delivered.push({ body, kind });
+      return true;
+    },
+    askModel,
+  });
+}
+
+test('the rule misses a panel after a plan: the model finds it, the plan is made again on it', async () => {
+  reset();
+  const ask = askCounting({ height: 280, width: 210 });
+  assert.equal(await runAsking('طول 280 عرض 210', ask), 'handled');
+  assert.deepEqual(ask.calls, ['طول 280 عرض 210']);
+  assert.deepEqual(state.replans[0].sheet, { height: 280, width: 210 });
+});
+
+test('the rule finds the panel: the model is never asked', async () => {
+  reset();
+  const ask = askCounting({ height: 244, width: 122 });
+  assert.equal(await runAsking('280x210', ask), 'handled');
+  assert.equal(ask.calls.length, 0);
+  assert.deepEqual(state.replans[0].sheet, { height: 280, width: 210 });
+});
+
+test('no plan, pieces on two lines, or a model that finds nothing: no question, or no change', async () => {
+  reset();
+  state.planned = null;
+  const none = askCounting({ height: 280, width: 210 });
+  assert.equal(await runAsking('طول 280 عرض 210', none), 'fallback');
+  assert.equal(none.calls.length, 0);
+
+  reset();
+  const lines = askCounting({ height: 280, width: 210 });
+  assert.equal(await runAsking('280 210\n60 45', lines), 'fallback');
+  assert.equal(lines.calls.length, 0);
+
+  reset();
+  const nothing = askCounting(null);
+  assert.equal(await runAsking('طول 280 عرض 210', nothing), 'fallback');
+  assert.equal(nothing.calls.length, 1);
+  assert.equal(state.replans.length, 0);
+});

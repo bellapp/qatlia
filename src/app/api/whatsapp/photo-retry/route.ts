@@ -13,6 +13,7 @@ import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig } from '@/lib/whatsapp/config';
 import { deliver, deliverPicture, describeError } from '@/lib/whatsapp/deliver';
 import { handlePhoto } from '@/lib/whatsapp/photo';
+import { panelAsker } from '@/lib/whatsapp/panel-model';
 import { RETRY_HEADER, readRetryJob } from '@/lib/whatsapp/photo-retry';
 
 export const dynamic = 'force-dynamic';
@@ -65,6 +66,7 @@ export async function POST(request: Request): Promise<Response> {
       ...(job.photoAt !== undefined ? { photosSince: new Date(job.photoAt) } : {}),
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
+      askPanel: panelAsker(config),
     });
   } catch (error) {
     console.error('[whatsapp] photo read again failed', describeError(error));
