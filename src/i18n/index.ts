@@ -1,8 +1,29 @@
 import { fr, type Catalog } from './messages/fr';
 import { en } from './messages/en';
 import { ar } from './messages/ar';
+import { arMa } from './messages/ar-ma';
 
 export type { Catalog };
+
+/**
+ * Which Arabic an Arabic page speaks (owner, 2026-12-14). `ma` is Morocco's:
+ * the storefront in darija, at /ar. `std` is standard Arabic for the other
+ * Arab countries, at /ar-sa. The `ar` catalog is the standard one and the
+ * whole app uses it; `arMa` only replaces some of its strings. One locale,
+ * so the direction, the figures and every server path stay the same.
+ */
+export type ArabicVariant = 'ma' | 'std';
+export const ARABIC_VARIANTS: readonly ArabicVariant[] = ['ma', 'std'];
+/** Most Arabic accounts are Moroccan: a stored `ar` with no variant is Morocco's. */
+export const DEFAULT_ARABIC_VARIANT: ArabicVariant = 'ma';
+export const ARABIC_VARIANT_STORAGE_KEY = 'qatlia-arabic';
+
+/** The landing page of each Arabic, where the language switcher sends a visitor. */
+export const ARABIC_VARIANT_HOMES = { ma: '/ar', std: '/ar-sa' } as const;
+
+export function isArabicVariant(value: unknown): value is ArabicVariant {
+  return typeof value === 'string' && (ARABIC_VARIANTS as readonly string[]).includes(value);
+}
 
 export type Locale = 'fr' | 'en' | 'ar';
 export type Direction = 'ltr' | 'rtl';
@@ -106,8 +127,9 @@ function interpolate(template: string, vars?: TranslationVars): string {
  * falls back to the French value rather than leaking the raw key into the UI;
  * returning the key is only the last resort for a key that exists nowhere.
  */
-export function translate(locale: Locale, key: string, vars?: TranslationVars): string {
-  const template = lookup(catalogs[locale] ?? catalogs[DEFAULT_LOCALE], key)
+export function translate(locale: Locale, key: string, vars?: TranslationVars, variant?: ArabicVariant): string {
+  const template = (locale === 'ar' && variant === 'ma' ? lookup(arMa as Catalog, key) : null)
+    ?? lookup(catalogs[locale] ?? catalogs[DEFAULT_LOCALE], key)
     ?? lookup(catalogs[DEFAULT_LOCALE], key)
     ?? key;
   return interpolate(template, vars);
@@ -136,9 +158,10 @@ export function translatePlural(
   locale: Locale,
   base: string,
   count: number,
-  vars?: TranslationVars
+  vars?: TranslationVars,
+  variant?: ArabicVariant
 ): string {
-  return translate(locale, `${base}.${pluralForm(locale, count)}`, { count, ...vars });
+  return translate(locale, `${base}.${pluralForm(locale, count)}`, { count, ...vars }, variant);
 }
 
 /**

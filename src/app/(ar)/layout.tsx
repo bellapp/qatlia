@@ -24,7 +24,8 @@ export const metadata: Metadata = {
 };
 
 /**
- * Root layout of the Arabic pages. The language is in the URL, so the HTML is served
+ * Root layout of Morocco's Arabic pages (darija storefront, src/i18n/messages/ar-ma.ts);
+ * standard Arabic has its own at src/app/(ar-sa). The language is in the URL, so the HTML is served
  * as lang="ar" dir="rtl" and the stored-preference script of the main layout is left
  * out: it would switch this page to French before it paints. The Play Store app
  * script stays: inside the app, this landing leads to the atelier.
@@ -34,7 +35,7 @@ export default function ArabicRootLayout({ children }: { children: React.ReactNo
     <html lang="ar" dir="rtl" className={htmlClassName} suppressHydrationWarning>
       <body className={bodyClassName}>
         <script dangerouslySetInnerHTML={{ __html: storeAppInitScript }} />
-        <ClientShell pinnedLocale="ar">{children}</ClientShell>
+        <ClientShell pinnedLocale="ar" pinnedVariant="ma">{children}</ClientShell>
       </body>
     </html>
   );

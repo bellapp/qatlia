@@ -4,15 +4,20 @@ import React, { createContext, useCallback, useContext, useEffect, useId, useLay
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import {
+  ARABIC_VARIANT_HOMES,
+  ARABIC_VARIANT_STORAGE_KEY,
+  DEFAULT_ARABIC_VARIANT,
   DEFAULT_LOCALE,
   SELECTABLE_LOCALES,
   LOCALE_COOKIE_NAME,
   LOCALE_STORAGE_KEY,
   dirFor,
   formatNumber,
+  isArabicVariant,
   isSelectableLocale,
   translate,
   translatePlural,
+  type ArabicVariant,
   type Direction,
   type Locale,
   type PluralTranslationKey,
@@ -26,7 +31,9 @@ const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
 interface LocaleContextValue {
   locale: Locale;
-  setLocale: (locale: Locale) => void;
+  /** Which Arabic, when `locale` is `ar`: Morocco's darija or standard Arabic. */
+  variant: ArabicVariant;
+  setLocale: (locale: Locale, variant?: ArabicVariant) => void;
   t: (key: TranslationKey, vars?: TranslationVars) => string;
   /** Plural-aware lookup: picks `<key>.one` or `<key>.many` for `count`. */
   tn: (key: PluralTranslationKey, count: number, vars?: TranslationVars) => string;
@@ -37,6 +44,7 @@ interface LocaleContextValue {
 
 const LocaleContext = createContext<LocaleContextValue>({
   locale: DEFAULT_LOCALE,
+  variant: DEFAULT_ARABIC_VARIANT,
   setLocale: () => {},
   t: (key, vars) => translate(DEFAULT_LOCALE, key, { currency: DEFAULT_CURRENCY, ...vars }),
   tn: (key, count, vars) => translatePlural(DEFAULT_LOCALE, key, count, { currency: DEFAULT_CURRENCY, ...vars }),
@@ -73,6 +81,27 @@ function persistLocale(locale: Locale): void {
   document.cookie = `${LOCALE_COOKIE_NAME}=${locale}; path=/; max-age=${COOKIE_MAX_AGE_SECONDS}; samesite=lax`;
 }
 
+function readPersistedVariant(): ArabicVariant {
+  try {
+    const stored = window.localStorage.getItem(ARABIC_VARIANT_STORAGE_KEY);
+    if (isArabicVariant(stored)) return stored;
+  } catch {
+    // Same as the locale: the cookie mirror still applies.
+  }
+  const match = document.cookie.match(new RegExp(`(?:^|; )${ARABIC_VARIANT_STORAGE_KEY}=([^;]*)`));
+  const fromCookie = match ? decodeURIComponent(match[1]) : null;
+  return isArabicVariant(fromCookie) ? fromCookie : DEFAULT_ARABIC_VARIANT;
+}
+
+function persistVariant(variant: ArabicVariant): void {
+  try {
+    window.localStorage.setItem(ARABIC_VARIANT_STORAGE_KEY, variant);
+  } catch {
+    // Ignore: the cookie below carries it.
+  }
+  document.cookie = `${ARABIC_VARIANT_STORAGE_KEY}=${variant}; path=/; max-age=${COOKIE_MAX_AGE_SECONDS}; samesite=lax`;
+}
+
 function applyDocumentLocale(locale: Locale): void {
   const root = document.documentElement;
   root.lang = locale;
@@ -86,37 +115,47 @@ const DEFAULT_LOCALE_HOME = '/';
 export function LocaleProvider({
   children,
   pinnedLocale,
+  pinnedVariant,
 }: {
   children: React.ReactNode;
   /** Set by a route served in one language (`/ar`): its server HTML is already in
    *  that locale, so the stored preference must never override it after hydration. */
   pinnedLocale?: Locale;
+  /** Which Arabic a pinned Arabic route speaks: `ma` at /ar, `std` at /ar-sa. */
+  pinnedVariant?: ArabicVariant;
 }) {
   // The server renders the default locale (or the pinned one), so the first client
   // render must too; an unpinned page adopts the stored preference right after hydration.
   const [locale, setLocaleState] = useState<Locale>(pinnedLocale ?? DEFAULT_LOCALE);
+  const [variant, setVariantState] = useState<ArabicVariant>(pinnedVariant ?? DEFAULT_ARABIC_VARIANT);
 
   useApplyEffect(() => {
     if (pinnedLocale) {
       // The atelier and sign-up pages this one links to then open in the same language.
       persistLocale(pinnedLocale);
+      if (pinnedVariant) persistVariant(pinnedVariant);
       return;
     }
     const persisted = readPersistedLocale();
     setLocaleState(persisted);
+    setVariantState(readPersistedVariant());
     applyDocumentLocale(persisted);
-  }, [pinnedLocale]);
+  }, [pinnedLocale, pinnedVariant]);
 
-  const setLocale = useCallback((next: Locale) => {
+  const setLocale = useCallback((next: Locale, nextVariant?: ArabicVariant) => {
     persistLocale(next);
-    if (pinnedLocale && next !== pinnedLocale) {
-      // This URL only exists in the pinned language: the chosen one lives on the main site.
-      window.location.assign(DEFAULT_LOCALE_HOME);
+    const arabic = next === 'ar' ? (nextVariant ?? DEFAULT_ARABIC_VARIANT) : null;
+    if (arabic) persistVariant(arabic);
+    if (pinnedLocale && (next !== pinnedLocale || (arabic !== null && pinnedVariant !== undefined && arabic !== pinnedVariant))) {
+      // This URL only exists in the pinned language: each Arabic has its own
+      // landing page, the other languages live on the main site.
+      window.location.assign(arabic ? ARABIC_VARIANT_HOMES[arabic] : DEFAULT_LOCALE_HOME);
       return;
     }
     setLocaleState(next);
+    if (arabic) setVariantState(arabic);
     applyDocumentLocale(next);
-  }, [pinnedLocale]);
+  }, [pinnedLocale, pinnedVariant]);
 
   // The account currency (ISO code) fills every `{currency}` a string carries
   // unless the caller passes its own: one currency for the whole account.
@@ -125,23 +164,39 @@ export function LocaleProvider({
   const value = useMemo<LocaleContextValue>(
     () => ({
       locale,
+      variant,
       setLocale,
-      t: (key: TranslationKey, vars?: TranslationVars) => translate(locale, key, { currency, ...vars }),
+      t: (key: TranslationKey, vars?: TranslationVars) => translate(locale, key, { currency, ...vars }, variant),
       tn: (key: PluralTranslationKey, count: number, vars?: TranslationVars) =>
-        translatePlural(locale, key, count, { currency, ...vars }),
+        translatePlural(locale, key, count, { currency, ...vars }, variant),
       n: (value: number, options?: Intl.NumberFormatOptions) => formatNumber(locale, value, options),
       dir: dirFor(locale),
     }),
-    [locale, setLocale, currency]
+    [locale, variant, setLocale, currency]
   );
 
   // The provider is always mounted: no subtree ever renders outside the context.
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
 }
 
+/**
+ * What the switcher lists: each locale, with Arabic offered twice (owner,
+ * 2026-12-14): Morocco's darija (`ary`) and standard Arabic (`ar`).
+ */
+type LanguageOption = Exclude<Locale, 'ar'> | 'ary' | 'ar';
+const LANGUAGE_OPTIONS: readonly LanguageOption[] = SELECTABLE_LOCALES.flatMap((l): LanguageOption[] =>
+  l === 'ar' ? ['ary', 'ar'] : [l]
+);
+
+function optionOf(locale: Locale, variant: ArabicVariant): LanguageOption {
+  if (locale !== 'ar') return locale;
+  return variant === 'ma' ? 'ary' : 'ar';
+}
+
 /** Inline SVG country flags — emoji flags render as letter pairs (FR/GB/MA)
- *  on Windows Chrome, so real vector flags are the only cross-platform option. */
-function LocaleFlag({ locale, className = '' }: { locale: Locale; className?: string }) {
+ *  on Windows Chrome, so real vector flags are the only cross-platform option.
+ *  Standard Arabic belongs to no one country: it shows the letter ع instead. */
+function LocaleFlag({ locale, className = '' }: { locale: LanguageOption; className?: string }) {
   // Each rendered UK flag needs its own clipPath id: the list shows several flags at once.
   const clipId = `uk-clip-${useId().replace(/:/g, '')}`;
   if (locale === 'fr') {
@@ -166,6 +221,14 @@ function LocaleFlag({ locale, className = '' }: { locale: Locale; className?: st
           <path d="M30,0 V30 M0,15 H60" stroke="#FFFFFF" strokeWidth="10" />
           <path d="M30,0 V30 M0,15 H60" stroke="#C8102E" strokeWidth="6" />
         </g>
+      </svg>
+    );
+  }
+  if (locale === 'ar') {
+    return (
+      <svg viewBox="0 0 60 42" className={className} aria-hidden="true">
+        <rect width="60" height="42" rx="4" fill="#0F766E" />
+        <text x="30" y="31" textAnchor="middle" fontSize="28" fontWeight="700" fill="#FFFFFF" fontFamily="sans-serif">ع</text>
       </svg>
     );
   }
@@ -205,7 +268,8 @@ type ListPosition = { top: number; minWidth: number; left?: number; right?: numb
  * has ~91px at 360px wide; every other screen keeps the name.
  */
 export function LocaleSwitcher({ className = '', compact = false }: { className?: string; compact?: boolean }) {
-  const { locale, setLocale, t, dir } = useLocale();
+  const { locale, variant, setLocale, t, dir } = useLocale();
+  const current = optionOf(locale, variant);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [position, setPosition] = useState<ListPosition | null>(null);
@@ -247,19 +311,21 @@ export function LocaleSwitcher({ className = '', compact = false }: { className?
   }, [open]);
 
   const openList = () => {
-    setActive(Math.max(0, SELECTABLE_LOCALES.indexOf(locale)));
+    setActive(Math.max(0, LANGUAGE_OPTIONS.indexOf(current)));
     setOpen(true);
   };
 
-  const choose = (next: Locale) => {
-    setLocale(next);
+  const choose = (next: LanguageOption) => {
+    if (next === 'ary') setLocale('ar', 'ma');
+    else if (next === 'ar') setLocale('ar', 'std');
+    else setLocale(next);
     setOpen(false);
   };
 
   // Enter and Space are handled on keydown (and Space's keyup click is cancelled)
   // so the button's native click never toggles the list a second time.
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    const last = SELECTABLE_LOCALES.length - 1;
+    const last = LANGUAGE_OPTIONS.length - 1;
     if (!open) {
       if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
         e.preventDefault();
@@ -287,7 +353,7 @@ export function LocaleSwitcher({ className = '', compact = false }: { className?
       case 'Enter':
       case ' ':
         e.preventDefault();
-        choose(SELECTABLE_LOCALES[active]);
+        choose(LANGUAGE_OPTIONS[active]);
         break;
       case 'Escape':
         e.preventDefault();
@@ -318,8 +384,8 @@ export function LocaleSwitcher({ className = '', compact = false }: { className?
         }}
         className="flex items-center gap-2 border border-slate-300 dark:border-studio-border hover:border-slate-400 dark:hover:border-studio-border-hover rounded-lg py-1 ps-2 pe-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500/50 cursor-pointer transition-colors"
       >
-        <LocaleFlag locale={locale} className="w-5 h-3.5 rounded-[2px] shadow-sm shrink-0" />
-        <span lang={locale} className={compact ? 'max-sm:sr-only' : undefined}>{t(`language.${locale}`)}</span>
+        <LocaleFlag locale={current} className="w-5 h-3.5 rounded-[2px] shadow-sm shrink-0" />
+        <span lang={locale} className={compact ? 'max-sm:sr-only' : undefined}>{t(`language.${current}`)}</span>
         <ChevronDown
           className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
@@ -336,8 +402,8 @@ export function LocaleSwitcher({ className = '', compact = false }: { className?
           style={position}
           className="fixed w-max rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-studio-border shadow-lg shadow-black/10 dark:shadow-black/40 py-1 z-[100]"
         >
-          {SELECTABLE_LOCALES.map((candidate, index) => {
-            const selected = candidate === locale;
+          {LANGUAGE_OPTIONS.map((candidate, index) => {
+            const selected = candidate === current;
             return (
               <li
                 key={candidate}
@@ -345,7 +411,7 @@ export function LocaleSwitcher({ className = '', compact = false }: { className?
                 role="option"
                 aria-selected={selected}
                 data-locale={candidate}
-                lang={candidate}
+                lang={candidate === 'ary' ? 'ar-MA' : candidate}
                 // mousedown would blur the button before the click lands.
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setActive(index)}

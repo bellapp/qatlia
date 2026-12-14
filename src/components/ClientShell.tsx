@@ -10,9 +10,17 @@ import { ReferralAutoAttach } from '@/components/ReferralAutoAttach';
 import { AnalyticsTracker } from '@/components/AnalyticsTracker';
 import { recordBrowserVisit, withoutTracking } from '@/lib/acquisition';
 import { ANALYTICS_WAIT_MS, startAnalytics } from '@/lib/analytics-client';
-import type { Locale } from '@/i18n';
+import type { ArabicVariant, Locale } from '@/i18n';
 
-export function ClientShell({ children, pinnedLocale }: { children: React.ReactNode; pinnedLocale?: Locale }) {
+export function ClientShell({
+  children,
+  pinnedLocale,
+  pinnedVariant,
+}: {
+  children: React.ReactNode;
+  pinnedLocale?: Locale;
+  pinnedVariant?: ArabicVariant;
+}) {
   // Remembers where a tagged visit came from (e.g. a WhatsApp bot link), for the sign-up.
   // The cookie copy reaches /auth/callback, where a Google sign-up creates the account.
   // Once recorded, the tags leave the address bar: the prospect never reads "utm_source=whatsapp".
@@ -45,7 +53,7 @@ export function ClientShell({ children, pinnedLocale }: { children: React.ReactN
   }, []);
 
   return (
-    <LocaleProvider pinnedLocale={pinnedLocale}>
+    <LocaleProvider pinnedLocale={pinnedLocale} pinnedVariant={pinnedVariant}>
       <ThemeProvider>
         <PwaShell>
           <StoreAppGuard>{children}</StoreAppGuard>

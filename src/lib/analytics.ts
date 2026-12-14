@@ -47,7 +47,7 @@ const SILENT_PREFIXES = ['/admin'];
 const PAGEVIEW_ONLY_PREFIXES = ['/atelier', '/history', '/panels', '/account'];
 
 /** The public pages a session replay may run on; everywhere else it is stopped. */
-const RECORDED_PATHS = ['/', '/ar', '/en', '/signup', '/auth/login', '/privacy', '/terms', '/refund'];
+const RECORDED_PATHS = ['/', '/ar', '/ar-sa', '/en','/signup', '/auth/login', '/privacy', '/terms', '/refund'];
 const RECORDED_PREFIXES = [
   '/blog',
   '/ar/blog',

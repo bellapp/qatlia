@@ -13,9 +13,7 @@ import { BILLING_CURRENCY, CREDIT_PACKS, PACK_IDS } from '@/lib/billing/catalog'
 import { FAQ_ORDER, faqVars } from '@/lib/landing-faq';
 import { ANALYSIS_WINDOW_HOURS, SIGNUP_FREE_CREDITS, VISION_CREDIT_COST } from '@/lib/billing/policy';
 import { fr } from '@/i18n/messages/fr';
-import { ar } from '@/i18n/messages/ar';
-import { en } from '@/i18n/messages/en';
-import { SELECTABLE_LOCALES, translate } from '@/i18n';
+import { ARABIC_VARIANT_HOMES, SELECTABLE_LOCALES, translate, type ArabicVariant } from '@/i18n';
 import { SUPPORT_EMAIL, SUPPORT_PHONE_E164 } from '@/lib/support';
 import type { AppCurrency } from '@/lib/currency';
 import { COMPARATIF_PATHS } from '@/lib/comparatif-path';
@@ -43,29 +41,43 @@ export const EN_DESCRIPTION =
   `Cutting optimization software: the photo of a cut list becomes a cutting plan ` +
   `(melamine, MDF). ${SIGNUP_FREE_CREDITS} free credits.`;
 
-/** Landing page URL per language. Each version lists all of them as hreflang alternates. */
-export const LANDING_PATHS = { fr: '/', ar: '/ar', en: '/en' } as const;
+/**
+ * Landing page URL per language. Each version lists all of them as hreflang
+ * alternates. `ar` is Morocco's Arabic (darija storefront), `ar-sa` the
+ * standard Arabic of the other Arab countries (owner, 2026-12-14).
+ */
+export const LANDING_PATHS = { fr: '/', ar: ARABIC_VARIANT_HOMES.ma, en: '/en', 'ar-sa': ARABIC_VARIANT_HOMES.std } as const;
 export type LandingLocale = keyof typeof LANDING_PATHS;
 
 /**
  * The currency a landing page is rendered in on the server, and quoted in by
- * its JSON-LD: dirhams for the French and Arabic pages (the home market),
- * dollars for the English one (owner, 2026-12-06: the dollar outside Morocco).
- * In the browser the page then follows the visitor's own currency.
+ * its JSON-LD: dirhams for the French and Moroccan Arabic pages (the home
+ * market), dollars for the English and standard Arabic ones (owner,
+ * 2026-12-06: the dollar outside Morocco). In the browser the page then
+ * follows the visitor's own currency.
  */
-export const LANDING_CURRENCY: Record<LandingLocale, AppCurrency> = { fr: 'MAD', ar: 'MAD', en: 'USD' };
+export const LANDING_CURRENCY: Record<LandingLocale, AppCurrency> = { fr: 'MAD', ar: 'MAD', en: 'USD', 'ar-sa': 'USD' };
 
+/** Morocco's page answers Arabic searches from Morocco, the standard one all the others. */
 export const LANDING_ALTERNATES = {
   fr: LANDING_PATHS.fr,
-  ar: LANDING_PATHS.ar,
+  'ar-MA': LANDING_PATHS.ar,
+  ar: LANDING_PATHS['ar-sa'],
   en: LANDING_PATHS.en,
   'x-default': LANDING_PATHS.fr,
 };
+
+/** The UI locale and the Arabic a landing page is written in. */
+function landingLanguage(locale: Exclude<LandingLocale, 'fr'>): { ui: 'ar' | 'en'; variant?: ArabicVariant; tag: string } {
+  if (locale === 'en') return { ui: 'en', tag: 'en' };
+  return locale === 'ar' ? { ui: 'ar', variant: 'ma', tag: 'ar-MA' } : { ui: 'ar', variant: 'std', tag: 'ar' };
+}
 
 /** Public, indexable routes. Everything behind a login stays out of the sitemap. */
 export const PUBLIC_ROUTES = [
   LANDING_PATHS.fr,
   LANDING_PATHS.ar,
+  LANDING_PATHS['ar-sa'],
   LANDING_PATHS.en,
   COMPARATIF_PATHS.fr,
   COMPARATIF_PATHS.ar,
@@ -93,42 +105,45 @@ export const SAME_AS = [
 
 /** The FAQ is read from the same catalog the page renders, so the two cannot drift apart. */
 function faqJsonLd(locale: LandingLocale): Record<string, unknown> {
-  const vars = faqVars(locale, LANDING_CURRENCY[locale]);
+  const language = locale === 'fr' ? null : landingLanguage(locale);
+  const ui = language?.ui ?? 'fr';
+  const vars = faqVars(ui, LANDING_CURRENCY[locale]);
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    ...(locale === 'fr' ? {} : { inLanguage: locale }),
+    ...(language ? { inLanguage: language.tag } : {}),
     mainEntity: FAQ_ORDER.map((i) => ({
       '@type': 'Question',
-      name: translate(locale, `faq2.q${i}`, vars),
-      acceptedAnswer: { '@type': 'Answer', text: translate(locale, `faq2.a${i}`, vars) },
+      name: translate(ui, `faq2.q${i}`, vars, language?.variant),
+      acceptedAnswer: { '@type': 'Answer', text: translate(ui, `faq2.a${i}`, vars, language?.variant) },
     })),
   };
 }
 
 /**
- * JSON-LD of the Arabic or English landing page. Offers stay on the French page: their
+ * JSON-LD of an Arabic or the English landing page. Offers stay on the French page: their
  * names and descriptions exist only in French, and these pages should not mix the two.
  */
-function translatedLandingJsonLd(locale: 'ar' | 'en', organization: Record<string, unknown>): Record<string, unknown>[] {
-  const messages = locale === 'ar' ? ar : en;
+function translatedLandingJsonLd(locale: Exclude<LandingLocale, 'fr'>, organization: Record<string, unknown>): Record<string, unknown>[] {
+  const language = landingLanguage(locale);
+  const feature = (key: string) => translate(language.ui, key, undefined, language.variant);
   const application = {
     '@context': 'https://schema.org',
     '@type': 'WebApplication',
     '@id': `${SITE_URL}${LANDING_PATHS[locale]}#app`,
     name: SITE_NAME,
     url: `${SITE_URL}${LANDING_PATHS[locale]}`,
-    description: locale === 'ar' ? AR_DESCRIPTION : EN_DESCRIPTION,
+    description: language.ui === 'ar' ? AR_DESCRIPTION : EN_DESCRIPTION,
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
-    inLanguage: locale,
+    inLanguage: language.tag,
     featureList: [
-      messages.steps.one.title,
-      messages.features.kerf.title,
-      messages.features.grain.title,
-      messages.features.edges.title,
-      messages.features.waste.title,
-      messages.features.report.title,
+      feature('steps.one.title'),
+      feature('features.kerf.title'),
+      feature('features.grain.title'),
+      feature('features.edges.title'),
+      feature('features.waste.title'),
+      feature('features.report.title'),
     ],
     publisher: { '@id': `${SITE_URL}/#organization` },
   };
