@@ -38,9 +38,9 @@ const { GET } = loadTsModule('src/app/(site)/auth/callback/route.ts');
 const { acquisitionCookie } = loadTsModule('src/lib/acquisition.ts');
 
 const WHATSAPP_COOKIE = acquisitionCookie({ tags: { signup_source: 'whatsapp' }, at: Date.now() }, Date.now(), true).split(';')[0];
-const callback = (cookie) =>
+const callback = (cookie, country) =>
   new Request('https://qatlia.ma/auth/callback?code=abc&redirect=%2Fatelier', {
-    headers: cookie ? { cookie } : {},
+    headers: { ...(cookie ? { cookie } : {}), ...(country ? { 'x-vercel-ip-country': country } : {}) },
   });
 
 test('a Google sign-up that followed a WhatsApp link records the source, then goes on to the page', async () => {
@@ -60,6 +60,28 @@ test('without a remembered visit, or for an older account, nothing is written', 
     exchange: () => ({ data: { user: { created_at: '2026-01-01T00:00:00Z', user_metadata: {} } }, error: null }),
   });
   await GET(callback(WHATSAPP_COOKIE));
+  assert.equal(state.updates.length, 0);
+});
+
+test('a new account also gets the country it signed up from, in the same write', async () => {
+  reset();
+  await GET(callback(WHATSAPP_COOKIE, 'OM'));
+  assert.deepEqual(state.updates, [{ data: { signup_source: 'whatsapp', signup_country: 'OM' } }]);
+
+  // Untagged visit: the country alone.
+  reset();
+  await GET(callback(null, 'MA'));
+  assert.deepEqual(state.updates, [{ data: { signup_country: 'MA' } }]);
+
+  // An older account signing in from abroad is left alone.
+  reset({
+    exchange: () => ({
+      data: { user: { created_at: '2026-01-01T00:00:00Z', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: {} } },
+      error: null,
+    }),
+  });
+  const res = await GET(callback(null, 'FR'));
+  assert.equal(res.headers.get('location'), 'https://qatlia.ma/atelier');
   assert.equal(state.updates.length, 0);
 });
 

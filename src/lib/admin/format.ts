@@ -63,6 +63,19 @@ export function formatMoney(amount: number | null | undefined, currency: string 
   return `${amount.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${code}`;
 }
 
+/** « Oman (OM) » for an ISO country code; the code alone when it has no known name, null without a code. */
+export function countryName(code: string | null | undefined): string | null {
+  if (!code) return null;
+  const iso = code.toUpperCase();
+  try {
+    const name = new Intl.DisplayNames(['fr'], { type: 'region' }).of(iso);
+    return name && name !== iso ? `${name} (${iso})` : iso;
+  } catch {
+    // Not a region code Intl knows how to read.
+    return iso;
+  }
+}
+
 export const KIND_LABELS: Record<LedgerKind, string> = {
   manual_payment: 'Paiement manuel',
   card_creem: 'Carte (Creem)',

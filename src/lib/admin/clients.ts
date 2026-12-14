@@ -189,6 +189,8 @@ export interface ClientIdentity {
   /** Source of the tagged visit before sign-up (e.g. "whatsapp"), see src/lib/acquisition.ts. */
   signupSource: string | null;
   signupCampaign: string | null;
+  /** ISO code of the country the account signed up from (« MA », « OM »), or null for an older account. */
+  signupCountry: string | null;
   /**
    * The WhatsApp number the account came from (« +212… »), or its business-scoped
    * id for a user with a WhatsApp username: the photo link the visitor opened
@@ -355,6 +357,7 @@ export async function getClientDetail(db: SupabaseClient, userId: string): Promi
         bannedUntil: str((user as { banned_until?: unknown }).banned_until),
         signupSource: str(userMeta.signup_source),
         signupCampaign: str(userMeta.signup_campaign),
+        signupCountry: str(userMeta.signup_country),
         whatsapp,
         // A missing table (020 not applied) or a read error only hides the field.
         atelierPhone: atelier.error ? null : str(asRecord(atelier.data)?.phone),

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { safeRedirectPath } from '@/lib/pending-work';
-import { parseAcquisitionCookie, tagsForNewAccount } from '@/lib/acquisition';
+import { SIGNUP_COUNTRY_KEY, countryForNewAccount, parseAcquisitionCookie, tagsForNewAccount } from '@/lib/acquisition';
 import { attachReferral } from '@/lib/referral-server';
 import {
   REFERRAL_METADATA_KEY,
@@ -16,14 +16,23 @@ type SessionUser = Parameters<typeof tagsForNewAccount>[0];
 
 /**
  * A Google sign-up creates the account here: give it the source of the visit
- * that led to it (src/lib/acquisition.ts), as the email sign-up form does.
- * Never blocks the sign-in.
+ * that led to it (src/lib/acquisition.ts), as the email sign-up form does, and
+ * the country it signed up from, which only the server knows. One write for
+ * both. Never blocks the sign-in.
  */
-async function tagNewAccount(supabase: ServerClient, user: SessionUser, cookieHeader: string | null): Promise<void> {
+async function tagNewAccount(
+  supabase: ServerClient,
+  user: SessionUser,
+  cookieHeader: string | null,
+  country: string | null,
+): Promise<void> {
   try {
-    const tags = tagsForNewAccount(user, parseAcquisitionCookie(cookieHeader), Date.now());
-    if (!tags) return;
-    const { error } = await supabase.auth.updateUser({ data: tags });
+    const now = Date.now();
+    const tags = tagsForNewAccount(user, parseAcquisitionCookie(cookieHeader), now);
+    const signupCountry = countryForNewAccount(user, country, now);
+    if (!tags && !signupCountry) return;
+    const data = { ...(tags ?? {}), ...(signupCountry ? { [SIGNUP_COUNTRY_KEY]: signupCountry } : {}) };
+    const { error } = await supabase.auth.updateUser({ data });
     if (error) console.error('[auth] could not record the sign-up source', error.name);
   } catch (error) {
     console.error('[auth] could not record the sign-up source', error instanceof Error ? error.name : 'unknown error');
@@ -64,7 +73,8 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
       const cookieHeader = request.headers.get('cookie');
-      await tagNewAccount(supabase, data?.user ?? null, cookieHeader);
+      // Vercel's geolocation of the visitor; absent locally.
+      await tagNewAccount(supabase, data?.user ?? null, cookieHeader, request.headers.get('x-vercel-ip-country'));
       const forget = await attachToParrain(data?.user ?? null, cookieHeader);
       const res = NextResponse.redirect(`${origin}${redirect}`);
       if (forget) res.headers.append('Set-Cookie', clearReferralCookie(protocol === 'https:'));

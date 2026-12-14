@@ -131,6 +131,31 @@ test('only an account created moments ago, without a source yet, is tagged', () 
   assert.equal(tagsForNewAccount({ created_at: 'not a date' }, tags, NOW), null);
 });
 
+// Owner, 14/12/2026: know which country each new account signs up from. Only
+// the server knows it, so the callback writes it, once.
+test('the sign-up country is written once, for an account just created or just confirmed', () => {
+  const { countryForNewAccount } = loadTsModule('src/lib/acquisition.ts');
+  const ago = (ms) => new Date(NOW - ms).toISOString();
+  const fresh = { created_at: ago(30 * 1000), user_metadata: { full_name: 'K' } };
+
+  assert.equal(countryForNewAccount(fresh, 'OM', NOW), 'OM');
+  assert.equal(countryForNewAccount(fresh, 'ma', NOW), 'MA');
+  // An email sign-up opens its confirmation link later than it created the account.
+  const confirmedNow = { created_at: ago(3 * 60 * 60 * 1000), email_confirmed_at: ago(5000), user_metadata: {} };
+  assert.equal(countryForNewAccount(confirmedNow, 'SA', NOW), 'SA');
+
+  // An older account signing in again, from wherever, keeps what it has.
+  const old = { created_at: ago(NEW_ACCOUNT_WINDOW_MS + 1), email_confirmed_at: ago(NEW_ACCOUNT_WINDOW_MS + 1), user_metadata: {} };
+  assert.equal(countryForNewAccount(old, 'OM', NOW), null);
+  assert.equal(countryForNewAccount({ ...fresh, user_metadata: { signup_country: 'MA' } }, 'OM', NOW), null);
+
+  // No header (local run), or something that is not a country code.
+  for (const country of [null, undefined, '', 'OMN', 'O1', '<b>', 'XX; role=admin']) {
+    assert.equal(countryForNewAccount(fresh, country, NOW), null, String(country));
+  }
+  assert.equal(countryForNewAccount(null, 'OM', NOW), null);
+});
+
 // Owner, 22/11/2026: link the account to the WhatsApp number it came from. The
 // photo link qatlia.ma/w/<code> is personal: its code points at the number in
 // whatsapp_photo_reads. The code goes with the sign-up as `whatsapp_code`.

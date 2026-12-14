@@ -224,6 +224,19 @@ test("getClientDetail : la provenance de l'inscription vient de user_metadata", 
   assert.equal(identity.signupCampaign, 'ctwa');
 });
 
+test("getClientDetail : le pays d'inscription vient de user_metadata", async () => {
+  const { client, state } = freshDb();
+  assert.equal((await getClientDetail(client, UUID)).client.identity.signupCountry, null);
+  state.authUser.user_metadata = { full_name: 'Karim', signup_country: 'OM' };
+  assert.equal((await getClientDetail(client, UUID)).client.identity.signupCountry, 'OM');
+
+  const { countryName } = loadTsModule('src/lib/admin/format.ts');
+  assert.equal(countryName('OM'), 'Oman (OM)');
+  assert.equal(countryName('ma'), 'Maroc (MA)');
+  assert.equal(countryName(null), null);
+  assert.equal(countryName('??'), '??');
+});
+
 // The account's WhatsApp number (22/11/2026): the code of the photo link the
 // visitor opened before signing up, looked up in whatsapp_photo_reads.
 test('getClientDetail : le numéro WhatsApp vient du lien de fiche ouvert avant l’inscription', async () => {
