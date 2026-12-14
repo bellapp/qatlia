@@ -18,6 +18,9 @@ import { MAX_SCAN_SHEETS, readScanSheets } from '@/lib/projects/scan-sheets';
  * The link is never cached.
  */
 export const dynamic = 'force-dynamic';
+// A GET-only handler: `force-dynamic` alone does not turn Next's Data Cache
+// off (see src/app/api/rawaj/results/route.ts).
+export const fetchCache = 'force-no-store';
 
 const SIGNED_URL_SECONDS = 300;
 const NO_STORE = { 'Cache-Control': 'no-store' };
