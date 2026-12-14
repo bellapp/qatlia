@@ -59,7 +59,9 @@ export type Decision =
   /** A voice note: the webhook transcribes it and answers it like a text (src/lib/whatsapp/voice.ts). */
   | { action: 'voice' }
   /** An album: the webhook waits for its photos, and asks for them one by one when none came. */
-  | { action: 'album' };
+  | { action: 'album' }
+  /** A message WhatsApp did not deliver (not an album): the webhook asks for it again when nothing came with it. */
+  | { action: 'unsupported' };
 
 const ARABIC_LETTER = /[؀-ۿ]/;
 const LATIN_LETTERS = /[A-Za-zÀ-ÖØ-öø-ÿ]/g;
@@ -242,6 +244,18 @@ export function isPricingQuestion(text: string): boolean {
   return /(ثمن|تمن|بشحال|أثمنة|اثمنة|الأسعار|الاسعار|السعر|بكم)/.test(text);
 }
 
+/**
+ * A question about opening the free account (Imad, 14/12/2026: « كفاش ندير
+ * حساب فابور », the assistant failed and only the advisor's fallback came).
+ * « حساب » alone is also the count of the pieces (« حساب البياسات »): only
+ * « make / open an account » and the sign-up words count.
+ */
+export function isSignupQuestion(text: string): boolean {
+  const t = text.toLowerCase();
+  if (/(inscri|cr[ée]er (un |mon |votre )?compte|ouvrir (un |mon )?compte|(ndir|dir|n?ft[ae]h) (chi |un )?(compte|7sab|hsab)|sign ?up|register|n?t?saj+[ae]l)/.test(t)) return true;
+  return /((ندير|دير|نفتح|فتح|نصاوب|نعمل|نحل)\s+(شي\s+)?حساب|حساب\s+(مجاني|فابور|جديد)|نسجل|نتسجل|تسجيل)/.test(text);
+}
+
 /** The message came from tapping the ad: it carries the ad referral, or is one of WhatsApp's pre-filled texts. */
 export function isAdPrefill(event: Pick<InboundEvent, 'kind' | 'text' | 'referral'>): boolean {
   if (event.referral !== null) return true;
@@ -394,6 +408,8 @@ export function decide(input: {
 
   // 1b. Photos sent as an album: they may follow one by one, or never come.
   if (event.kind === 'album') return { action: 'album' };
+  // 1c. A message WhatsApp did not deliver: answered unless others came with it (route.ts).
+  if (event.kind === 'unsupported') return { action: 'unsupported' };
 
   // 2. Nothing to answer.
   if (SILENT_KINDS.has(event.kind)) return { action: 'silent' };

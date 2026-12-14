@@ -124,7 +124,7 @@ test('parseWebhook maps audio, image and unknown types to kinds', () => {
   const [document] = parseWebhook(messagesPayload({ type: 'document', document: { id: 'd1' } }), PHONE_ID);
   assert.equal(document.mediaId, null);
 
-  const [other] = parseWebhook(messagesPayload({ type: 'unsupported' }), PHONE_ID);
+  const [other] = parseWebhook(messagesPayload({ type: 'poll' }), PHONE_ID);
   assert.equal(other.kind, 'other');
   assert.equal(other.text, null);
 });
@@ -390,9 +390,18 @@ test('parseWebhook reads an unsupported album as kind album, with nothing to dow
   assert.equal(event.text, null);
 });
 
-test('parseWebhook keeps any other unsupported message as other', () => {
-  for (const unsupported of [{ type: 'poll' }, undefined]) {
-    const body = messagesPayload({ type: 'unsupported', ...(unsupported ? { unsupported } : {}) });
-    assert.equal(parseWebhook(body, PHONE_ID)[0].kind, 'other');
+// Youness Bouzbaira, 14/12/2026: « Message type unknown » (not an album) got
+// no answer. It gets its own kind, so the bot can answer it.
+test('parseWebhook reads any other unsupported message as kind unsupported, with nothing to download', () => {
+  for (const unsupported of [{ type: 'poll' }, { type: 'unknown' }, undefined]) {
+    const body = messagesPayload({
+      type: 'unsupported',
+      errors: [{ code: 131051, title: 'Message type unknown' }],
+      ...(unsupported ? { unsupported } : {}),
+    });
+    const [event] = parseWebhook(body, PHONE_ID);
+    assert.equal(event.kind, 'unsupported');
+    assert.equal(event.mediaId, null);
+    assert.equal(event.text, null);
   }
 });

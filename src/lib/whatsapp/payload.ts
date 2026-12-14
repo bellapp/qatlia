@@ -21,6 +21,8 @@ export type InboundKind =
   | 'reaction'
   /** Several photos sent at once: Meta delivers only an unsupported marker, the photos may follow one by one. */
   | 'album'
+  /** Any other message WhatsApp does not deliver (« Message type unknown »: a photo to view once, a poll…). */
+  | 'unsupported'
   | 'other';
 
 export interface InboundEvent {
@@ -149,7 +151,8 @@ function parseInbound(
   let kind: InboundKind = KNOWN_KINDS.has(type) ? (type as InboundKind) : 'other';
   if (tapped !== null) kind = 'text';
   // « الحمد لله », 01/12/2026: an album of photos came as this marker alone, and the bot stayed silent.
-  if (type === 'unsupported' && message.unsupported?.type === 'album') kind = 'album';
+  // Youness Bouzbaira, 14/12/2026: any other one stayed silent too; it gets an answer (route.ts).
+  if (type === 'unsupported') kind = message.unsupported?.type === 'album' ? 'album' : 'unsupported';
   // A sheet sent as a document (Mostafa Barke, 28/11/2026: « ما قدرتش نحل هاد
   // الرسالة »): a picture or a PDF is read like a photo.
   const sheetDocument = kind === 'document' && message.document?.id && isSheetDocument(message.document.mime_type);

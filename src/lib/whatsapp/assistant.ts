@@ -13,7 +13,7 @@
 
 import { isCreditRefusal, reportCreditRefusal } from '@/lib/alerts/owner-alert';
 import { CREDIT_PACKS, formatMAD } from '@/lib/billing/catalog';
-import { ANALYSIS_WINDOW_HOURS, MAX_SCANS_PER_ANALYSIS, SIGNUP_FREE_CREDITS, TYPED_LISTS_PER_CREDIT, VISION_CREDIT_COST } from '@/lib/billing/policy';
+import { ANALYSIS_WINDOW_HOURS, SIGNUP_FREE_CREDITS, TYPED_LISTS_PER_CREDIT, VISION_CREDIT_COST } from '@/lib/billing/policy';
 import { fr } from '@/i18n/messages/fr';
 import { supportWhatsAppUrl } from '@/lib/support';
 import type { HandoffMode } from '@/lib/whatsapp/config';
@@ -68,7 +68,7 @@ export function buildSystemPrompt(
 FAITS (la seule source d'information que tu as le droit d'utiliser) :
 - ${fr.hero.subtitle}
 - ${SIGNUP_FREE_CREDITS} crédits gratuits à l’inscription.
-- ${VISION_CREDIT_COST} crédit par analyse complète (lecture de la photo de la fiche de débit, puis plan de coupe). Une fiche trop longue pour une feuille peut être photographiée en ${MAX_SCANS_PER_ANALYSIS} photos au plus dans le même projet, pour le même crédit.
+- ${VISION_CREDIT_COST} crédit par analyse complète (lecture de la photo de la fiche de débit, puis plan de coupe). Une fiche trop longue pour une feuille peut être photographiée en plusieurs photos dans le même projet, pour le même crédit (ne donne jamais de nombre de photos, ni de limite).
 - Les recalculs de la même liste sont gratuits pendant ${ANALYSIS_WINDOW_HOURS} h après l'analyse.
 - Pour les listes tapées à la main sur le site (sans photo), ${VISION_CREDIT_COST} crédit couvre ${TYPED_LISTS_PER_CREDIT} listes ; n'en parle que si le client demande le prix des listes tapées (sinon, reste simple : ${SIGNUP_FREE_CREDITS} crédits gratuits, ${VISION_CREDIT_COST} crédit par fiche photographiée).
 - Les exports sont gratuits.
@@ -185,11 +185,12 @@ Il se peut aussi que la réponse à sa photo soit déjà partie (un dessin : une
  * A photo this person sent a few seconds before already got its own answer
  * (its plan, or « the first sheet is already read »): a text that only goes
  * with it would get the same answer twice (ismail, 28/11/2026: a photo, then
- * « ديبيتي. ليا » three seconds later). Set by the webhook.
+ * « ديبيتي. ليا » three seconds later; Salam, 14/12/2026: a photo, then
+ * « Mdf » one second later, two answers). Set by the webhook.
  */
 export const PHOTO_JUST_SENT_NOTE = `
 
-CETTE PERSONNE : elle vient d'envoyer une photo, et cette photo a reçu sa propre réponse dans un autre message (son plan, ou le message qui dit que sa première fiche est déjà lue). Si son message accompagne seulement la photo (« ديبيتي ليا », « هادي », « voilà », salut, ok, merci), réponds avec reply vide "" et handoff false ; sinon réponds seulement à sa question, sans répéter ce que la réponse à la photo dit déjà.`;
+CETTE PERSONNE : elle vient d'envoyer une photo, et cette photo a reçu sa propre réponse dans un autre message (son plan, ou le message qui dit que sa première fiche est déjà lue). Si son message accompagne seulement la photo (« ديبيتي ليا », « هادي », « voilà », salut, ok, merci, ou seulement le matériau ou l'épaisseur de la fiche : « Mdf », « 18 mm »), réponds avec reply vide "" et handoff false ; sinon réponds seulement à sa question, sans répéter ce que la réponse à la photo dit déjà.`;
 
 /**
  * The number can still have its free read: a price answer ends on the same

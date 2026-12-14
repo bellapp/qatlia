@@ -256,6 +256,10 @@ export const COPY: {
   mediaHandoff: Record<Lang, string>;
   /** Photos sent as an album that never came through: the sheets one by one. */
   albumMissing: Record<Lang, string>;
+  /** A message WhatsApp did not deliver (unsupported, not an album), with nothing else around it: send it again. */
+  unsupported: Record<Lang, string>;
+  /** How to open the free account, when the assistant failed on that question. */
+  signup: Record<Lang, string>;
   /** A voice note the bot could not hear (download, format, transcription, daily cap). */
   voiceUnclear: Record<Lang, string>;
   fallback: Record<Lang, string>;
@@ -356,6 +360,22 @@ ${PACK_LINES_AR}
     ar: `التصاور ما وصلاتنيش 🙏 صيفط كل ورقة بوحدها، وحدة من بعد وحدة 📸`,
   },
 
+  // Youness Bouzbaira, 14/12/2026: « Message type unknown » (a photo to view
+  // once, a poll…) and no answer at all. Nothing about the advisor: it is our side.
+  unsupported: {
+    fr: `Ce message ne m'est pas arrivé 🙏 Renvoyez-le-moi en photo normale, ou écrivez-le-moi ici.`,
+    ar: `هاد الرسالة ما وصلاتنيش 🙏 عاود صيفطها ليا كتصويرة عادية، ولا كتبها ليا هنا.`,
+  },
+
+  // Imad, 14/12/2026: « كفاش ندير حساب فابور », the assistant failed, and only
+  // « the advisor will answer you » came. The atelier asks for the sign-up.
+  signup: {
+    fr: `Pour créer votre compte gratuit, ouvrez ce lien et inscrivez-vous 👇
+👉 ${ATELIER_LINK}`,
+    ar: `باش تدير حساب مجاني، حل هاد الرابط وتسجل 👇
+👉 ${ATELIER_LINK}`,
+  },
+
   voiceUnclear: {
     fr: `Je n'ai pas bien entendu votre vocal 🙏 Envoyez-moi la photo de votre fiche de débit, ou écrivez votre question : un conseiller peut aussi vous répondre.`,
     ar: `ما سمعتش مزيان الأوديو ديالك 🙏 صيفط ليا تصويرة ورقة القياسات، ولا كتب ليا سؤالك. والمستشار يقدر يجاوبك حتى هو.`,
@@ -447,6 +467,8 @@ export const PHOTO_COPY: {
    * atelier for the next ones. `typed`: it was measurements typed here, never a sheet.
    */
   already: (lang: Lang, link: string | null, typed?: boolean) => string;
+  /** Another photo from a number told `already` in the last day: one short line, never the same long text again. */
+  alreadyAgain: Record<Lang, string>;
   /** A list read but over the bot's limit (MAX_BOT_PIECES): it was read, so never the unreadable text. */
   tooBig: (lang: Lang, pieceCount: number) => string;
   /** The bot's own example sheet sent back (src/lib/whatsapp/example-sheet.ts): the free read stays theirs. */
@@ -544,16 +566,24 @@ Exemple : 60x40x2`,
         ? `Vos mesures sont déjà calculées 👉 ${link}\nVos autres listes de pièces, en photo ou tapées, se font dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`
         : `Vos mesures ont déjà été calculées 👍 Pour revoir leur plan, ou pour vos autres listes de pièces, en photo ou tapées, passez par l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
     }
+    // Morad Drissi, Salam, mohamex, الحمدلله (14/12/2026): new sheets, told
+    // « الورقة ديالك تقرات من قبل » as if the same one came back. Only the
+    // first sheet was read: the text says that, link or not.
     if (lang === 'ar') {
       if (!link) {
-        return `الورقة ديالك تقرات من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا لائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
+        return `الورقة الأولى ديالك تقرات من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا لائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
       }
       return `الورقة الأولى ديالك تقرات 👉 ${link}\nلائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
     }
     if (!link) {
-      return `Votre fiche a déjà été lue 👍 Pour revoir son plan, ou pour vos autres listes de pièces, en photo ou tapées, passez par l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
+      return `Votre première fiche a déjà été lue 👍 Pour revoir son plan, ou pour vos autres listes de pièces, en photo ou tapées, passez par l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
     }
     return `Votre première fiche est déjà lue 👉 ${link}\nVos autres listes de pièces, en photo ou tapées, se font dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
+  },
+  // ✌️✌️✌️✌️, 13-14/12/2026: the same long text three times; mohamex twice in 33 minutes.
+  alreadyAgain: {
+    fr: `📄 Cette fiche, prenez-la en photo dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`,
+    ar: `📄 هاد الورقة صوّرها فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`,
   },
   tooBig: (lang, pieceCount) =>
     lang === 'ar'

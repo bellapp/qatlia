@@ -146,6 +146,7 @@ stubModule('@/lib/whatsapp/store', {
     const logged = state.outbound.filter((row) => row.waId === waId && row.direction === 'bot' && row.kind === kind).length;
     if (kind === 'redirect') return state.redirectCount + logged;
     if (kind === 'ack_nudge') return logged;
+    if (kind === 'unsupported_reply') return since.getTime() < Date.now() ? logged : 0;
     return state.imageHintCount;
   },
   inboundAfter: async (db, waId, wamid) => {
@@ -2610,6 +2611,25 @@ test('the assistant fails on another question: the fallback, as before', async (
   });
 });
 
+// Imad (+212603906353), 14/12/2026 13:05: « كفاش ندير حساب فابور », the
+// assistant failed, and only « the advisor will answer you » came, with his number.
+test('the assistant fails on a sign-up question: how to sign up, not the fallback', async () => {
+  for (const [lang, text] of [
+    ['ar', 'كفاش ندير حساب فابور'],
+    ['fr', 'Comment créer un compte ?'],
+  ]) {
+    resetState();
+    greetedFr();
+    state.assistantResult = () => null;
+    await withEnv(CONFIGURED, async () => {
+      await POST(signedPost(messagesPayload([textMessage(`wamid.su-${lang}`, WA_ID, text)])));
+      assert.equal(state.sent.length, 1);
+      assert.equal(state.sent[0].body, COPY.signup[lang]);
+      assert.equal(state.outbound.at(-1).kind, 'fixed');
+    });
+  }
+});
+
 // --- Mohsine (+212650147018), 28/11/2026: Démo tapped 18 s after his photo,
 // « Prenez en photo votre fiche… » while his plan came 9 s later.
 
@@ -2710,6 +2730,76 @@ test('the wait for the photos of an album defaults to 20 s and reads WHATSAPP_AL
   assert.equal(getWhatsAppConfig({ ...env, WHATSAPP_ALBUM_WAIT_MS: '15000' }).albumWaitMs, 15_000);
   assert.equal(getWhatsAppConfig({ ...env, WHATSAPP_ALBUM_WAIT_MS: 'abc' }).albumWaitMs, 20_000);
   assert.equal(getWhatsAppConfig({ ...env, WHATSAPP_ALBUM_WAIT_MS: '50000' }).albumWaitMs, 20_000, 'never more than 30 s');
+});
+
+// Youness Bouzbaira (+212704334016), 14/12/2026 12:14: a message WhatsApp does
+// not deliver (unsupported, error 131051, not an album) got no answer at all.
+// ✌️✌️✌️✌️ (+212669266259), 13/12/2026 11:16: the same marker came with two
+// photos: those are answered, the marker gets nothing of its own.
+const unknownMessage = (id, from) => ({
+  from,
+  id,
+  type: 'unsupported',
+  errors: [{ code: 131051, title: 'Message type unknown' }],
+});
+
+test('a message WhatsApp does not deliver, alone: one short reply asking to send it again', async () => {
+  for (const lang of ['fr', 'ar']) {
+    resetState();
+    greetedFr();
+    state.contacts.get(WA_ID).lang = lang;
+    await withEnv(CONFIGURED, async () => {
+      await POST(signedPost(messagesPayload([unknownMessage(`wamid.un-${lang}`, WA_ID)])));
+      assert.deepEqual(state.sent.map((m) => m.body), [COPY.unsupported[lang]]);
+      assert.equal(state.outbound.at(-1).kind, 'unsupported_reply');
+    });
+  }
+});
+
+test('several messages WhatsApp does not deliver, one after the other: one reply in the hour', async () => {
+  resetState();
+  greetedFr();
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([unknownMessage('wamid.un5a', WA_ID)])));
+    await POST(signedPost(messagesPayload([unknownMessage('wamid.un5b', WA_ID)])));
+    assert.deepEqual(state.sent.map((m) => m.body), [COPY.unsupported.fr]);
+    const lookup = state.countCalls.find((c) => c.kind === 'unsupported_reply');
+    assert.ok(Date.now() - lookup.since.getTime() >= 60 * 60 * 1000, 'looked up over the last hour');
+  });
+});
+
+test('a message WhatsApp does not deliver, with photos around it: the photos are answered, nothing else', async () => {
+  resetState();
+  greetedFr();
+  state.imageCount = 1;
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([unknownMessage('wamid.un2', WA_ID)])));
+    assert.equal(state.sent.length, 0);
+  });
+  resetState();
+  greetedFr();
+  state.photoOutcome = 'silent';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([unknownMessage('wamid.un3', WA_ID), imageMessage('wamid.un3p', WA_ID)])));
+    assert.equal(state.sent.length, 0);
+    assert.equal(state.photoCalls.length, 1);
+  });
+});
+
+test('a message WhatsApp does not deliver, then a text: the text is answered, nothing for the marker', async () => {
+  resetState();
+  greetedFr();
+  state.newer = () => [{ kind: 'text', body: 'Bonjour, vous êtes là ?' }];
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([unknownMessage('wamid.un4', WA_ID)])));
+    assert.equal(state.sent.length, 0);
+  });
+});
+
+test('the reply to a message WhatsApp does not deliver promises nothing and names no advisor', () => {
+  for (const text of Object.values(COPY.unsupported)) {
+    assert.ok(!/دابا|très vite|tout de suite|conseiller|المستشار|مستشار|https?:/.test(text), text);
+  }
 });
 
 test('an album delivered with a text but no photo still asks for the sheets', async () => {
