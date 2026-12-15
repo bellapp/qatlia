@@ -186,6 +186,10 @@ export const ar: Catalog = {
     brand: 'QatliA',
     tagline: 'تحسين القطع للنجارين',
   },
+  androidApp: {
+    cta: 'حمّل التطبيق من Google Play',
+    link: 'تطبيق أندرويد',
+  },
   common: {
     cancel: 'إلغاء',
     add: 'إضافة',

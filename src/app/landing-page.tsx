@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Camera, CircleCheck, Mail, MessageCircle, Play } from 'lucide-react';
+import { Camera, CircleCheck, Mail, MessageCircle, Play, Smartphone } from 'lucide-react';
 import { QatlIALogo } from '@/components/QatlIALogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { LocaleSwitcher, useLocale } from '@/components/LocaleProvider';
@@ -16,6 +16,7 @@ import { FAQ_ORDER, faqVars } from '@/lib/landing-faq';
 import { blogIndexPath, isBlogLang } from '@/lib/blog/paths';
 import { COMPARATIF_LINK_LABELS, COMPARATIF_PATHS } from '@/lib/comparatif-path';
 import { SUPPORT_EMAIL, supportMailto, supportWhatsAppUrl } from '@/lib/support';
+import { STORE_APP_URL } from '@/lib/store-app';
 import { whatsappLink } from '@/lib/whatsapp/site-contact';
 import { formatStatForDisplay, type PublicStats } from '@/lib/stats/display';
 import './landing-hero.css';
@@ -374,6 +375,10 @@ export default function LandingPage({
                 <Play className="h-4 w-4 fill-amber-700 text-amber-700 dark:fill-brand-400 dark:text-brand-400" aria-hidden="true" />
                 {t('hero.ctaVideo')}
               </a>
+              <a href={STORE_APP_URL} target="_blank" rel="noopener noreferrer" className={`${btnLine} px-4 py-3 text-[13px]`}>
+                <Smartphone className="h-[18px] w-[18px] text-amber-700 dark:text-brand-400" aria-hidden="true" />
+                {t('androidApp.cta')}
+              </a>
             </div>
             <p className="mt-3 text-[13px] text-slate-600 dark:text-slate-400">{t('hero.note', { count: FREE_VISION_CREDITS })}</p>
             <dl className="mt-8 grid max-w-[520px] grid-cols-3 gap-4 border-t border-slate-300 pt-5 dark:border-studio-border">
@@ -562,6 +567,7 @@ export default function LandingPage({
             <Link href={COMPARATIF_PATHS[comparatifLocale]} className="hover:text-amber-700 dark:hover:text-brand-400">
               {COMPARATIF_LINK_LABELS[comparatifLocale]}
             </Link>
+            <a href={STORE_APP_URL} target="_blank" rel="noopener noreferrer" className="hover:text-amber-700 dark:hover:text-brand-400">{t('androidApp.link')}</a>
             <Link href="/terms" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.terms')}</Link>
             <Link href="/privacy" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.privacy')}</Link>
             <Link href="/refund" className="hover:text-amber-700 dark:hover:text-brand-400">{t('legal.nav.refund')}</Link>
