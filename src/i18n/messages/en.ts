@@ -182,6 +182,10 @@ export const en: Catalog = {
     brand: 'QatliA',
     tagline: 'Cutting optimization for woodworkers · Morocco',
   },
+  androidApp: {
+    cta: 'Get the app on Google Play',
+    link: 'Android app',
+  },
   common: {
     cancel: 'Cancel',
     add: 'Add',

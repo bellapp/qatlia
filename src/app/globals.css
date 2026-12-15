@@ -88,4 +88,6 @@ input[type="number"] {
 /* Play Store app (set by storeAppInitScript before the first paint): nothing
    that sells is shown, and a page being left for another stays blank. */
 html[data-app] [data-sells] { display: none !important; }
+/* Nor is anyone told to download the app they are already in. */
+html[data-app] [data-get-app] { display: none !important; }
 html[data-app-leaving] body { visibility: hidden; }

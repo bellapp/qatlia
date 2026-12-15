@@ -210,6 +210,11 @@ export const fr = {
     brand: 'QatliA',
     tagline: 'Optimisation de découpe pour menuisiers · Maroc',
   },
+  // The Google Play listing (STORE_APP_URL), offered on the site only.
+  androidApp: {
+    cta: 'App Android sur Google Play',
+    link: 'Application Android',
+  },
   common: {
     cancel: 'Annuler',
     add: 'Ajouter',

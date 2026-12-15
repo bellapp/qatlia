@@ -4,13 +4,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { ChevronDown, Gift, KeyRound, LogOut, MessageCircle, Receipt, User, Zap } from 'lucide-react';
+import { ChevronDown, Gift, KeyRound, LogOut, MessageCircle, Receipt, Smartphone, User, Zap } from 'lucide-react';
 import { REFERRAL_PAGE_PATH } from '@/lib/referral';
 import { useLocale } from '@/components/LocaleProvider';
 import { supportWhatsAppUrl } from '@/lib/support';
 import { clearPendingWork } from '@/lib/pending-work';
 import { forgetAtelierDraft } from '@/lib/atelier-draft';
-import { isStoreAppDocument, storeAppSignOutPath } from '@/lib/store-app';
+import { STORE_APP_URL, isStoreAppDocument, storeAppSignOutPath } from '@/lib/store-app';
 
 interface AccountMenuProps {
   email: string;
@@ -112,6 +112,18 @@ export function AccountMenu({ email }: AccountMenuProps) {
             <KeyRound className="w-3.5 h-3.5 text-brand-400" />
             {t('account.changePassword')}
           </Link>
+          {/* Customers come straight to the atelier and never see the landing's link. */}
+          <a
+            href={STORE_APP_URL}
+            data-get-app=""
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-studio-field/60 transition-colors"
+          >
+            <Smartphone className="w-3.5 h-3.5 text-brand-400" aria-hidden="true" />
+            {t('androidApp.link')}
+          </a>
           <a
             href={supportWhatsAppUrl(t('support.prefill'))}
             target="_blank"

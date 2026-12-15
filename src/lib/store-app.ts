@@ -18,6 +18,12 @@ import type { TranslationKey } from '@/i18n';
 /** The Android application id, as Google Play knows it. */
 export const STORE_APP_PACKAGE = 'com.qatlia.app';
 
+/**
+ * Its public listing, live since 2026-12-15. A link to it outside the landing
+ * (which the app never shows) carries `data-get-app`, hidden inside the app.
+ */
+export const STORE_APP_URL = `https://play.google.com/store/apps/details?id=${STORE_APP_PACKAGE}`;
+
 /** The app opens `/atelier?app=android`. */
 export const STORE_APP_PARAM = 'app';
 export const STORE_APP_VALUE = 'android';
