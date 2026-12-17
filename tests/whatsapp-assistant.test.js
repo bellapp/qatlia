@@ -450,6 +450,21 @@ test('after a read, the assistant asks for nothing more here: the next job goes 
   }
 });
 
+// عصام أمير, 17/12/2026 15:05: « معايا واحد كليان ضروري خاصني نوريه débitage »,
+// and the assistant sent him to the atelier.
+test('someone in a hurry : the assistant has one more sheet sent here, and promises no delay', async () => {
+  const f = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(f, { handoffMode: 'redirect', photoRead: { pieceCount: 13, link: null, urgent: true } });
+  const note = f.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
+  assert.match(note, /une fiche de plus, une seule/);
+  assert.match(note, /l'envoyer ici, en photo ou en tapant les mesures/);
+  assert.match(note, /ne promets aucun délai/);
+
+  const calm = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(calm, { handoffMode: 'redirect', photoRead: { pieceCount: 13, link: null } });
+  assert.doesNotMatch(calm.calls[0].body.messages[0].content, /une fiche de plus/);
+});
+
 // Brahim, 16/12/2026: « هادي التتمة ديال الشيت لي بقى » 26 minutes after his
 // plan, and the assistant sent him to the atelier. While the read still takes
 // a correction or its rest (follow-up.ts), the assistant has them sent here.

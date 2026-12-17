@@ -490,7 +490,14 @@ export const PHOTO_COPY: {
    * 28/11/2026); `none`, nothing more can be merged.
    */
   followUpFailed: (lang: Lang, link: string, next: 'again' | 'type' | 'none') => string;
+  /** The first line of the plan of one more sheet, made for someone in a hurry (src/lib/whatsapp/urgent.ts). */
+  urgent: Record<Lang, string>;
 } = {
+  // عصام أمير, 17/12/2026: his client with him, his second sheet sent to the atelier.
+  urgent: {
+    fr: `🤝 Une fiche de plus, faite ici pour vous aider. Les prochaines se font dans l'atelier.`,
+    ar: `🤝 ورقة زايدة حسبتها ليك هنا باش نعاونك. الأوراق الجايين كيتحسبو فالورشة.`,
+  },
   // ,🤷 and Brahim, 15-16/12/2026: the sheet corrected, or its rest, sent minutes
   // after the plan. « القياسات », for a photo as for measures typed.
   followUp: {

@@ -307,9 +307,8 @@ test('photos arriving together get one "already read" answer, not one each', asy
   assert.equal(state.delivered.length, 1);
   assert.deepEqual(outcomes.filter((o) => o === 'handled').length, 1);
   assert.deepEqual(outcomes.filter((o) => o === 'silent').length, 4);
-  const claim = state.claimCalls[0];
+  const claim = state.claimCalls.find((row) => row.kind === 'photo_already_claim');
   assert.equal(claim.direction, 'bot');
-  assert.equal(claim.kind, 'photo_already_claim');
   assert.match(claim.wamid, new RegExp(`^claim:photo_already:${WA}:\\d+$`));
 });
 

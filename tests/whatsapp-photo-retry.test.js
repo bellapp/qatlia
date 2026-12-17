@@ -58,6 +58,17 @@ test('the slot of a photo sent after the plan rides with the job; an odd one is 
   }
 });
 
+// One more sheet for someone in a hurry (urgent.ts).
+test('the try of an urgent sheet rides with the job; an odd one is left out, never refused', () => {
+  const urgent = { ...JOB, urgent: 1 };
+  const body = JSON.stringify(urgent);
+  assert.deepEqual(readRetryJob(body, signRetry(body, SECRET), SECRET, NOW), urgent);
+  for (const odd of ['1', 0, 1.5, 99, true]) {
+    const job = JSON.stringify({ ...JOB, urgent: odd });
+    assert.deepEqual(readRetryJob(job, signRetry(job, SECRET), SECRET, NOW), JOB);
+  }
+});
+
 test('a job missing a field, or not JSON: refused', () => {
   for (const job of [{ ...JOB, mediaId: '' }, { ...JOB, lang: 'en' }, { ...JOB, waId: undefined }, { ...JOB, at: 'x' }]) {
     const body = JSON.stringify(job);

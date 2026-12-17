@@ -10,6 +10,8 @@
  * that comes soon after the plan, a few times at most, is the same sheet
  * corrected or its rest. It is read and merged into the plan (followUpPhoto).
  * A photo that comes during the read waits for it to end, then is merged too.
+ * Another, the same day (urgent.ts): someone in a hurry, their client waiting,
+ * gets one more sheet read here, on a plan of its own.
  *
  * Outcomes for the webhook:
  * - 'handled': this flow sent its answer;
@@ -30,8 +32,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import type { InboundEvent } from '@/lib/whatsapp/payload';
 import { DRAWING_BUTTONS, PHOTO_COPY, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
-import { failPhotoRead, latestPhotoRead, plannedPhotoRead, reservePhotoRead, type PlannedRead, type Reservation } from '@/lib/whatsapp/photo-store';
+import { failPhotoRead, latestPhotoRead, plannedPhotoRead, reservePhotoRead, servedRead, type PlannedRead, type Reservation, type ServedRead } from '@/lib/whatsapp/photo-store';
 import { MAX_FOLLOW_UPS, applyFollowUp, claimFollowUp, followUpRead } from '@/lib/whatsapp/follow-up';
+import { MAX_URGENT_TRIES, applyUrgent, claimUrgent, markRefusedPhoto, urgentRead } from '@/lib/whatsapp/urgent';
 import { waitForPhotoRead, type ReadWait } from '@/lib/whatsapp/read-wait';
 import { fetchMediaDataUrl } from '@/lib/whatsapp/media';
 import { isExampleSheetMedia, looksLikeExampleSheet } from '@/lib/whatsapp/example-sheet';
@@ -187,9 +190,10 @@ export async function handlePhoto(input: {
    * Starts the read again in a request of its own (src/lib/whatsapp/photo-retry.ts),
    * once the number is freed: true when it started. Absent, a read that stopped
    * on our side asks for the pieces typed (PHOTO_COPY.ourFault). `followUp`:
-   * the photo came after the plan and took this slot of it (follow-up.ts).
+   * the photo came after the plan and took this slot of it (follow-up.ts), or
+   * this try of the exception for someone in a hurry (`urgent`, urgent.ts).
    */
-  scheduleRetry?: (followUp?: number) => Promise<boolean>;
+  scheduleRetry?: (followUp?: number, urgent?: boolean) => Promise<boolean>;
   /**
    * Sends the example sheet with this caption; false when it could not go out.
    * Used when the photo was another image than a list. Absent, or false, the
@@ -211,6 +215,8 @@ export async function handlePhoto(input: {
    * first read took (photo-retry.ts). It is merged without taking another.
    */
   followUpSlot?: number;
+  /** The same for one more sheet of someone in a hurry (urgent.ts): the try it took. */
+  urgentSlot?: number;
   /**
    * How much of the request's time went before this photo, in ms: two photos
    * of one delivery are handled one after the other, in the same 60 s. Counted
@@ -254,7 +260,7 @@ export async function handlePhoto(input: {
   // A photo sent soon after the plan, merged into it (follow-up.ts). Never
   // while the reading is turned off: the number's read answers 'already'
   // whatever the cap is.
-  const followUp = (retrySlot?: number): Promise<PhotoOutcome | null> =>
+  const followUp = (retrySlot?: number, urgent = false): Promise<PhotoOutcome | null> =>
     config.photoDailyCap > 0
       ? followUpPhoto({
           db,
@@ -267,6 +273,8 @@ export async function handlePhoto(input: {
           deliverImage,
           clock,
           started: started - (input.spentMs ?? 0),
+          urgent,
+          ...(input.askPanel ? { askPanel: input.askPanel } : {}),
           ...(retrySlot !== undefined ? { retrySlot } : {}),
           ...(input.scheduleRetry ? { scheduleRetry: input.scheduleRetry } : {}),
         })
@@ -276,6 +284,10 @@ export async function handlePhoto(input: {
     // The read again of a photo sent after the plan: merged, with the slot it has.
     if (reservation.status === 'already' && input.followUpSlot !== undefined) {
       return (await followUp(input.followUpSlot)) ?? 'silent';
+    }
+    // One more sheet for someone in a hurry: on its own plan, with the try it has.
+    if (reservation.status === 'already' && input.urgentSlot !== undefined) {
+      return (await followUp(input.urgentSlot, true)) ?? 'silent';
     }
     // Another photo of this number is being read or was read: its answer covers this one.
     if (reservation.status === 'busy' || reservation.status === 'already') return 'silent';
@@ -301,6 +313,11 @@ export async function handlePhoto(input: {
     // Soon after its plan: the sheet corrected, or its rest.
     const merged = await followUp();
     if (merged) return merged;
+    // In a hurry, the client waiting: one more sheet, once.
+    const urgent = await followUp(undefined, true);
+    if (urgent) return urgent;
+    // « It is urgent », said after this answer, reads it (the webhook).
+    await markRefusedPhoto(db, event.waId, mediaId);
     if (!(await claimAlready(db, event.waId, now))) return 'silent';
     const link = reservation.code ? photoLink(reservation.code) : null;
     const text = (await toldAlreadyToday(db, event.waId, now))
@@ -531,6 +548,10 @@ async function exampleAnswer(db: SupabaseClient, waId: string, lang: Lang, now: 
  * `retrySlot`), like a first read: never « send it again » for a failure of
  * ours (N, 28/11/2026). So does a read the request has too little time left
  * for (two photos in one delivery share its 60 s).
+ *
+ * `urgent`: the same read for someone in a hurry whose plan takes nothing more
+ * (urgent.ts). The photo gets a plan of its own in the place of the number's
+ * read; null when the person is not in a hurry or had the exception.
  */
 async function followUpPhoto(input: {
   db: SupabaseClient;
@@ -546,17 +567,21 @@ async function followUpPhoto(input: {
   started: number;
   /** This is the read again: the slot its first read took. « je lis » went out, and it is never read a third time. */
   retrySlot?: number;
-  scheduleRetry?: (followUp?: number) => Promise<boolean>;
+  scheduleRetry?: (followUp?: number, urgent?: boolean) => Promise<boolean>;
+  urgent: boolean;
+  /** The model, for a panel typed around an urgent photo (typedPanel). */
+  askPanel?: AskPanel;
 }): Promise<PhotoOutcome | null> {
-  const { db, config, waId, lang, now, deliver, deliverImage, clock, started } = input;
+  const { db, config, waId, lang, now, deliver, deliverImage, clock, started, urgent } = input;
   const retry = input.retrySlot !== undefined;
+  const lastSlot = urgent ? MAX_URGENT_TRIES : MAX_FOLLOW_UPS;
 
-  let open: PlannedRead | null;
+  let open: PlannedRead | ServedRead | null;
   let slot = 0;
   if (input.retrySlot !== undefined) {
     // Its slot is taken already; only the plan must still be there.
     try {
-      open = await plannedPhotoRead(db, waId, now);
+      open = urgent ? await servedRead(db, waId) : await plannedPhotoRead(db, waId, now);
     } catch (error) {
       console.error('[whatsapp] photo after the plan, read again: plan lookup failed', describe(error));
       open = null;
@@ -568,10 +593,10 @@ async function followUpPhoto(input: {
     }
     slot = input.retrySlot;
   } else {
-    open = await followUpRead(db, waId, now);
+    open = urgent ? await urgentRead(db, waId, now) : await followUpRead(db, waId, now);
     if (!open) return null;
     try {
-      slot = await claimFollowUp(db, waId, open.id);
+      slot = urgent ? await claimUrgent(db, waId) : await claimFollowUp(db, waId, open.id);
     } catch (error) {
       console.error('[whatsapp] follow-up claim failed', describe(error));
     }
@@ -581,20 +606,23 @@ async function followUpPhoto(input: {
 
   // The plan's link as it is now: another list, or a panel, may have changed
   // it while this photo was read, and the link read before would be dead.
-  const linkNow = async (): Promise<string> => {
+  // Null only for an urgent sheet: the first plan's link may have expired.
+  const linkNow = async (): Promise<string | null> => {
     try {
       const current = await plannedPhotoRead(db, waId, now);
       if (current) return photoLink(current.code);
     } catch (error) {
       console.error('[whatsapp] photo after the plan: plan lookup failed', describe(error));
     }
-    return photoLink(plan.code);
+    return urgent || !plan.code ? null : photoLink(plan.code);
   };
   // What the person can still do: nothing once the plan takes no other list.
   const planStays = async (reason: string, next: 'again' | 'type' | 'none'): Promise<PhotoOutcome> => {
     console.log('[whatsapp] photo after the plan not merged', retry ? `${reason} (read again)` : reason);
-    const then = slot < MAX_FOLLOW_UPS ? next : 'none';
-    await deliverSafely(deliver, PHOTO_COPY.followUpFailed(lang, await linkNow(), then));
+    const then = slot < lastSlot ? next : 'none';
+    const link = urgent ? null : await linkNow();
+    if (link) await deliverSafely(deliver, PHOTO_COPY.followUpFailed(lang, link, then));
+    else await deliverSafely(deliver, PHOTO_COPY[then === 'again' ? 'unreadable' : then === 'type' ? 'ourFault' : 'alreadyAgain'][lang]);
     return 'handled';
   };
   // The photo is at fault. After « je la relis », never « take it again »: the pieces typed.
@@ -604,7 +632,7 @@ async function followUpPhoto(input: {
     if (!retry && input.scheduleRetry) {
       let restarted = false;
       try {
-        restarted = await input.scheduleRetry(slot);
+        restarted = await (urgent ? input.scheduleRetry(slot, true) : input.scheduleRetry(slot));
       } catch (error) {
         console.error('[whatsapp] could not start the read again', describe(error));
       }
@@ -650,7 +678,11 @@ async function followUpPhoto(input: {
       await deliverSafely(deliver, PHOTO_COPY.exampleAfterPlan(lang, await linkNow()));
       return 'handled';
     }
-    const outcome = await applyFollowUp({ db, waId, now, lang, read: plan, pieces: answer.pieces, sheet: answer.sheet, deliver, deliverImage });
+    const common = { db, waId, now, lang, pieces: answer.pieces, deliver, deliverImage };
+    const outcome = isPlanned(plan)
+      ? await applyFollowUp({ ...common, read: plan, sheet: answer.sheet })
+      // A plan of its own: a panel typed around the photo outranks the sheet's, as for a first read.
+      : await applyUrgent({ ...common, read: plan, sheet: (await typedPanel(db, waId, now, input.askPanel)) ?? answer.sheet });
     if (outcome.status === 'handled') return 'handled';
     if (outcome.status === 'too_big') {
       await deliverSafely(deliver, PHOTO_COPY.tooBig(lang, outcome.pieceCount));
@@ -662,6 +694,11 @@ async function followUpPhoto(input: {
     console.error('[whatsapp] photo after the plan threw', describe(error));
     return await planStays('threw', 'type');
   }
+}
+
+/** A plan another list can be merged into, against the read an urgent sheet takes the place of. */
+function isPlanned(read: PlannedRead | ServedRead): read is PlannedRead {
+  return 'pieces' in read;
 }
 
 /** A failure text: always tried, never throws. */

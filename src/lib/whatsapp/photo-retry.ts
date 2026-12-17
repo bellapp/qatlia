@@ -44,6 +44,8 @@ export interface PhotoRetryJob {
    * of the plan it took, from 1, so the read again takes no other.
    */
   followUp?: number;
+  /** One more sheet for someone in a hurry (src/lib/whatsapp/urgent.ts): the try it took, from 1. */
+  urgent?: number;
 }
 
 /** No plan takes this many lists after it (MAX_FOLLOW_UPS): an odd slot is left out. */
@@ -81,6 +83,10 @@ export function readRetryJob(body: string, signature: string | null, secret: str
   const { followUp } = job;
   if (typeof followUp === 'number' && Number.isInteger(followUp) && followUp >= 1 && followUp <= MAX_SLOT) {
     read.followUp = followUp;
+  }
+  const { urgent } = job;
+  if (typeof urgent === 'number' && Number.isInteger(urgent) && urgent >= 1 && urgent <= MAX_SLOT) {
+    read.urgent = urgent;
   }
   return read;
 }

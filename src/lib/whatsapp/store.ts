@@ -262,6 +262,21 @@ export async function lastBotKind(db: SupabaseClient, waId: string): Promise<str
   return row?.kind ?? null;
 }
 
+/** The wamid of the last bot row of this kind since `since`; null when none. */
+export async function lastBotWamid(db: SupabaseClient, waId: string, kind: string, since: Date): Promise<string | null> {
+  const { data, error } = await db
+    .from(MESSAGES)
+    .select('wamid')
+    .eq('wa_id', waId)
+    .eq('direction', 'bot')
+    .eq('kind', kind)
+    .gte('created_at', since.toISOString())
+    .order('id', { ascending: false })
+    .limit(1);
+  if (error) raise(error, `read last ${kind}`);
+  return ((data ?? []) as Array<{ wamid: string | null }>)[0]?.wamid ?? null;
+}
+
 /** Number of bot messages of the given kind sent to this contact since `since`. */
 export async function countBotMessages(db: SupabaseClient, waId: string, kind: string, since: Date): Promise<number> {
   const { count, error } = await db

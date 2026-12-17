@@ -126,6 +126,12 @@ test('the slot of a photo sent after the plan is handed to the read again', asyn
     reset();
     await POST(post(JSON.stringify(job())));
     assert.equal(state.photoCalls[0].followUpSlot, undefined);
+    assert.equal(state.photoCalls[0].urgentSlot, undefined);
+    // One more sheet for someone in a hurry (urgent.ts).
+    reset();
+    await POST(post(JSON.stringify(job({ urgent: 1 }))));
+    assert.equal(state.photoCalls[0].urgentSlot, 1);
+    assert.equal(state.photoCalls[0].retry, true);
   });
 });
 

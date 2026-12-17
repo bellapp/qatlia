@@ -12,14 +12,17 @@
  *   assistant answers the message as before.
  *
  * Typed soon after the number's plan, the measures are merged into it instead
- * (src/lib/whatsapp/follow-up.ts): 'handled' with the plan made again.
+ * (src/lib/whatsapp/follow-up.ts): 'handled' with the plan made again. Typed
+ * by someone in a hurry, later than that, they get a plan of their own, once
+ * (src/lib/whatsapp/urgent.ts).
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import type { Lang } from '@/lib/whatsapp/copy';
-import { failPhotoRead, latestPhotoRead, plannedPhotoRead, reservePhotoRead, type PlannedRead } from '@/lib/whatsapp/photo-store';
+import { failPhotoRead, latestPhotoRead, plannedPhotoRead, reservePhotoRead, type PlannedRead, type ServedRead } from '@/lib/whatsapp/photo-store';
 import { applyFollowUp, claimFollowUp, followUpRead } from '@/lib/whatsapp/follow-up';
+import { applyUrgent, claimUrgent, urgentRead } from '@/lib/whatsapp/urgent';
 import { readTypedCutList } from '@/lib/vision/read-cut-list';
 import { usablePieces } from '@/lib/whatsapp/photo-summary';
 import { planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
@@ -55,10 +58,12 @@ export async function handleTypedList(input: {
   // 15/12/2026: « 90×50:1p 70×49:3p … » 26 minutes after his plan, sent to the
   // atelier twice), merged into the plan (src/lib/whatsapp/follow-up.ts).
   let open: PlannedRead | null = null;
+  let urgent: ServedRead | null = null;
   try {
     if (await latestPhotoRead(db, waId, now)) {
       open = await followUpRead(db, waId, now);
-      if (!open) return 'fallback';
+      if (!open) urgent = await urgentRead(db, waId, now, text);
+      if (!open && !urgent) return 'fallback';
     }
   } catch (error) {
     console.error('[whatsapp] typed list: latest read lookup failed', describe(error));
@@ -76,6 +81,21 @@ export async function handleTypedList(input: {
   }
   if (read.status !== 'ok' || usablePieces(read.pieces).length === 0) {
     console.log('[whatsapp] typed list: nothing to plan', read.status);
+    return 'fallback';
+  }
+
+  // In a hurry, the client waiting: these measures on a plan of their own.
+  if (urgent) {
+    if ((await claimUrgent(db, waId)) === 0) return 'fallback';
+    try {
+      const outcome = await applyUrgent({
+        db, waId, now, lang, read: urgent, pieces: read.pieces, sheet: read.sheet, typed: true, deliver, deliverImage,
+      });
+      if (outcome.status === 'handled') return 'handled';
+      console.log('[whatsapp] urgent typed list not planned', outcome.status);
+    } catch (error) {
+      console.error('[whatsapp] urgent typed list failed', describe(error));
+    }
     return 'fallback';
   }
 

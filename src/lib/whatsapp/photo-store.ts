@@ -411,6 +411,48 @@ export async function replanPhotoRead(
   return true;
 }
 
+/** The number's read, whatever its age: its code once set, even expired (src/lib/whatsapp/urgent.ts). */
+export interface ServedRead {
+  id: string;
+  code: string | null;
+}
+
+export async function servedRead(db: SupabaseClient, waId: string): Promise<ServedRead | null> {
+  const found = await db.from(TABLE).select('id, code').eq('wa_id', waId).eq('status', 'ok').limit(1);
+  check(found.error, 'served read');
+  return ((found.data ?? []) as ServedRead[])[0] ?? null;
+}
+
+/**
+ * Another sheet in the place of the number's read (src/lib/whatsapp/urgent.ts):
+ * a new code with 24 hours of its own, as if read `now`. The old link stops
+ * working and its picture is removed. False when the number has no such read.
+ */
+export async function replacePhotoRead(
+  db: SupabaseClient,
+  id: string,
+  change: { previousCode: string | null; code: string; sheet: ReadSheet | null; summary: PhotoSummary; pieces: ReadPiece[]; now: Date },
+): Promise<boolean> {
+  const { data, error } = await db
+    .from(TABLE)
+    .update({
+      code: change.code,
+      pieces: change.pieces,
+      sheet: change.sheet,
+      summary: change.summary,
+      created_at: change.now.toISOString(),
+      expires_at: new Date(change.now.getTime() + PHOTO_READ_TTL_HOURS * 60 * 60 * 1000).toISOString(),
+      opened_at: null,
+    })
+    .eq('id', id)
+    .eq('status', 'ok')
+    .select('id');
+  check(error, 'replace');
+  if ((data ?? []).length === 0) return false;
+  if (change.previousCode) await removePlanPictures(db, [change.previousCode]);
+  return true;
+}
+
 /**
  * Whether a read of this number started less than STALE_READING_MS ago and
  * has not ended: a message sent meanwhile waits for it (src/lib/whatsapp/read-wait.ts).

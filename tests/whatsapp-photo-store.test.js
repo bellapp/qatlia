@@ -429,6 +429,34 @@ test('replanPhotoRead with pieces: the read takes them, with its new code and su
   assert.deepEqual(update, { code: 'n3wcode789', sheet: null, summary, pieces });
 });
 
+// One more sheet for someone in a hurry (src/lib/whatsapp/urgent.ts).
+test('servedRead: the number\'s read whatever its age; replacePhotoRead: another sheet in its place, 24 hours of its own', async () => {
+  const { servedRead, replacePhotoRead } = store;
+  const fake = createFakeSupabase();
+  const removed = [];
+  fake.client.storage = { from: () => ({ remove: async (paths) => (removed.push(...paths), { data: [], error: null }) }) };
+  fake.state.tables[TABLE] = [{ id: 'r0', code: 'abcdefghjk' }];
+  assert.deepEqual(await servedRead(fake.client, WA), { id: 'r0', code: 'abcdefghjk' });
+  assert.ok(has(fake.state.fromCalls[0], 'eq', 'status', 'ok'));
+
+  const pieces = [{ name: '', height: 53, width: 111.7, quantity: 4 }];
+  const summary = { pieceCount: 4, lineCount: 1, sheetsUsed: 1, wastePercent: 30, sheet: { height: 278, width: 208 }, unplaced: 0 };
+  const change = { previousCode: 'abcdefghjk', code: 'n3wcode789', sheet: null, summary, pieces, now: NOW };
+  assert.equal(await replacePhotoRead(fake.client, 'r0', change), true);
+  const [update] = fake.ops(TABLE, 'update').map(([row]) => row);
+  assert.deepEqual(update, {
+    code: 'n3wcode789', pieces, sheet: null, summary, opened_at: null,
+    created_at: NOW.toISOString(),
+    expires_at: new Date(NOW.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+  });
+  assert.deepEqual(removed, ['abcdefghjk.jpg']);
+
+  const none = createFakeSupabase();
+  none.state.tables[TABLE] = [];
+  assert.equal(await servedRead(none.client, WA), null);
+  assert.equal(await replacePhotoRead(none.client, 'r0', change), false);
+});
+
 // A stored plan picture (src/lib/whatsapp/plan-picture-store.ts) goes with its
 // read: the purge of expired reads removes the files of their codes.
 test('the purge of expired reads removes their stored plan pictures', async () => {

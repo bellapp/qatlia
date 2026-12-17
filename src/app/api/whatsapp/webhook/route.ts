@@ -47,6 +47,7 @@ import { waitForPhotoRead } from '@/lib/whatsapp/read-wait';
 import { acknowledgesOnly } from '@/lib/whatsapp/acknowledgement';
 import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } from '@/lib/whatsapp/assistant';
 import { followUpRead } from '@/lib/whatsapp/follow-up';
+import { claimUrgent, refusedPhoto, saysUrgent, urgentRead } from '@/lib/whatsapp/urgent';
 import { handleTypedList } from '@/lib/whatsapp/typed-list';
 import { drawingReply, handleDrawingAnswer } from '@/lib/whatsapp/drawing-answer';
 import { furnitureSize, handleTypedFurniture } from '@/lib/whatsapp/typed-furniture';
@@ -55,6 +56,7 @@ import { mightBePanel } from '@/lib/whatsapp/panel-size';
 import { panelAsker } from '@/lib/whatsapp/panel-model';
 import { latestPhotoRead, photoReadRunning } from '@/lib/whatsapp/photo-store';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
+import { PHOTO_COPY } from '@/lib/whatsapp/copy';
 import { sendImage } from '@/lib/whatsapp/send';
 import { handlePhoto } from '@/lib/whatsapp/photo';
 import { startPhotoRetry } from '@/lib/whatsapp/photo-retry';
@@ -273,7 +275,8 @@ async function handlePhotoMessage(
     ...(origin && mediaId
       ? {
           // `followUp`: a photo sent after the plan, and the slot of the plan it took (follow-up.ts).
-          scheduleRetry: (followUp?: number) =>
+          // `urgent`: one more sheet for someone in a hurry, and the try it took (urgent.ts).
+          scheduleRetry: (followUp?: number, urgent?: boolean) =>
             startPhotoRetry(origin, config.appSecret, {
               waId,
               wamid: event.wamid,
@@ -281,7 +284,7 @@ async function handlePhotoMessage(
               lang,
               at: Date.now(),
               photoAt: now.getTime(),
-              ...(followUp !== undefined ? { followUp } : {}),
+              ...(followUp !== undefined ? (urgent ? { urgent: followUp } : { followUp }) : {}),
             }),
         }
       : {}),
@@ -475,6 +478,7 @@ async function handleInbound(
     now,
     settleMs: config.replySettleMs,
     overtakenInBatch,
+    origin,
   };
 
   // Démo tapped while this number's photo is being read: its plan is on the
@@ -513,7 +517,7 @@ async function handleInbound(
   }
 
   if (decision.action === 'voice') {
-    await handleVoiceMessage(db, config, event, contact.lang, now, overtakenInBatch);
+    await handleVoiceMessage(db, config, event, contact.lang, now, overtakenInBatch, origin);
     return;
   }
 
@@ -534,6 +538,7 @@ async function handleVoiceMessage(
   storedLang: Lang,
   now: Date,
   overtakenInBatch: boolean,
+  origin: string | null,
 ): Promise<void> {
   const { waId } = event;
   const heard = await hearVoice({
@@ -576,6 +581,7 @@ async function handleVoiceMessage(
     // Hearing took its time already: no extra wait, only the check for a newer message.
     settleMs: 0,
     overtakenInBatch,
+    origin,
     // Whatever hearing took comes off the typed read's and the assistant's time (60 s route budget).
     budgeted: true,
   });
@@ -596,6 +602,8 @@ async function photoReadFor(db: SupabaseClient, waId: string, now: Date, photoDa
     // followUpRead never throws; it is asked only while the plan's link is
     // valid and the reading is on (the bot would not read what the assistant asks for).
     if (read.code && photoDailyCap > 0 && (await followUpRead(db, waId, now))) note.followUp = true;
+    // In a hurry, the client waiting: one more sheet is read here (urgent.ts). It never throws.
+    else if (photoDailyCap > 0 && (await urgentRead(db, waId, now))) note.urgent = true;
     return note;
   } catch (error) {
     console.error('[whatsapp] latest photo read lookup failed', describeError(error));
@@ -673,6 +681,30 @@ async function readRunningNow(db: SupabaseClient, waId: string, now: Date): Prom
   }
 }
 
+/**
+ * « It is urgent », « my client is with me », said after a photo was sent to
+ * the atelier (عصام أمير, 17/12/2026, by voice, 35 s after it): that photo is
+ * read, in a request of its own, and never asked for again. False when there
+ * is none, or the exception was used: the message is answered as before.
+ */
+async function readRefusedPhoto(
+  db: SupabaseClient,
+  config: WhatsAppConfig,
+  input: { waId: string; wamid: string; message: string; lang: Lang; now: Date; origin: string | null },
+): Promise<boolean> {
+  const { waId, lang, now, origin } = input;
+  if (!origin || config.photoDailyCap <= 0 || !saysUrgent(input.message)) return false;
+  const mediaId = await refusedPhoto(db, waId, now);
+  if (!mediaId || !(await urgentRead(db, waId, now, input.message))) return false;
+  const urgent = await claimUrgent(db, waId);
+  if (urgent === 0) return false;
+  await deliver(db, config, waId, PHOTO_COPY.reading[lang], 'photo_reading');
+  const started = await startPhotoRetry(origin, config.appSecret, { waId, wamid: input.wamid, mediaId, lang, at: Date.now(), urgent });
+  // « Je lis » went out: never silence.
+  if (!started) await deliver(db, config, waId, PHOTO_COPY.ourFault[lang], 'photo_failed');
+  return true;
+}
+
 /** The assistant's answer to a free-text question (typed, or a transcribed voice note). */
 async function answerWithAssistant(
   db: SupabaseClient,
@@ -687,6 +719,8 @@ async function answerWithAssistant(
     settleMs: number;
     /** A later message of the same delivery takes the answer over. */
     overtakenInBatch: boolean;
+    /** This deployment's address, where a refused photo is read (readRefusedPhoto). */
+    origin: string | null;
     /**
      * A voice note: the typed read and the assistant only get what is left of
      * the route's time (assistantBudgetMs), measured right before each; with
@@ -753,6 +787,9 @@ async function answerWithAssistant(
     // The photo just read was planned on this panel: its card shows it.
     if (changed === 'unchanged' && readWait === 'done') return;
   }
+
+  // Not with measures in the message: they are the urgent list (typed-list.ts).
+  if (readWait !== 'running' && !looksLikeMeasurements(input.message) && (await readRefusedPhoto(db, config, input))) return;
 
   // The overall sizes of one piece of furniture, typed (or said) instead of a
   // drawing: its pieces proposed with « ✅ / ✏️ », as for a drawing (Salah,
