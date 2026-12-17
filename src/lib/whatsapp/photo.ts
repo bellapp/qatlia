@@ -13,10 +13,10 @@
  *
  * Outcomes for the webhook:
  * - 'handled': this flow sent its answer;
- * - 'silent': nothing to send (another read of this number is still running
- *   after the wait, or the "already read" answer went out minutes ago). A
- *   photo whose read is still running is marked as waiting: the read says,
- *   after its plan, that the plan is of one photo;
+ * - 'silent': nothing to send (another read of this number gave no plan by
+ *   the end of the wait, or the "already read" answer went out minutes ago).
+ *   That photo is marked as waiting: the read says, after its plan, that the
+ *   plan is of one photo;
  * - 'hint': the reading cannot help (off, capped, unreadable photo, any
  *   failure); the webhook sends today's image hint instead.
  *
@@ -30,7 +30,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import type { InboundEvent } from '@/lib/whatsapp/payload';
 import { DRAWING_BUTTONS, PHOTO_COPY, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
-import { failPhotoRead, latestPhotoRead, reservePhotoRead, type Reservation } from '@/lib/whatsapp/photo-store';
+import { failPhotoRead, latestPhotoRead, plannedPhotoRead, reservePhotoRead, type PlannedRead, type Reservation } from '@/lib/whatsapp/photo-store';
 import { MAX_FOLLOW_UPS, applyFollowUp, claimFollowUp, followUpRead } from '@/lib/whatsapp/follow-up';
 import { waitForPhotoRead, type ReadWait } from '@/lib/whatsapp/read-wait';
 import { fetchMediaDataUrl } from '@/lib/whatsapp/media';
@@ -66,6 +66,12 @@ const READ_DEADLINE_MS = 45_000;
  */
 const RETRY_READ_TIMEOUT_MS = 150_000;
 const RETRY_READ_DEADLINE_MS = 160_000;
+/**
+ * A photo sent after the plan is read in the webhook only with this much of
+ * READ_DEADLINE_MS left (the reads that worked took 5 to 27 s); with less, it
+ * is read in a request of its own (followUpPhoto).
+ */
+const FOLLOW_UP_MIN_READ_MS = 15_000;
 /**
  * A read with no pieces asks what the photo showed (classifyPhoto), with this
  * deadline, only while no more than CLASSIFY_UNTIL_MS have gone since the
@@ -180,9 +186,10 @@ export async function handlePhoto(input: {
   /**
    * Starts the read again in a request of its own (src/lib/whatsapp/photo-retry.ts),
    * once the number is freed: true when it started. Absent, a read that stopped
-   * on our side asks for the pieces typed (PHOTO_COPY.ourFault).
+   * on our side asks for the pieces typed (PHOTO_COPY.ourFault). `followUp`:
+   * the photo came after the plan and took this slot of it (follow-up.ts).
    */
-  scheduleRetry?: () => Promise<boolean>;
+  scheduleRetry?: (followUp?: number) => Promise<boolean>;
   /**
    * Sends the example sheet with this caption; false when it could not go out.
    * Used when the photo was another image than a list. Absent, or false, the
@@ -199,6 +206,17 @@ export async function handlePhoto(input: {
    * time, and a failure on our side asks for the pieces typed.
    */
   retry?: boolean;
+  /**
+   * The read again of a photo sent after the plan: the slot of the plan its
+   * first read took (photo-retry.ts). It is merged without taking another.
+   */
+  followUpSlot?: number;
+  /**
+   * How much of the request's time went before this photo, in ms: two photos
+   * of one delivery are handled one after the other, in the same 60 s. Counted
+   * for a photo sent after the plan only (followUpPhoto).
+   */
+  spentMs?: number;
   /**
    * The read again: when its photo came. Photos marked waiting since then
    * are mentioned after the plan (abdellah, 08/12/2026: marked during the
@@ -224,22 +242,41 @@ export async function handlePhoto(input: {
     return 'handled';
   }
 
-  /** Null when the reservation itself failed. */
-  const reserve = async (): Promise<Reservation | null> => {
-    try {
-      return await reservePhotoRead(db, event.waId, now, config.photoDailyCap);
-    } catch (error) {
-      console.error('[whatsapp] photo reservation failed', describe(error));
-      return null;
-    }
-  };
   let reservation: Reservation;
-  const first = await reserve();
-  if (first) reservation = first;
-  else if (!retry) return 'hint';
-  else reservation = { status: 'unavailable' };
+  try {
+    reservation = await reservePhotoRead(db, event.waId, now, config.photoDailyCap);
+  } catch (error) {
+    console.error('[whatsapp] photo reservation failed', describe(error));
+    if (!retry) return 'hint';
+    reservation = { status: 'unavailable' };
+  }
+
+  // A photo sent soon after the plan, merged into it (follow-up.ts). Never
+  // while the reading is turned off: the number's read answers 'already'
+  // whatever the cap is.
+  const followUp = (retrySlot?: number): Promise<PhotoOutcome | null> =>
+    config.photoDailyCap > 0
+      ? followUpPhoto({
+          db,
+          config,
+          waId: event.waId,
+          mediaId,
+          lang,
+          now,
+          deliver,
+          deliverImage,
+          clock,
+          started: started - (input.spentMs ?? 0),
+          ...(retrySlot !== undefined ? { retrySlot } : {}),
+          ...(input.scheduleRetry ? { scheduleRetry: input.scheduleRetry } : {}),
+        })
+      : Promise.resolve(null);
 
   if (retry && reservation.status !== 'reserved') {
+    // The read again of a photo sent after the plan: merged, with the slot it has.
+    if (reservation.status === 'already' && input.followUpSlot !== undefined) {
+      return (await followUp(input.followUpSlot)) ?? 'silent';
+    }
     // Another photo of this number is being read or was read: its answer covers this one.
     if (reservation.status === 'busy' || reservation.status === 'already') return 'silent';
     await deliverSafely(deliver, PHOTO_COPY.ourFault[lang]);
@@ -247,21 +284,22 @@ export async function handlePhoto(input: {
   }
   if (reservation.status === 'busy') {
     // A photo sent with another one (marwa_mira, 15/12/2026: two photos 9 s
-    // apart, the second the rest of the first): once that one is read, this
-    // one completes its plan (follow-up.ts), or takes the read it left free.
-    // Still running after the wait, as before: marked, and the read says after
-    // its plan that it is of one photo.
+    // apart, the second the rest of the first): once that one has its plan,
+    // this one completes it. No plan after the wait (still being read, not a
+    // list, or read again in a request of its own), as before: marked, and the
+    // read says after its plan that it is of one photo. The number is never
+    // reserved again from here: this photo would become the number's read, an
+    // album of photos that are not lists would get one read and one answer
+    // each, and the piece list of a drawing would lose its « ✅ ».
     const wait = await (input.waitForRead ?? waitForPhotoRead)(db, event.waId, now);
-    const after = wait === 'running' ? null : await reserve();
-    if (!after || after.status === 'busy') {
-      await markWaiting(db, event);
-      return 'silent';
-    }
-    reservation = after;
+    const merged = wait === 'running' ? null : await followUp();
+    if (merged) return merged;
+    await markWaiting(db, event);
+    return 'silent';
   }
   if (reservation.status === 'already') {
-    // Soon after its plan: the sheet corrected, or its rest (follow-up.ts).
-    const merged = await followUpPhoto({ db, config, waId: event.waId, mediaId, lang, now, deliver, deliverImage, clock, started });
+    // Soon after its plan: the sheet corrected, or its rest.
+    const merged = await followUp();
     if (merged) return merged;
     if (!(await claimAlready(db, event.waId, now))) return 'silent';
     const link = reservation.code ? photoLink(reservation.code) : null;
@@ -484,9 +522,15 @@ async function exampleAnswer(db: SupabaseClient, waId: string, lang: Lang, now: 
  * Brahim, 15/12/2026: his whole list recopied): read like a first photo and
  * merged into the plan (src/lib/whatsapp/follow-up.ts). Null when the plan
  * takes nothing more (too old, two lists merged already): the photo then gets
- * the « already read » answer, as before. Once « je lis » went out it always
- * answers: the new plan, or that the plan stays as it is, with its link. The
+ * the « already read » answer, as before. Once its slot is taken it always
+ * answers: the new plan, or the plan's link as it is now and what to do. The
  * number's read is never failed nor freed from here.
+ *
+ * A read that stops on our side (out of time, download, provider) starts
+ * again once in a request of its own, with its slot (`scheduleRetry`, then
+ * `retrySlot`), like a first read: never « send it again » for a failure of
+ * ours (N, 28/11/2026). So does a read the request has too little time left
+ * for (two photos in one delivery share its 60 s).
  */
 async function followUpPhoto(input: {
   db: SupabaseClient;
@@ -498,49 +542,125 @@ async function followUpPhoto(input: {
   deliver: (text: string, kind: PhotoMessageKind) => Promise<boolean>;
   deliverImage?: (link: string, caption: string, kind: PhotoMessageKind, card: PlanCard) => Promise<boolean>;
   clock: () => number;
-  /** When this photo's handling began, on `clock`: the read gets what is left of READ_DEADLINE_MS. */
+  /** When the request's time began to count for this photo, on `clock`: the read gets what is left of its deadline. */
   started: number;
+  /** This is the read again: the slot its first read took. « je lis » went out, and it is never read a third time. */
+  retrySlot?: number;
+  scheduleRetry?: (followUp?: number) => Promise<boolean>;
 }): Promise<PhotoOutcome | null> {
   const { db, config, waId, lang, now, deliver, deliverImage, clock, started } = input;
-  const open = await followUpRead(db, waId, now);
-  if (!open) return null;
+  const retry = input.retrySlot !== undefined;
+
+  let open: PlannedRead | null;
   let slot = 0;
-  try {
-    slot = await claimFollowUp(db, waId, open.id);
-  } catch (error) {
-    console.error('[whatsapp] follow-up claim failed', describe(error));
-  }
-  if (slot === 0) return null;
-
-  const link = photoLink(open.code);
-  const planStays = async (reason: string): Promise<PhotoOutcome> => {
-    console.log('[whatsapp] photo after the plan not merged', reason);
-    await deliverSafely(deliver, PHOTO_COPY.followUpFailed(lang, link, slot < MAX_FOLLOW_UPS));
-    return 'handled';
-  };
-
-  try {
-    await deliver(PHOTO_COPY.reading[lang], 'photo_reading');
-    const media = await fetchMediaDataUrl(config, input.mediaId);
-    if (!media.ok) return await planStays(`media ${media.reason} ${media.status ?? ''}`.trim());
-    // Never 0: that would mean no deadline.
-    const timeoutMs = Math.max(1_000, Math.min(READ_TIMEOUT_MS, READ_DEADLINE_MS - (clock() - started)));
-    const answer = await readCutList(media.dataUrl, { readPanel: true, timeoutMs, diagnose: true, reasoningEffort: 'low' });
-    if (answer.status !== 'ok') return await planStays(`read ${answer.status}`);
-    if (looksLikeExampleSheet(answer.pieces)) {
-      await deliverSafely(deliver, PHOTO_COPY.exampleAfterPlan(lang, link));
+  if (input.retrySlot !== undefined) {
+    // Its slot is taken already; only the plan must still be there.
+    try {
+      open = await plannedPhotoRead(db, waId, now);
+    } catch (error) {
+      console.error('[whatsapp] photo after the plan, read again: plan lookup failed', describe(error));
+      open = null;
+    }
+    if (!open) {
+      // « je la relis » went out: never silence.
+      await deliverSafely(deliver, PHOTO_COPY.ourFault[lang]);
       return 'handled';
     }
-    const outcome = await applyFollowUp({ db, waId, now, lang, read: open, pieces: answer.pieces, sheet: answer.sheet, deliver, deliverImage });
+    slot = input.retrySlot;
+  } else {
+    open = await followUpRead(db, waId, now);
+    if (!open) return null;
+    try {
+      slot = await claimFollowUp(db, waId, open.id);
+    } catch (error) {
+      console.error('[whatsapp] follow-up claim failed', describe(error));
+    }
+    if (slot === 0) return null;
+  }
+  const plan = open;
+
+  // The plan's link as it is now: another list, or a panel, may have changed
+  // it while this photo was read, and the link read before would be dead.
+  const linkNow = async (): Promise<string> => {
+    try {
+      const current = await plannedPhotoRead(db, waId, now);
+      if (current) return photoLink(current.code);
+    } catch (error) {
+      console.error('[whatsapp] photo after the plan: plan lookup failed', describe(error));
+    }
+    return photoLink(plan.code);
+  };
+  // What the person can still do: nothing once the plan takes no other list.
+  const planStays = async (reason: string, next: 'again' | 'type' | 'none'): Promise<PhotoOutcome> => {
+    console.log('[whatsapp] photo after the plan not merged', retry ? `${reason} (read again)` : reason);
+    const then = slot < MAX_FOLLOW_UPS ? next : 'none';
+    await deliverSafely(deliver, PHOTO_COPY.followUpFailed(lang, await linkNow(), then));
+    return 'handled';
+  };
+  // The photo is at fault. After « je la relis », never « take it again »: the pieces typed.
+  const photoFault = (reason: string) => planStays(reason, retry ? 'type' : 'again');
+  // Stopped on our side: read again once, in a request of its own; else the pieces typed.
+  const ours = async (reason: string): Promise<PhotoOutcome> => {
+    if (!retry && input.scheduleRetry) {
+      let restarted = false;
+      try {
+        restarted = await input.scheduleRetry(slot);
+      } catch (error) {
+        console.error('[whatsapp] could not start the read again', describe(error));
+      }
+      if (restarted) {
+        console.log('[whatsapp] photo after the plan, read again', reason);
+        await deliverSafely(deliver, PHOTO_COPY.retrying[lang]);
+        return 'handled';
+      }
+    }
+    return planStays(reason, 'type');
+  };
+
+  const readTimeoutMs = retry ? RETRY_READ_TIMEOUT_MS : READ_TIMEOUT_MS;
+  const readDeadlineMs = retry ? RETRY_READ_DEADLINE_MS : READ_DEADLINE_MS;
+
+  try {
+    // Too little of the request left for a read: it starts in its own request at once.
+    if (!retry && input.scheduleRetry && readDeadlineMs - (clock() - started) < FOLLOW_UP_MIN_READ_MS) {
+      return await ours('no time left');
+    }
+    if (!retry) await deliver(PHOTO_COPY.reading[lang], 'photo_reading');
+    const media = await fetchMediaDataUrl(config, input.mediaId);
+    if (!media.ok) {
+      const reason = `media ${media.reason} ${media.status ?? ''}`.trim();
+      return media.reason === 'too_large' || media.reason === 'bad_type' ? await photoFault(reason) : await ours(reason);
+    }
+    // Never 0: that would mean no deadline.
+    const timeoutMs = Math.max(1_000, Math.min(readTimeoutMs, readDeadlineMs - (clock() - started)));
+    const answer = await readCutList(media.dataUrl, { readPanel: true, timeoutMs, diagnose: true, reasoningEffort: 'low' });
+    if (answer.status === 'unreadable') {
+      // Cut short or silent: nothing was read, the photo is not at fault (as for a first read).
+      const diag = 'diag' in answer ? answer.diag : undefined;
+      if (diag?.finishReason === 'length' || diag?.category === 'empty') {
+        return await ours(`read cut short ${diag.category ?? ''}/${diag.finishReason ?? ''}`);
+      }
+      return await photoFault('read unreadable');
+    }
+    // The key spent: a read again, and typed pieces, would be refused too.
+    if (answer.status === 'error' && answer.creditRefused) return await planStays('read refused: credit', 'none');
+    if (answer.status === 'error') return await ours(answer.httpStatus === 0 ? 'read timeout' : `read http ${answer.httpStatus}`);
+    if (answer.status !== 'ok') return await ours(`read ${answer.status}`);
+    if (looksLikeExampleSheet(answer.pieces)) {
+      await deliverSafely(deliver, PHOTO_COPY.exampleAfterPlan(lang, await linkNow()));
+      return 'handled';
+    }
+    const outcome = await applyFollowUp({ db, waId, now, lang, read: plan, pieces: answer.pieces, sheet: answer.sheet, deliver, deliverImage });
     if (outcome.status === 'handled') return 'handled';
     if (outcome.status === 'too_big') {
       await deliverSafely(deliver, PHOTO_COPY.tooBig(lang, outcome.pieceCount));
       return 'handled';
     }
-    return await planStays(outcome.status);
+    // Nothing usable on the photo; or the plan kept changing under the merge.
+    return outcome.status === 'unusable' ? await photoFault('nothing usable') : await planStays(outcome.status, 'type');
   } catch (error) {
     console.error('[whatsapp] photo after the plan threw', describe(error));
-    return await planStays('threw');
+    return await planStays('threw', 'type');
   }
 }
 

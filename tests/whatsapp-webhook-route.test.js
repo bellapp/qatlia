@@ -702,6 +702,17 @@ test('the assistant is told of the sheet this number sent, and gets nothing when
     });
   });
 
+  // The reading turned off: the bot would not read what the assistant asks for.
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  state.latestRead = () => ({ pieceCount: 45, code: 'k7m2qx9dab' });
+  state.followUp = () => ({ id: 'read-1', code: 'k7m2qx9dab' });
+  await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model', WHATSAPP_PHOTO_DAILY_CAP: '0' }, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.r6', WA_ID, 'هادي التتمة ديال الشيت لي بقى')])));
+    assert.deepEqual(state.assistantCalls[0].photoRead, { pieceCount: 45, link: 'https://qatlia.ma/w/k7m2qx9dab' });
+  });
+
   resetState();
   state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
   state.assistantResult = () => ({ reply: 'ok', handoff: false });
@@ -2428,9 +2439,15 @@ test('a photo: the read can start again in its own request, signed, on this depl
     };
     try {
       assert.equal(await call.scheduleRetry(), true);
+      // A photo sent after the plan: the slot it took goes with the job (follow-up.ts).
+      assert.equal(await call.scheduleRetry(2), true);
     } finally {
       globalThis.fetch = original;
     }
+    const again = readRetryJob(posted[1].init.body, posted[1].init.headers['x-qatlia-photo-retry'], APP_SECRET, Date.now());
+    assert.equal(again.followUp, 2);
+    // How much of the request's 60 s went before this photo: none to speak of here.
+    assert.ok(call.spentMs >= 0 && call.spentMs < 10_000, String(call.spentMs));
     assert.equal(posted[0].url, 'https://qatlia.example/api/whatsapp/photo-retry');
     const job = readRetryJob(posted[0].init.body, posted[0].init.headers['x-qatlia-photo-retry'], APP_SECRET, Date.now());
     assert.deepEqual(

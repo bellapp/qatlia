@@ -37,6 +37,7 @@ function reset() {
   Object.assign(state, {
     latest: { pieceCount: 10, code: 'oldcode234' },
     planned: plan(),
+    plannedQueue: [],
     replans: [],
     reserveCalls: 0,
     read: { status: 'ok', pieces: REST, sheet: null },
@@ -51,7 +52,8 @@ reset();
 
 stubModule('@/lib/whatsapp/photo-store', {
   latestPhotoRead: async () => state.latest,
-  plannedPhotoRead: async () => state.planned,
+  // The queue first, one answer per call; then `planned`.
+  plannedPhotoRead: async () => (state.plannedQueue.length > 0 ? state.plannedQueue.shift() : state.planned),
   replanPhotoRead: async (db, id, change) => {
     state.replans.push({ id, ...change });
     return true;
@@ -145,6 +147,26 @@ test('nothing to plan in the message : the assistant answers, and no slot is tak
   }
   assert.equal(state.claims.size, 0);
   assert.equal(state.replans.length, 0);
+});
+
+// The rest typed in two messages a few seconds apart: the second is read with
+// the first (the route joins them), while the first is merged. Merged too, the
+// first would be counted twice, or the sheet replaced by the two messages.
+test('the plan changed while the measures were read : not merged, no slot taken, the assistant answers', async () => {
+  reset();
+  // As followUpRead saw it, then as it is once the model answered.
+  state.plannedQueue = [plan(), plan({ code: 'othercode55', pieces: [...SHEET, REST[0]] })];
+  const original = console.log;
+  console.log = () => {};
+  try {
+    assert.equal(await run(), 'fallback');
+  } finally {
+    console.log = original;
+  }
+  assert.equal(state.readCalls.length, 1);
+  assert.equal(state.claims.size, 0);
+  assert.equal(state.replans.length, 0);
+  assert.equal(state.images.length + state.delivered.length, 0);
 });
 
 test('too many pieces once added : the plan stays, the assistant answers', async () => {

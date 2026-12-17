@@ -482,10 +482,14 @@ export const PHOTO_COPY: {
    */
   followUp: Record<'replaced' | 'added', Record<Lang, string>>;
   /**
-   * A photo sent soon after the plan could not be read: the plan stays, with
-   * its link. `again`: one more can still be read, so the photo is asked again.
+   * A photo sent soon after the plan could not be read: the plan's link, as it
+   * is now (another list may have changed the plan meanwhile: never « your
+   * plan stays the same »). Then the one thing to do, while the plan still
+   * takes a list: `again`, the photo is at fault, take it again; `type`, the
+   * failure is ours, the pieces typed here (never « send it again », N,
+   * 28/11/2026); `none`, nothing more can be merged.
    */
-  followUpFailed: (lang: Lang, link: string, again: boolean) => string;
+  followUpFailed: (lang: Lang, link: string, next: 'again' | 'type' | 'none') => string;
 } = {
   // ,🤷 and Brahim, 15-16/12/2026: the sheet corrected, or its rest, sent minutes
   // after the plan. « القياسات », for a photo as for measures typed.
@@ -499,13 +503,17 @@ export const PHOTO_COPY: {
       ar: `➕ القياسات الجداد تزادو على المخطط ديالك.`,
     },
   },
-  followUpFailed: (lang, link, again) => {
+  followUpFailed: (lang, link, next) => {
     if (lang === 'ar') {
-      const head = `ما قدرتش نقرا هاد التصويرة 😕 المخطط ديالك باقي كيف ما هو 👉 ${link}`;
-      return again ? `${head}\nعاود صوّرها من قريب، مسطحة وكاملة، وعاود صيفطها ليا هنا.` : head;
+      const head = `ما قدرتش نقرا هاد التصويرة 😕 المخطط ديالك هنا 👉 ${link}`;
+      if (next === 'again') return `${head}\nعاود صوّرها من قريب، مسطحة وكاملة، وعاود صيفطها ليا هنا.`;
+      if (next === 'type') return `${head}\nكتب ليا البياسات هنا: الطول x العرض x العدد.\nمثلا: 60x40x2`;
+      return head;
     }
-    const head = `Je n'ai pas réussi à lire cette photo 😕 Votre plan reste le même 👉 ${link}`;
-    return again ? `${head}\nReprenez-la de près, bien à plat, avec toute la feuille, et renvoyez-la-moi ici.` : head;
+    const head = `Je n'ai pas réussi à lire cette photo 😕 Votre plan est ici 👉 ${link}`;
+    if (next === 'again') return `${head}\nReprenez-la de près, bien à plat, avec toute la feuille, et renvoyez-la-moi ici.`;
+    if (next === 'type') return `${head}\nÉcrivez-moi les pièces ici : longueur x largeur x nombre.\nExemple : 60x40x2`;
+    return head;
   },
   // Lakbir, 09/12/2026: his plan at 21:56, the example sent back at 22:46, told
   // to photograph his own sheet, already read.

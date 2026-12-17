@@ -18,7 +18,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import type { Lang } from '@/lib/whatsapp/copy';
-import { failPhotoRead, latestPhotoRead, reservePhotoRead, type PlannedRead } from '@/lib/whatsapp/photo-store';
+import { failPhotoRead, latestPhotoRead, plannedPhotoRead, reservePhotoRead, type PlannedRead } from '@/lib/whatsapp/photo-store';
 import { applyFollowUp, claimFollowUp, followUpRead } from '@/lib/whatsapp/follow-up';
 import { readTypedCutList } from '@/lib/vision/read-cut-list';
 import { usablePieces } from '@/lib/whatsapp/photo-summary';
@@ -82,8 +82,29 @@ export async function handleTypedList(input: {
   // The plan's slot is taken only now: a question with numbers in it uses none.
   if (open) {
     try {
+      // `text` may hold the person's messages just before this one (the route
+      // joins them). A plan another list changed while these were read may
+      // hold them already (the rest typed in two messages a few seconds
+      // apart): merged again, they would be counted twice. Left as it is; the
+      // assistant answers.
+      const current = await plannedPhotoRead(db, waId, now);
+      if (!current || current.code !== open.code) {
+        console.log('[whatsapp] typed list after the plan not merged', 'the plan changed meanwhile');
+        return 'fallback';
+      }
       if ((await claimFollowUp(db, waId, open.id)) === 0) return 'fallback';
-      const outcome = await applyFollowUp({ db, waId, now, lang, read: open, pieces: read.pieces, sheet: read.sheet, deliver, deliverImage });
+      const outcome = await applyFollowUp({
+        db,
+        waId,
+        now,
+        lang,
+        read: open,
+        pieces: read.pieces,
+        sheet: read.sheet,
+        deliver,
+        deliverImage,
+        attempts: 1,
+      });
       if (outcome.status === 'handled') return 'handled';
       console.log('[whatsapp] typed list after the plan not merged', outcome.status);
     } catch (error) {

@@ -17,6 +17,10 @@
  * The new list replaces the plan when it is the same list again (corrected,
  * photographed better, recopied with its rest); it is added when it is other
  * pieces (mergePieces).
+ *
+ * Nothing here runs when the reading is turned off (photoDailyCap 0): the
+ * callers check it. These reads are not counted in the daily cap: two per
+ * number at most.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -47,16 +51,19 @@ const describe = (error: unknown) => (error instanceof Error ? `${error.name}: $
 const sizeKey = (piece: ReadPiece) => `${Math.min(piece.height, piece.width)}x${Math.max(piece.height, piece.width)}`;
 
 /**
- * The plan's pieces once `read` came. The same list again, when at least half
- * of its lines have the sizes of a line already planned and it is no shorter
- * than half the plan: it replaces the plan (quantities and lines corrected).
- * Anything else is the rest of the list, added after it: one line typed after
- * a long sheet never replaces the sheet, whatever its sizes.
+ * The plan's pieces once `read` came. The same list again, when `read` holds
+ * at least two thirds of the sizes already planned: it replaces the plan
+ * (quantities and lines corrected, the rest recopied after it). Anything else
+ * is the rest of the list, added after it. Replacing cannot be undone, so what
+ * counts is how much of the plan the new list holds, never how much of the new
+ * list the plan holds: a rest often repeats sizes of the sheet (the sides of
+ * the next cabinet), and one more door never replaces a short plan.
  */
 export function mergePieces(existing: ReadPiece[], read: ReadPiece[]): { pieces: ReadPiece[]; mode: MergeMode } {
-  const known = new Set(existing.map(sizeKey));
-  const repeated = read.filter((piece) => known.has(sizeKey(piece))).length;
-  const sameList = repeated * 2 >= read.length && read.length * 2 >= existing.length;
+  const planned = new Set(existing.map(sizeKey));
+  const sent = new Set(read.map(sizeKey));
+  const held = Array.from(planned).filter((size) => sent.has(size)).length;
+  const sameList = held * 3 >= planned.size * 2;
   return sameList ? { pieces: read, mode: 'replaced' } : { pieces: [...existing, ...read], mode: 'added' };
 }
 
@@ -135,19 +142,29 @@ export async function applyFollowUp(input: {
   sheet: ReadSheet | null;
   deliver: (text: string, kind: PhotoMessageKind) => Promise<boolean>;
   deliverImage?: (link: string, caption: string, kind: PhotoMessageKind, card: PlanCard) => Promise<boolean>;
+  /**
+   * How many times the merge is tried when the read changes under it; all of
+   * MERGE_ATTEMPTS when omitted. 1 for typed measures: they are read with the
+   * person's messages just before them, so a plan another list changed
+   * meanwhile may hold them already (typed-list.ts).
+   */
+  attempts?: number;
 }): Promise<FollowUpOutcome> {
   const { db, waId, now, lang, deliver, deliverImage } = input;
   const fresh = usablePieces(input.pieces);
   if (fresh.length === 0) return { status: 'unusable' };
 
+  const attempts = input.attempts ?? MERGE_ATTEMPTS;
   let current: PlannedRead | null = input.read;
-  for (let attempt = 0; attempt < MERGE_ATTEMPTS && current; attempt += 1) {
+  for (let attempt = 0; attempt < attempts && current; attempt += 1) {
     const { pieces, mode } = mergePieces(current.pieces, fresh);
     const pieceCount = pieces.reduce((sum, piece) => sum + piece.quantity, 0);
     if (pieceCount > MAX_BOT_PIECES) return { status: 'too_big', pieceCount };
-    // The panel the new list states; else the one the plan was given (written
-    // on the first sheet, or typed); else a standard one that holds every piece.
-    const sheet = plausiblePanel(input.sheet) ?? current.stated;
+    // The panel the plan was given (written on the first sheet, or typed since:
+    // a sheet sent again never takes the plan back to the panel written on
+    // it); else the one the new list states; else a standard one that holds
+    // every piece.
+    const sheet = current.stated ?? plausiblePanel(input.sheet);
     const planned = pieceCount <= BOT_PLAN_MAX_PIECES;
     const planSummary = planned ? summarizeCutList(pieces, sheet) : listSummary(pieces, sheet);
     if (planned && planSummary.sheetsUsed === 0) return { status: 'unusable' };
@@ -159,7 +176,7 @@ export async function applyFollowUp(input: {
       return { status: 'handled', mode };
     }
     // Another list, or a panel, changed the read first: merged into what is stored now.
-    current = await plannedPhotoRead(db, waId, now);
+    if (attempt + 1 < attempts) current = await plannedPhotoRead(db, waId, now);
   }
   return { status: 'conflict' };
 }

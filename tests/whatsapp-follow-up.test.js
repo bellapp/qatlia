@@ -139,6 +139,34 @@ test('one line typed after a long sheet is added, even when the sheet has that s
   assert.deepEqual(mergePieces(SHEET, one), { pieces: [...SHEET, ...one], mode: 'added' });
 });
 
+// The plan is replaced only by a list that holds most of it: replacing cannot
+// be undone, and a rest often repeats sizes of the sheet (the sides of the
+// next cabinet).
+test('a rest whose sizes the sheet already has is added, never taken for the sheet', () => {
+  const rest = [
+    { name: '', height: 60, width: 60, quantity: 2 },
+    { name: '', height: 90, width: 30, quantity: 1 },
+  ];
+  assert.deepEqual(mergePieces(SHEET, rest), { pieces: [...SHEET, ...rest], mode: 'added' });
+});
+
+test('one more door typed after a short plan is added to it', () => {
+  const short = [
+    { name: '', height: 200, width: 60, quantity: 2 },
+    { name: '', height: 80, width: 40, quantity: 4 },
+  ];
+  const door = [{ name: '', height: 200, width: 60, quantity: 1 }];
+  assert.deepEqual(mergePieces(short, door), { pieces: [...short, ...door], mode: 'added' });
+});
+
+test('a list that holds two thirds of the plan\'s sizes is the same list again', () => {
+  const three = SHEET.slice(0, 3);
+  const again = [SHEET[0], SHEET[1], { name: '', height: 181, width: 45, quantity: 2 }, { name: '', height: 39, width: 40, quantity: 12 }];
+  assert.equal(mergePieces(three, again).mode, 'replaced');
+  // Half of them only: other pieces.
+  assert.equal(mergePieces(SHEET, [SHEET[0], SHEET[1], ...REST]).mode, 'added');
+});
+
 test('a plan made less than two hours ago can still be completed', async () => {
   reset();
   assert.deepEqual(await followUpRead({}, WA, NOW), state.planned);
@@ -226,14 +254,19 @@ test('the card cannot go out : the text answer carries the note and the link', a
   assert.ok(state.delivered[0].text.endsWith(photoLink(state.replans[0].code)));
 });
 
-test('the panel written on the new sheet is the one planned on; without one, the plan keeps the panel it was given', async () => {
+// The plan's panel may have been typed since (« 244x122 »): a sheet sent again
+// that still says 280 × 207 never takes the plan back to it.
+test('the plan keeps the panel it was given; the panel of the new sheet counts only when it had none', async () => {
   reset();
   await apply(REST, { sheet: { height: 244, width: 122 } });
   assert.deepEqual(state.replans[0].sheet, { height: 244, width: 122 });
   assert.deepEqual(state.replans[0].summary.sheet, { height: 244, width: 122 });
 
   reset();
-  await apply(REST, { read: plan({ stated: { height: 280, width: 122 }, panel: { height: 280, width: 122 } }) });
+  await apply(REST, {
+    read: plan({ stated: { height: 280, width: 122 }, panel: { height: 280, width: 122 } }),
+    sheet: { height: 244, width: 122 },
+  });
   assert.deepEqual(state.replans[0].sheet, { height: 280, width: 122 });
 
   reset();
@@ -261,6 +294,16 @@ test('the read changed meanwhile : merged again into what is stored now', async 
   assert.equal(state.replans[1].previousCode, 'othercode55');
   assert.deepEqual(state.replans[1].pieces, [...SHEET, ...other, ...REST]);
   assert.equal(state.images.length, 1, 'one card, for what was stored');
+});
+
+// Typed measures are read with the person's messages just before them: when
+// another list changed the plan meanwhile, they may hold it already.
+test('asked to merge once only : a read that changed meanwhile is left as it is', async () => {
+  reset();
+  state.replanResults = [false, true];
+  assert.deepEqual(await apply(REST, { attempts: 1 }), { status: 'conflict' });
+  assert.equal(state.replans.length, 1);
+  assert.equal(state.images.length + state.delivered.length, 0);
 });
 
 test('it keeps changing : given up, nothing sent', async () => {
