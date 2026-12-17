@@ -46,6 +46,7 @@ import { assistantBudgetMs, hearVoice } from '@/lib/whatsapp/voice';
 import { waitForPhotoRead } from '@/lib/whatsapp/read-wait';
 import { acknowledgesOnly } from '@/lib/whatsapp/acknowledgement';
 import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } from '@/lib/whatsapp/assistant';
+import { followUpRead } from '@/lib/whatsapp/follow-up';
 import { handleTypedList } from '@/lib/whatsapp/typed-list';
 import { drawingReply, handleDrawingAnswer } from '@/lib/whatsapp/drawing-answer';
 import { furnitureSize, handleTypedFurniture } from '@/lib/whatsapp/typed-furniture';
@@ -576,7 +577,8 @@ async function handleVoiceMessage(
 /**
  * The sheet this number sent that the bot read, for the assistant (anas,
  * 21/11/2026: it asked again for a sheet it had read). A failing lookup only
- * leaves the note out.
+ * leaves the note out. While the plan still takes a correction or its rest
+ * (follow-up.ts), the note says so: the assistant has them sent here.
  */
 async function photoReadFor(db: SupabaseClient, waId: string, now: Date): Promise<PhotoReadNote | null> {
   try {
@@ -584,6 +586,8 @@ async function photoReadFor(db: SupabaseClient, waId: string, now: Date): Promis
     if (!read) return null;
     const note: PhotoReadNote = { pieceCount: read.pieceCount, link: read.code ? photoLink(read.code) : null };
     if (read.edgeMeters !== undefined) note.edgeMeters = read.edgeMeters;
+    // followUpRead never throws; it is asked only while the plan's link is valid.
+    if (read.code && (await followUpRead(db, waId, now))) note.followUp = true;
     return note;
   } catch (error) {
     console.error('[whatsapp] latest photo read lookup failed', describeError(error));

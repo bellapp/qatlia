@@ -450,6 +450,39 @@ test('after a read, the assistant asks for nothing more here: the next job goes 
   }
 });
 
+// Brahim, 16/12/2026: « هادي التتمة ديال الشيت لي بقى » 26 minutes after his
+// plan, and the assistant sent him to the atelier. While the read still takes
+// a correction or its rest (follow-up.ts), the assistant has them sent here.
+test('while the plan still takes a correction or its rest, the assistant has them sent here', async () => {
+  const link = 'https://qatlia.ma/w/k7m2qx9dab';
+  const open = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(open, { handoffMode: 'redirect', photoRead: { pieceCount: 45, link, followUp: true } });
+  const note = open.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
+  assert.match(note, /la corriger ou en envoyer la suite/);
+  assert.match(note, /« التتمة »/);
+  assert.match(note, /en photo ou en tapant les mesures dans un seul message/);
+  assert.match(note, /le bot refait le plan ici/);
+  assert.match(note, /Ne la renvoie pas vers l'atelier pour ça/);
+  // Another job still goes to the atelier, and no delay is promised.
+  assert.ok(note.includes(ATELIER_LINK));
+  assert.doesNotMatch(note, /2 h|deux heures|minutes/);
+
+  const closed = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(closed, { handoffMode: 'redirect', photoRead: { pieceCount: 45, link } });
+  const old = closed.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
+  assert.doesNotMatch(old, /en envoyer la suite/);
+});
+
+// Gaza♥️, 15/12/2026: a photo, then « ممكن تقلي شحال من ورقة » five seconds
+// later; Mostafa, 16/12/2026: a photo, then a voice note asking how many
+// sheets. The answer to the photo already said it: two answers.
+test('a text that only asks for the result of the photo just sent is left unanswered', () => {
+  const { PHOTO_JUST_SENT_NOTE } = load('src/lib/whatsapp/assistant.ts');
+  assert.match(PHOTO_JUST_SENT_NOTE, /demande seulement le résultat de cette photo/);
+  assert.match(PHOTO_JUST_SENT_NOTE, /« شحال من ورقة »/);
+  assert.match(PHOTO_JUST_SENT_NOTE, /« combien de panneaux »/);
+});
+
 // asri abdlahh and نورالدين, 10–11/12/2026: they asked for their plan on a
 // 244 × 122 panel and were sent to the site, while the plan card says to type
 // the panel here (the bot plans the same pieces again on it).

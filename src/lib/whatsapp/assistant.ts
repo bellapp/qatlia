@@ -130,6 +130,8 @@ export interface PhotoReadNote {
   link: string | null;
   /** The edge banding its pieces take, in metres; absent when unknown. */
   edgeMeters?: number;
+  /** The read still takes a correction or its rest, sent here (follow-up.ts). */
+  followUp?: true;
 }
 
 /** « 12,5 m » in the darija and French way: a comma, no trailing zero. */
@@ -149,11 +151,19 @@ function edgeNote(read: PhotoReadNote): string {
  * for a list the bot then refuses either (Moi, 24/11/2026: asked to type the
  * pieces, sent the list, refused). Built from our own row, never from what
  * the person wrote.
+ *
+ * While the read still takes a correction or its rest (follow-up.ts), the
+ * assistant has them sent here (Brahim, 16/12/2026: « هادي التتمة ديال الشيت
+ * لي بقى » 26 minutes after his plan, sent to the atelier). It gives no
+ * duration: the bot answers a list that comes too late as before.
  */
 export function photoReadNote(read: PhotoReadNote): string {
+  const sameSheet = read.followUp
+    ? ` Une seule exception, pour cette même fiche : si elle veut la corriger ou en envoyer la suite (une mesure fausse, une ligne oubliée, « التتمة », « الباقي », « la suite »), dis-lui de l'envoyer ici, en photo ou en tapant les mesures dans un seul message : le bot refait le plan ici avec. Ne la renvoie pas vers l'atelier pour ça.`
+    : '';
   const head = `
 
-CETTE PERSONNE : elle a déjà envoyé ici sa fiche de débit (en photo ou en tapant les mesures), et le bot l'a lue (${read.pieceCount} pièces). Ne lui redemande pas sa fiche. Le bot ne fera pas d'autre plan ici : ne lui demande ni photo, ni mesures, ni liste de pièces dans WhatsApp, même si elle montre ou décrit un meuble, ou veut un autre plan (cette règle passe avant toutes celles ci-dessus). Pour une autre fiche, dis-lui d'ouvrir l'atelier et d'y prendre sa fiche en photo ou d'y taper ses pièces : ${ATELIER_LINK}` + edgeNote(read);
+CETTE PERSONNE : elle a déjà envoyé ici sa fiche de débit (en photo ou en tapant les mesures), et le bot l'a lue (${read.pieceCount} pièces). Ne lui redemande pas sa fiche. Le bot ne fera pas d'autre plan ici : ne lui demande ni photo, ni mesures, ni liste de pièces dans WhatsApp, même si elle montre ou décrit un meuble, ou veut un autre plan (cette règle passe avant toutes celles ci-dessus). Pour une autre fiche, dis-lui d'ouvrir l'atelier et d'y prendre sa fiche en photo ou d'y taper ses pièces : ${ATELIER_LINK}` + sameSheet + edgeNote(read);
   return read.link
     ? `${head} Son plan de coupe est ici : ${read.link} (lien valable 24 h après la lecture). Si elle veut voir son plan, renvoie-la vers ce lien. Si elle veut le même plan sur un autre panneau (par exemple 244 × 122), ou parle d'une autre taille de panneau sans la donner en entier (« ورقة ديال 120 »), dis-lui d'écrire ici la taille de son panneau, seule dans un message, par exemple 244x122 : le bot refait le plan ici, avec les mêmes pièces. Ce changement se fait ici, pas sur le site : ne la renvoie ni vers le lien du plan ni vers l'atelier pour ça.`
     : `${head} Le lien de son plan a expiré : pour revoir son plan, elle s'inscrit et prend sa fiche en photo dans l'atelier.`;
@@ -186,11 +196,13 @@ Il se peut aussi que la réponse à sa photo soit déjà partie (un dessin : une
  * (its plan, or « the first sheet is already read »): a text that only goes
  * with it would get the same answer twice (ismail, 28/11/2026: a photo, then
  * « ديبيتي. ليا » three seconds later; Salam, 14/12/2026: a photo, then
- * « Mdf » one second later, two answers). Set by the webhook.
+ * « Mdf » one second later, two answers). So would a text that only asks what
+ * the photo gives (Gaza♥️, 15/12/2026: « ممكن تقلي شحال من ورقة » five seconds
+ * after it; Mostafa, 16/12/2026, by voice). Set by the webhook.
  */
 export const PHOTO_JUST_SENT_NOTE = `
 
-CETTE PERSONNE : elle vient d'envoyer une photo, et cette photo a reçu sa propre réponse dans un autre message (son plan, ou le message qui dit que sa première fiche est déjà lue). Si son message accompagne seulement la photo (« ديبيتي ليا », « هادي », « voilà », salut, ok, merci, ou seulement le matériau ou l'épaisseur de la fiche : « Mdf », « 18 mm »), réponds avec reply vide "" et handoff false ; sinon réponds seulement à sa question, sans répéter ce que la réponse à la photo dit déjà.`;
+CETTE PERSONNE : elle vient d'envoyer une photo, et cette photo a reçu sa propre réponse dans un autre message (son plan, ou le message qui dit que sa première fiche est déjà lue). Si son message accompagne seulement la photo (« ديبيتي ليا », « هادي », « voilà », salut, ok, merci, ou seulement le matériau ou l'épaisseur de la fiche : « Mdf », « 18 mm »), ou s'il demande seulement le résultat de cette photo (« شحال من ورقة », « combien de panneaux », « فين المخطط »), réponds avec reply vide "" et handoff false ; sinon réponds seulement à sa question, sans répéter ce que la réponse à la photo dit déjà.`;
 
 /**
  * The number can still have its free read: a price answer ends on the same

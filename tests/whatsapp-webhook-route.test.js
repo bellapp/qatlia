@@ -49,6 +49,7 @@ function resetState() {
     assistantCalls: [],
     assistantResult: () => null,
     latestRead: () => null,
+    followUp: () => null,
     readRunning: () => false,
     stored: [],
     storeResult: () => STORED,
@@ -216,6 +217,9 @@ stubModule('@/lib/whatsapp/plan-picture-store', {
 stubModule('@/lib/whatsapp/photo-store', {
   latestPhotoRead: async (db, waId, now) => state.latestRead(waId, now),
   photoReadRunning: async (db, waId, now) => state.readRunning(waId, now),
+});
+stubModule('@/lib/whatsapp/follow-up', {
+  followUpRead: async (db, waId, now) => state.followUp(waId, now),
 });
 stubModule('@/lib/whatsapp/photo', {
   handlePhoto: async (input) => {
@@ -680,6 +684,34 @@ test('the assistant is told of the sheet this number sent, and gets nothing when
   await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
     await POST(signedPost(messagesPayload([textMessage('wamid.r2', WA_ID, 'فين المخطط؟')])));
     assert.deepEqual(state.assistantCalls[0].photoRead, { pieceCount: 44, link: null });
+  });
+
+  // Brahim, 16/12/2026: the plan still takes a correction or its rest
+  // (follow-up.ts), and the assistant is told so. Not once the link expired.
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  state.latestRead = () => ({ pieceCount: 45, code: 'k7m2qx9dab' });
+  state.followUp = (waId) => (waId === WA_ID ? { id: 'read-1', code: 'k7m2qx9dab' } : null);
+  await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.r4', WA_ID, 'هادي التتمة ديال الشيت لي بقى')])));
+    assert.deepEqual(state.assistantCalls[0].photoRead, {
+      pieceCount: 45,
+      link: 'https://qatlia.ma/w/k7m2qx9dab',
+      followUp: true,
+    });
+  });
+
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  state.latestRead = () => ({ pieceCount: 45, code: null });
+  state.followUp = () => {
+    throw new Error('never asked once the link expired');
+  };
+  await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.r5', WA_ID, 'فين المخطط؟')])));
+    assert.deepEqual(state.assistantCalls[0].photoRead, { pieceCount: 45, link: null });
   });
 
   // A failing lookup never stops the answer.
