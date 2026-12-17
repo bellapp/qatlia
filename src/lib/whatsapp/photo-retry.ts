@@ -39,7 +39,15 @@ export interface PhotoRetryJob {
    * during the first read, before the read again began, never mentioned).
    */
   photoAt?: number;
+  /**
+   * A photo sent soon after the plan (src/lib/whatsapp/follow-up.ts): the slot
+   * of the plan it took, from 1, so the read again takes no other.
+   */
+  followUp?: number;
 }
+
+/** No plan takes this many lists after it (MAX_FOLLOW_UPS): an odd slot is left out. */
+const MAX_SLOT = 9;
 
 export function signRetry(body: string, secret: string): string {
   return createHmac('sha256', secret).update(`photo-retry:${body}`, 'utf8').digest('hex');
@@ -69,6 +77,10 @@ export function readRetryJob(body: string, signature: string | null, secret: str
   const { photoAt } = job;
   if (typeof photoAt === 'number' && Number.isFinite(photoAt) && photoAt <= job.at && job.at - photoAt <= RETRY_MAX_AGE_MS) {
     read.photoAt = photoAt;
+  }
+  const { followUp } = job;
+  if (typeof followUp === 'number' && Number.isInteger(followUp) && followUp >= 1 && followUp <= MAX_SLOT) {
+    read.followUp = followUp;
   }
   return read;
 }

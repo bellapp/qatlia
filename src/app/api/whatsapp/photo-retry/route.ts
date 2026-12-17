@@ -3,7 +3,8 @@
  * (src/lib/whatsapp/photo-retry.ts): the webhook posts the photo's id, signed
  * with the app secret, and this request reads it once more with its own 300 s,
  * then answers the prospect (the plan, or the pieces to type). Never read again
- * from here: a second failure ends there.
+ * from here: a second failure ends there. The same for a photo sent soon after
+ * the plan, merged into it (src/lib/whatsapp/follow-up.ts).
  *
  * Nothing sensitive (secret, body, phone numbers) is logged.
  */
@@ -64,6 +65,8 @@ export async function POST(request: Request): Promise<Response> {
       retry: true,
       // The photos sent with this one were marked during the first read, before this one began.
       ...(job.photoAt !== undefined ? { photosSince: new Date(job.photoAt) } : {}),
+      // A photo sent after the plan: it keeps the slot it took (src/lib/whatsapp/follow-up.ts).
+      ...(job.followUp !== undefined ? { followUpSlot: job.followUp } : {}),
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
       askPanel: panelAsker(config),

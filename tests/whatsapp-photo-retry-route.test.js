@@ -116,6 +116,19 @@ test('the photos sent with this one are counted from when it came, not from the 
   });
 });
 
+// A photo sent after the plan, read again: it keeps the slot it took (follow-up.ts).
+test('the slot of a photo sent after the plan is handed to the read again', async () => {
+  reset();
+  await withEnv(async () => {
+    await POST(post(JSON.stringify(job({ followUp: 2 }))));
+    assert.equal(state.photoCalls[0].followUpSlot, 2);
+    assert.equal(state.photoCalls[0].retry, true);
+    reset();
+    await POST(post(JSON.stringify(job())));
+    assert.equal(state.photoCalls[0].followUpSlot, undefined);
+  });
+});
+
 test('no signature, a wrong one, or an old job: refused, nothing read', async () => {
   reset();
   await withEnv(async () => {

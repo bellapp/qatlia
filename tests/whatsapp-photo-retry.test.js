@@ -46,6 +46,18 @@ test('the photo time rides with the job; a missing or odd one is left out, never
   }
 });
 
+// A photo sent soon after the plan (follow-up.ts) whose read stopped on our
+// side: the slot it took rides with the job, so the read again takes no other.
+test('the slot of a photo sent after the plan rides with the job; an odd one is left out, never refused', () => {
+  const withSlot = { ...JOB, followUp: 2 };
+  const body = JSON.stringify(withSlot);
+  assert.deepEqual(readRetryJob(body, signRetry(body, SECRET), SECRET, NOW), withSlot);
+  for (const followUp of ['1', 0, -1, 1.5, 99]) {
+    const odd = JSON.stringify({ ...JOB, followUp });
+    assert.deepEqual(readRetryJob(odd, signRetry(odd, SECRET), SECRET, NOW), JOB);
+  }
+});
+
 test('a job missing a field, or not JSON: refused', () => {
   for (const job of [{ ...JOB, mediaId: '' }, { ...JOB, lang: 'en' }, { ...JOB, waId: undefined }, { ...JOB, at: 'x' }]) {
     const body = JSON.stringify(job);

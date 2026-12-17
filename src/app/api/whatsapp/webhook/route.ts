@@ -46,6 +46,7 @@ import { assistantBudgetMs, hearVoice } from '@/lib/whatsapp/voice';
 import { waitForPhotoRead } from '@/lib/whatsapp/read-wait';
 import { acknowledgesOnly } from '@/lib/whatsapp/acknowledgement';
 import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } from '@/lib/whatsapp/assistant';
+import { followUpRead } from '@/lib/whatsapp/follow-up';
 import { handleTypedList } from '@/lib/whatsapp/typed-list';
 import { drawingReply, handleDrawingAnswer } from '@/lib/whatsapp/drawing-answer';
 import { furnitureSize, handleTypedFurniture } from '@/lib/whatsapp/typed-furniture';
@@ -249,6 +250,7 @@ async function handlePhotoMessage(
   lang: Lang,
   now: Date,
   origin: string | null,
+  requestStartedAt: number,
 ): Promise<void> {
   const { waId } = event;
   const mediaId = event.mediaId;
@@ -258,6 +260,8 @@ async function handlePhotoMessage(
     event,
     lang,
     now,
+    // What the messages before this one, in the same delivery, took of the request's 60 s.
+    spentMs: Math.max(0, Date.now() - requestStartedAt),
     deliver: (text, kind) => deliver(db, config, waId, text, kind),
     deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
     deliverExample: (caption) => deliverExample(db, config, waId, caption, 'photo_failed'),
@@ -268,7 +272,8 @@ async function handlePhotoMessage(
     // A read stopped on our side starts again with its own 60 s (src/lib/whatsapp/photo-retry.ts).
     ...(origin && mediaId
       ? {
-          scheduleRetry: () =>
+          // `followUp`: a photo sent after the plan, and the slot of the plan it took (follow-up.ts).
+          scheduleRetry: (followUp?: number) =>
             startPhotoRetry(origin, config.appSecret, {
               waId,
               wamid: event.wamid,
@@ -276,6 +281,7 @@ async function handlePhotoMessage(
               lang,
               at: Date.now(),
               photoAt: now.getTime(),
+              ...(followUp !== undefined ? { followUp } : {}),
             }),
         }
       : {}),
@@ -374,6 +380,8 @@ async function handleInbound(
   origin: string | null = null,
   photoInBatch = false,
   laterInBatch = false,
+  /** When this request began, in ms: its 60 s are shared by every message of the delivery. */
+  requestStartedAt = Date.now(),
 ): Promise<void> {
   // Written through the site's WhatsApp button: stored and answered like a contact from the ad.
   const event = withSiteReferral(inboundEvent);
@@ -444,7 +452,7 @@ async function handleInbound(
   if (decision.action === 'silent') return;
 
   if (decision.action === 'photo') {
-    await handlePhotoMessage(db, config, event, contact, lang, now, origin);
+    await handlePhotoMessage(db, config, event, contact, lang, now, origin, requestStartedAt);
     return;
   }
 
@@ -576,14 +584,18 @@ async function handleVoiceMessage(
 /**
  * The sheet this number sent that the bot read, for the assistant (anas,
  * 21/11/2026: it asked again for a sheet it had read). A failing lookup only
- * leaves the note out.
+ * leaves the note out. While the plan still takes a correction or its rest
+ * (follow-up.ts), the note says so: the assistant has them sent here.
  */
-async function photoReadFor(db: SupabaseClient, waId: string, now: Date): Promise<PhotoReadNote | null> {
+async function photoReadFor(db: SupabaseClient, waId: string, now: Date, photoDailyCap: number): Promise<PhotoReadNote | null> {
   try {
     const read = await latestPhotoRead(db, waId, now);
     if (!read) return null;
     const note: PhotoReadNote = { pieceCount: read.pieceCount, link: read.code ? photoLink(read.code) : null };
     if (read.edgeMeters !== undefined) note.edgeMeters = read.edgeMeters;
+    // followUpRead never throws; it is asked only while the plan's link is
+    // valid and the reading is on (the bot would not read what the assistant asks for).
+    if (read.code && photoDailyCap > 0 && (await followUpRead(db, waId, now))) note.followUp = true;
     return note;
   } catch (error) {
     console.error('[whatsapp] latest photo read lookup failed', describeError(error));
@@ -787,7 +799,7 @@ async function answerWithAssistant(
 
   const redirect = config.handoffMode === 'redirect';
   const linkSent = redirect && (await advisorLinkSentLately(db, waId, now));
-  const photoRead = await photoReadFor(db, waId, now);
+  const photoRead = await photoReadFor(db, waId, now, config.photoDailyCap);
   // A photo sent just before is still being read, or its read ended without a
   // plan (read again, or the pieces to type): its own answer is on the way (N,
   // 28/11/2026: « اوا » was promised the plan « in the next message », five
@@ -872,6 +884,7 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const requestStartedAt = Date.now();
   const rawBody = await request.text();
 
   const config = getWhatsAppConfig();
@@ -918,7 +931,7 @@ export async function POST(request: Request): Promise<Response> {
         .filter((later): later is InboundEvent => later.type === 'inbound' && later.waId === event.waId);
       const overtakenInBatch = laterOfSameContact.some((later) => answersItself({ kind: later.kind, body: later.text }));
       const photoInBatch = laterOfSameContact.some((later) => later.kind === 'image');
-      await handleInbound(db, config, event, overtakenInBatch, origin, photoInBatch, laterOfSameContact.length > 0);
+      await handleInbound(db, config, event, overtakenInBatch, origin, photoInBatch, laterOfSameContact.length > 0, requestStartedAt);
     } catch (error) {
       if (error instanceof WhatsAppTablesMissingError) {
         console.error('[whatsapp] migration 016 non appliquée');

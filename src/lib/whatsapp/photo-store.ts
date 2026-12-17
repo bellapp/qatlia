@@ -332,17 +332,31 @@ export interface PlannedRead {
   code: string;
   pieces: ReadPiece[];
   panel: ReadSheet;
+  /** The panel the plan was given (written on the sheet, or typed); null when a standard one was taken. */
+  stated: ReadSheet | null;
+  /** The list was measurements typed here, not a photo. */
+  typed: boolean;
+  /** When the read began: a list sent soon after is merged into it (src/lib/whatsapp/follow-up.ts). */
+  createdAt: Date;
+}
+
+/** A positive size on both sides, as the reads store it; null for anything else. */
+function storedPanel(value: unknown): ReadSheet | null {
+  if (!value || typeof value !== 'object') return null;
+  const { height, width } = value as { height?: unknown; width?: unknown };
+  return typeof height === 'number' && typeof width === 'number' && height > 0 && width > 0 ? { height, width } : null;
 }
 
 /**
  * The number's read while its link is valid, with what a new plan needs; null
  * when there is none, it expired, or its pieces were purged. For a panel size
- * typed after the plan (src/lib/whatsapp/panel-change.ts).
+ * typed after the plan (src/lib/whatsapp/panel-change.ts), and for a list sent
+ * soon after it (src/lib/whatsapp/follow-up.ts).
  */
 export async function plannedPhotoRead(db: SupabaseClient, waId: string, now: Date): Promise<PlannedRead | null> {
   const found = await db
     .from(TABLE)
-    .select('id, code, expires_at, pieces, summary')
+    .select('id, code, expires_at, created_at, pieces, sheet, summary')
     .eq('wa_id', waId)
     .eq('status', 'ok')
     .order('created_at', { ascending: false })
@@ -352,29 +366,42 @@ export async function plannedPhotoRead(db: SupabaseClient, waId: string, now: Da
     id: string;
     code: string | null;
     expires_at: string | null;
+    created_at?: string | null;
     pieces: ReadPiece[] | null;
-    summary: { sheet?: ReadSheet } | null;
+    sheet?: unknown;
+    summary: { sheet?: ReadSheet; typed?: unknown } | null;
   }>)[0];
   if (!row || !row.code || !row.expires_at || Date.parse(row.expires_at) <= now.getTime()) return null;
   const panel = row.summary?.sheet;
   if (!Array.isArray(row.pieces) || !panel) return null;
-  return { id: row.id, code: row.code, pieces: row.pieces, panel };
+  // A read with no known start counts as old: nothing is merged into it.
+  const createdAt = new Date(row.created_at ? Date.parse(row.created_at) : 0);
+  return {
+    id: row.id,
+    code: row.code,
+    pieces: row.pieces,
+    panel,
+    stated: storedPanel(row.sheet),
+    typed: row.summary?.typed === true,
+    createdAt,
+  };
 }
 
 /**
- * The same read planned on another panel: a new code (the old link and its
- * stored picture would show the old plan from caches), the panel and the
- * summary; its expiry stays. Only while the read still has `previousCode`:
- * false when it changed meanwhile, and nothing is touched.
+ * The same read planned again: on another panel, or with a list sent soon
+ * after its plan (`pieces`, src/lib/whatsapp/follow-up.ts). A new code (the
+ * old link and its stored picture would show the old plan from caches), the
+ * panel and the summary; its expiry stays. Only while the read still has
+ * `previousCode`: false when it changed meanwhile, and nothing is touched.
  */
 export async function replanPhotoRead(
   db: SupabaseClient,
   id: string,
-  change: { previousCode: string; code: string; sheet: ReadSheet; summary: PhotoSummary },
+  change: { previousCode: string; code: string; sheet: ReadSheet | null; summary: PhotoSummary; pieces?: ReadPiece[] },
 ): Promise<boolean> {
   const { data, error } = await db
     .from(TABLE)
-    .update({ code: change.code, sheet: change.sheet, summary: change.summary })
+    .update({ code: change.code, sheet: change.sheet, summary: change.summary, ...(change.pieces ? { pieces: change.pieces } : {}) })
     .eq('id', id)
     .eq('code', change.previousCode)
     .select('id');
