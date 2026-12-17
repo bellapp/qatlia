@@ -114,7 +114,7 @@ export type FollowUpOutcome =
   | { status: 'conflict' };
 
 /** The plan's answer with one line before it, saying what the new list did. */
-function withNote(messages: PlanMessages, note: string): PlanMessages {
+export function withNote(messages: PlanMessages, note: string): PlanMessages {
   return {
     ...messages,
     text: `${note}\n${messages.text}`,

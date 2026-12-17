@@ -67,6 +67,8 @@ export async function POST(request: Request): Promise<Response> {
       ...(job.photoAt !== undefined ? { photosSince: new Date(job.photoAt) } : {}),
       // A photo sent after the plan: it keeps the slot it took (src/lib/whatsapp/follow-up.ts).
       ...(job.followUp !== undefined ? { followUpSlot: job.followUp } : {}),
+      // One more sheet for someone in a hurry: the try it took (src/lib/whatsapp/urgent.ts).
+      ...(job.urgent !== undefined ? { urgentSlot: job.urgent } : {}),
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
       askPanel: panelAsker(config),

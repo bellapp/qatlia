@@ -50,6 +50,10 @@ function resetState() {
     assistantResult: () => null,
     latestRead: () => null,
     followUp: () => null,
+    refused: null,
+    urgentOpen: false,
+    urgentSlot: 1,
+    urgentClaims: 0,
     readRunning: () => false,
     stored: [],
     storeResult: () => STORED,
@@ -220,6 +224,17 @@ stubModule('@/lib/whatsapp/photo-store', {
 });
 stubModule('@/lib/whatsapp/follow-up', {
   followUpRead: async (db, waId, now) => state.followUp(waId, now),
+});
+// saysUrgent is pure: the real one; the rest is tested in whatsapp-urgent.test.js.
+const { saysUrgent } = loadTsModule('src/lib/whatsapp/urgent.ts');
+stubModule('@/lib/whatsapp/urgent', {
+  saysUrgent,
+  refusedPhoto: async () => state.refused,
+  urgentRead: async () => (state.urgentOpen ? { id: 'read-1', code: null } : null),
+  claimUrgent: async () => {
+    state.urgentClaims += 1;
+    return state.urgentSlot;
+  },
 });
 stubModule('@/lib/whatsapp/photo', {
   handlePhoto: async (input) => {
@@ -2441,11 +2456,15 @@ test('a photo: the read can start again in its own request, signed, on this depl
       assert.equal(await call.scheduleRetry(), true);
       // A photo sent after the plan: the slot it took goes with the job (follow-up.ts).
       assert.equal(await call.scheduleRetry(2), true);
+      // One more sheet for someone in a hurry: the try it took (urgent.ts).
+      assert.equal(await call.scheduleRetry(1, true), true);
     } finally {
       globalThis.fetch = original;
     }
     const again = readRetryJob(posted[1].init.body, posted[1].init.headers['x-qatlia-photo-retry'], APP_SECRET, Date.now());
     assert.equal(again.followUp, 2);
+    const urgent = readRetryJob(posted[2].init.body, posted[2].init.headers['x-qatlia-photo-retry'], APP_SECRET, Date.now());
+    assert.deepEqual([urgent.urgent, urgent.followUp], [1, undefined]);
     // How much of the request's 60 s went before this photo: none to speak of here.
     assert.ok(call.spentMs >= 0 && call.spentMs < 10_000, String(call.spentMs));
     assert.equal(posted[0].url, 'https://qatlia.example/api/whatsapp/photo-retry');
@@ -2458,6 +2477,75 @@ test('a photo: the read can start again in its own request, signed, on this depl
     assert.equal(job.photoAt, call.now.getTime());
     assert.ok(job.photoAt <= job.at);
   });
+});
+
+// عصام أمير, 17/12/2026: his second sheet sent to the atelier at 15:04:22, then by
+// voice at 15:04:50 and 15:05:40 that his client was with him.
+async function postWithFetch(message, answer = () => new Response('ok', { status: 200 })) {
+  const posted = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    posted.push({ url: String(url), init });
+    return answer();
+  };
+  try {
+    await withEnv(CONFIGURED, () => POST(signedPost(messagesPayload([message]))));
+  } finally {
+    globalThis.fetch = original;
+  }
+  return posted;
+}
+const URGENT_TEXT = 'معايا واحد كليان ضروري خاصني نوريه débitage';
+const urgentState = () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+  state.latestRead = () => ({ pieceCount: 13, code: null });
+  state.refused = 'media-2';
+  state.urgentOpen = true;
+};
+
+test('« my client is with me » after a refused photo : that photo is read, the assistant says nothing', async () => {
+  urgentState();
+  const posted = await postWithFetch(textMessage('wamid.u1', WA_ID, URGENT_TEXT));
+  assert.equal(posted.length, 1);
+  const job = readRetryJob(posted[0].init.body, posted[0].init.headers['x-qatlia-photo-retry'], APP_SECRET, Date.now());
+  assert.deepEqual({ ...job, at: 0 }, { waId: WA_ID, wamid: 'wamid.u1', mediaId: 'media-2', lang: 'ar', at: 0, urgent: 1 });
+  assert.equal(state.sent.length, 1);
+  assert.match(state.sent[0].body, /كنقرا الورقة/);
+  assert.equal(state.assistantCalls.length, 0);
+});
+
+test('the same by voice', async () => {
+  urgentState();
+  state.voiceResult = () => ({ status: 'heard', text: URGENT_TEXT });
+  const posted = await postWithFetch({ from: WA_ID, id: 'wamid.u2', type: 'audio', audio: { id: 'voice-1' } });
+  assert.equal(posted.length, 1);
+  assert.equal(state.assistantCalls.length, 0);
+});
+
+test('the read cannot start : the pieces can be typed, never silence after « je lis »', async () => {
+  urgentState();
+  await quietly(() => postWithFetch(textMessage('wamid.u3', WA_ID, URGENT_TEXT), () => new Response('no', { status: 500 })));
+  assert.equal(state.sent.length, 2);
+  assert.match(state.sent[1].body, /60x40x2/);
+});
+
+test('no refused photo, the exception used, or no hurry : the assistant answers, and knows when one more sheet can come', async () => {
+  urgentState();
+  state.refused = null;
+  assert.equal((await postWithFetch(textMessage('wamid.u4', WA_ID, URGENT_TEXT))).length, 0);
+  assert.equal(state.urgentClaims, 0, 'nothing taken for a sheet that is not there');
+  assert.deepEqual(state.assistantCalls[0].photoRead, { pieceCount: 13, link: null, urgent: true });
+
+  urgentState();
+  state.urgentOpen = false;
+  assert.equal((await postWithFetch(textMessage('wamid.u5', WA_ID, URGENT_TEXT))).length, 0);
+  assert.deepEqual(state.assistantCalls[0].photoRead, { pieceCount: 13, link: null });
+
+  urgentState();
+  assert.equal((await postWithFetch(textMessage('wamid.u6', WA_ID, 'شحال الثمن ديال الرصيد عافاك؟'))).length, 0);
+  assert.equal(state.assistantCalls.length, 1);
 });
 
 // « اوا » 25 s after the photo was answered « غايوصلك المخطط فالميساج الجاي »,

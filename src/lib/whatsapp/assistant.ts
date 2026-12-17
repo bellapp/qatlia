@@ -132,6 +132,8 @@ export interface PhotoReadNote {
   edgeMeters?: number;
   /** The read still takes a correction or its rest, sent here (follow-up.ts). */
   followUp?: true;
+  /** In a hurry, their client waiting: one more sheet is read here (urgent.ts). */
+  urgent?: true;
 }
 
 /** « 12,5 m » in the darija and French way: a comma, no trailing zero. */
@@ -156,11 +158,16 @@ function edgeNote(read: PhotoReadNote): string {
  * assistant has them sent here (Brahim, 16/12/2026: « هادي التتمة ديال الشيت
  * لي بقى » 26 minutes after his plan, sent to the atelier). It gives no
  * duration: the bot answers a list that comes too late as before.
+ *
+ * Someone in a hurry gets one more sheet read here (urgent.ts; عصام أمير,
+ * 17/12/2026, his client with him, sent to the atelier three times).
  */
 export function photoReadNote(read: PhotoReadNote): string {
   const sameSheet = read.followUp
     ? ` Une seule exception, pour cette même fiche : si elle veut la corriger ou en envoyer la suite (une mesure fausse, une ligne oubliée, « التتمة », « الباقي », « la suite »), dis-lui de l'envoyer ici, en photo ou en tapant les mesures dans un seul message : le bot refait le plan ici avec. Ne la renvoie pas vers l'atelier pour ça.`
-    : '';
+    : read.urgent
+      ? ` Une seule exception, parce qu'elle est pressée ou que son client attend : le bot lui fait ici le plan d'une fiche de plus, une seule. Dis-lui de l'envoyer ici, en photo ou en tapant les mesures dans un seul message. Ne la renvoie pas vers l'atelier pour cette fiche, et ne promets aucun délai.`
+      : '';
   const head = `
 
 CETTE PERSONNE : elle a déjà envoyé ici sa fiche de débit (en photo ou en tapant les mesures), et le bot l'a lue (${read.pieceCount} pièces). Ne lui redemande pas sa fiche. Le bot ne fera pas d'autre plan ici : ne lui demande ni photo, ni mesures, ni liste de pièces dans WhatsApp, même si elle montre ou décrit un meuble, ou veut un autre plan (cette règle passe avant toutes celles ci-dessus). Pour une autre fiche, dis-lui d'ouvrir l'atelier et d'y prendre sa fiche en photo ou d'y taper ses pièces : ${ATELIER_LINK}` + sameSheet + edgeNote(read);
