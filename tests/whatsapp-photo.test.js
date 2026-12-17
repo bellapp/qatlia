@@ -60,6 +60,9 @@ stubModule('@/lib/whatsapp/photo-store', {
     if (state.latestError) throw state.latestError;
     return state.latest;
   },
+  // No plan a new photo could be merged into (tests/whatsapp-photo-follow-up.test.js has them):
+  // a number already served gets the « already read » answer.
+  plannedPhotoRead: async () => null,
 });
 stubModule('@/lib/whatsapp/media', {
   fetchMediaDataUrl: async (config, mediaId) => {
@@ -164,7 +167,8 @@ test('a photo without a media id : hint, nothing reserved', async () => {
 test('another read of this number is running : silent, no read, the photo is marked as waiting', async () => {
   reset();
   state.reservation = { status: 'busy' };
-  assert.equal(await run(), 'silent');
+  // Still running once the wait is over (the wait itself: tests/whatsapp-photo-follow-up.test.js).
+  assert.equal(await run({}, 'fr', () => 0, { waitForRead: async () => 'running' }), 'silent');
   assert.equal(state.delivered.length, 0);
   assert.equal(state.readCalls.length, 0);
   assert.deepEqual(state.claimCalls, [

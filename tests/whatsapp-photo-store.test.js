@@ -348,10 +348,25 @@ test('plannedPhotoRead: the pieces and panel of the number\'s read, while its li
     code: 'abcdefghjk',
     pieces,
     panel: { height: 278, width: 208 },
+    stated: null,
+    typed: false,
+    // No known start: the read counts as old (follow-up.ts merges nothing into it).
+    createdAt: new Date(0),
   });
   const call = fake.state.fromCalls[0];
   assert.ok(has(call, 'eq', 'wa_id', WA));
   assert.ok(has(call, 'eq', 'status', 'ok'));
+
+  // For a list sent soon after the plan (follow-up.ts): when the read began,
+  // the panel it was given, and whether it was typed.
+  const began = new Date(NOW.getTime() - 7 * MIN);
+  fake.state.tables[TABLE] = [
+    { ...valid, created_at: began.toISOString(), sheet: { height: 280, width: 122 }, summary: { pieceCount: 4, sheet: { height: 280, width: 122 }, typed: true } },
+  ];
+  const given = await plannedPhotoRead(fake.client, WA, NOW);
+  assert.deepEqual(given.createdAt, began);
+  assert.deepEqual(given.stated, { height: 280, width: 122 });
+  assert.equal(given.typed, true);
 
   for (const gone of [
     { ...valid, expires_at: new Date(NOW.getTime() - MIN).toISOString() },
@@ -398,6 +413,20 @@ test('replanPhotoRead: a new code, panel and summary on the same read, its expir
     false,
   );
   assert.deepEqual(otherRemoved, []);
+});
+
+// A list sent soon after the plan (src/lib/whatsapp/follow-up.ts): the same
+// read takes the merged pieces; the panel may be none (a standard one is taken).
+test('replanPhotoRead with pieces: the read takes them, with its new code and summary', async () => {
+  const { replanPhotoRead } = store;
+  const fake = createFakeSupabase();
+  fake.client.storage = { from: () => ({ remove: async () => ({ data: [], error: null }) }) };
+  fake.state.tables[TABLE] = [{ id: 'r0' }];
+  const pieces = [{ name: '', height: 100, width: 100, quantity: 4 }, { name: '', height: 90, width: 50, quantity: 1 }];
+  const summary = { pieceCount: 5, lineCount: 2, sheetsUsed: 1, wastePercent: 30, sheet: { height: 278, width: 208 }, unplaced: 0 };
+  assert.equal(await replanPhotoRead(fake.client, 'r0', { previousCode: 'abcdefghjk', code: 'n3wcode789', sheet: null, summary, pieces }), true);
+  const [update] = fake.ops(TABLE, 'update').map(([row]) => row);
+  assert.deepEqual(update, { code: 'n3wcode789', sheet: null, summary, pieces });
 });
 
 // A stored plan picture (src/lib/whatsapp/plan-picture-store.ts) goes with its

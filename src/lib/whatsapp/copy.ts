@@ -475,7 +475,38 @@ export const PHOTO_COPY: {
   example: Record<Lang, string>;
   /** The example sent back by a number that has its plan already: never « send your own sheet » again. */
   exampleAfterPlan: (lang: Lang, link: string | null) => string;
+  /**
+   * The first line of the plan made again with a list sent soon after it
+   * (src/lib/whatsapp/follow-up.ts): the new list took the plan's place, or
+   * its pieces were added to it.
+   */
+  followUp: Record<'replaced' | 'added', Record<Lang, string>>;
+  /**
+   * A photo sent soon after the plan could not be read: the plan stays, with
+   * its link. `again`: one more can still be read, so the photo is asked again.
+   */
+  followUpFailed: (lang: Lang, link: string, again: boolean) => string;
 } = {
+  // ,🤷 and Brahim, 15-16/12/2026: the sheet corrected, or its rest, sent minutes
+  // after the plan. « القياسات », for a photo as for measures typed.
+  followUp: {
+    replaced: {
+      fr: `🔄 Plan refait avec vos nouvelles mesures.`,
+      ar: `🔄 المخطط تعاود بالقياسات الجداد.`,
+    },
+    added: {
+      fr: `➕ Nouvelles mesures ajoutées à votre plan.`,
+      ar: `➕ القياسات الجداد تزادو على المخطط ديالك.`,
+    },
+  },
+  followUpFailed: (lang, link, again) => {
+    if (lang === 'ar') {
+      const head = `ما قدرتش نقرا هاد التصويرة 😕 المخطط ديالك باقي كيف ما هو 👉 ${link}`;
+      return again ? `${head}\nعاود صوّرها من قريب، مسطحة وكاملة، وعاود صيفطها ليا هنا.` : head;
+    }
+    const head = `Je n'ai pas réussi à lire cette photo 😕 Votre plan reste le même 👉 ${link}`;
+    return again ? `${head}\nReprenez-la de près, bien à plat, avec toute la feuille, et renvoyez-la-moi ici.` : head;
+  },
   // Lakbir, 09/12/2026: his plan at 21:56, the example sent back at 22:46, told
   // to photograph his own sheet, already read.
   exampleAfterPlan: (lang, link) => {

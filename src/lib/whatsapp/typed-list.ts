@@ -10,12 +10,16 @@
  * - 'silent': another read of this number is running;
  * - 'fallback': nothing read, or the number cannot have a read now: the
  *   assistant answers the message as before.
+ *
+ * Typed soon after the number's plan, the measures are merged into it instead
+ * (src/lib/whatsapp/follow-up.ts): 'handled' with the plan made again.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import type { Lang } from '@/lib/whatsapp/copy';
-import { failPhotoRead, latestPhotoRead, reservePhotoRead } from '@/lib/whatsapp/photo-store';
+import { failPhotoRead, latestPhotoRead, reservePhotoRead, type PlannedRead } from '@/lib/whatsapp/photo-store';
+import { applyFollowUp, claimFollowUp, followUpRead } from '@/lib/whatsapp/follow-up';
 import { readTypedCutList } from '@/lib/vision/read-cut-list';
 import { usablePieces } from '@/lib/whatsapp/photo-summary';
 import { planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
@@ -46,9 +50,16 @@ export async function handleTypedList(input: {
   if (config.photoDailyCap <= 0) return 'fallback';
 
   // A number already served: the assistant points to the atelier, and the
-  // model is not paid for a list the bot would not plan.
+  // model is not paid for a list the bot would not plan. Unless its plan is
+  // minutes old: measures typed then are its rest, or a correction (Brahim,
+  // 15/12/2026: « 90×50:1p 70×49:3p … » 26 minutes after his plan, sent to the
+  // atelier twice), merged into the plan (src/lib/whatsapp/follow-up.ts).
+  let open: PlannedRead | null = null;
   try {
-    if (await latestPhotoRead(db, waId, now)) return 'fallback';
+    if (await latestPhotoRead(db, waId, now)) {
+      open = await followUpRead(db, waId, now);
+      if (!open) return 'fallback';
+    }
   } catch (error) {
     console.error('[whatsapp] typed list: latest read lookup failed', describe(error));
     return 'fallback';
@@ -65,6 +76,19 @@ export async function handleTypedList(input: {
   }
   if (read.status !== 'ok' || usablePieces(read.pieces).length === 0) {
     console.log('[whatsapp] typed list: nothing to plan', read.status);
+    return 'fallback';
+  }
+
+  // The plan's slot is taken only now: a question with numbers in it uses none.
+  if (open) {
+    try {
+      if ((await claimFollowUp(db, waId, open.id)) === 0) return 'fallback';
+      const outcome = await applyFollowUp({ db, waId, now, lang, read: open, pieces: read.pieces, sheet: read.sheet, deliver, deliverImage });
+      if (outcome.status === 'handled') return 'handled';
+      console.log('[whatsapp] typed list after the plan not merged', outcome.status);
+    } catch (error) {
+      console.error('[whatsapp] typed list after the plan failed', describe(error));
+    }
     return 'fallback';
   }
 

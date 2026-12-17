@@ -32,6 +32,8 @@ stubModule('@/lib/whatsapp/photo-store', {
     if (state.latestError) throw state.latestError;
     return state.latest;
   },
+  // No plan the measures could be merged into (tests/whatsapp-typed-follow-up.test.js has them).
+  plannedPhotoRead: async () => null,
   reservePhotoRead: async (db, waId, now, cap, options) => {
     state.reserveCalls.push({ waId, cap, ...(options ? { options } : {}) });
     return state.reservation;
