@@ -121,6 +121,49 @@ export const MENU_BUTTONS: readonly MenuButton[] = [
 ];
 
 /**
+ * The login link (spec 2026-12-19-whatsapp-connexion): nobody types a word,
+ * they tap. The id of every button that asks for the link (under a plan, in
+ * the menu); a tap comes back as this text (payload.ts buttonText).
+ */
+export const LOGIN_BUTTON_ID = 'login';
+
+export const LOGIN_COPY = {
+  /** Under each plan of an account, with loginOfferButton. */
+  offer: {
+    ar: '📂 باش تشوف المشاريع ديالك وتطبع المخطط:',
+    fr: '📂 Pour voir vos projets et imprimer le plan :',
+  },
+  /** The link itself, sent as a button (send.ts sendLinkButton): the address never shows. */
+  link: {
+    ar: '🔑 هاد الرابط كيدخلك للحساب ديالك. ما تعطيه لحتى واحد.',
+    fr: '🔑 Ce lien vous connecte à votre compte. Ne le partagez avec personne.',
+  },
+  linkButton: { ar: 'افتح الحساب', fr: 'Ouvrir mon compte' },
+  /** More than LOGIN_LINKS_PER_HOUR asks: the last link is just above. */
+  tooMany: {
+    ar: 'صيفطت ليك الرابط قبل شوية، شوف الميساج اللي فوق 👆',
+    fr: 'Je viens de vous envoyer le lien, juste au-dessus 👆',
+  },
+  failed: {
+    ar: 'ما قدرتش نوجد ليك الرابط فهاد الوقت 🙏 عاود من بعد شوية.',
+    fr: 'Je n’ai pas pu préparer votre lien 🙏 Réessayez dans un moment.',
+  },
+} as const satisfies Record<string, Record<Lang, string>>;
+
+/** The button under each plan of an account. */
+export function loginOfferButton(lang: Lang): MenuButton {
+  return { id: LOGIN_BUTTON_ID, title: lang === 'ar' ? '🔑 افتح الحساب ديالي' : '🔑 Ouvrir mon compte' };
+}
+
+/**
+ * The menu of a number that has an account: the account in place of the demo
+ * (three buttons at most; someone with an account knows how it works).
+ */
+export function accountMenu(buttons: readonly MenuButton[]): MenuButton[] {
+  return buttons.map((button) => (button.id === '1' ? { id: LOGIN_BUTTON_ID, title: '🔑 Compte · حسابي' } : button));
+}
+
+/**
  * The greeting opens on the one thing to do right here: send the photo of the
  * cut list (the bot reads it, src/lib/whatsapp/photo.ts), or a voice note when
  * they are heard. In the 80 ad conversations of 14-20/11/2026, 59 % left after

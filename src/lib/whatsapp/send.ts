@@ -53,7 +53,8 @@ type Message =
   | { body: string; buttons?: readonly MenuButton[] }
   | { image: { link: string; caption: string } }
   | { card: PlanCard }
-  | { template: TemplateMessage };
+  | { template: TemplateMessage }
+  | { body: string; link: { text: string; url: string } };
 
 /** One attempt: the message id, or whether trying again is safe. */
 type Attempt = { id: string } | { id: null; retry: boolean };
@@ -101,6 +102,17 @@ function content(message: Message, previewKey: 'preview_url' | 'previewUrl'): Re
         header: { type: 'image', image: { link: card.image } },
         body: { text: card.body },
         action: { name: 'cta_url', parameters: { display_text: card.button, url: card.url } },
+      },
+    };
+  }
+  // A link only in a button: no address in the text, no preview (the login link).
+  if ('link' in message) {
+    return {
+      type: 'interactive',
+      interactive: {
+        type: 'cta_url',
+        body: { text: message.body },
+        action: { name: 'cta_url', parameters: { display_text: message.link.text, url: message.link.url } },
       },
     };
   }
@@ -262,6 +274,20 @@ export async function sendButtons(
   fetchImpl: typeof fetch = fetch,
 ): Promise<string | null> {
   return send(config, to, { body, buttons }, fetchImpl);
+}
+
+/**
+ * Sends `body` with one button that opens `link.url` (cta_url, no header).
+ * The address never shows in the text. Returns the message id, or `null`.
+ */
+export async function sendLinkButton(
+  config: WhatsAppConfig,
+  to: string,
+  body: string,
+  link: { text: string; url: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+  return send(config, to, { body, link }, fetchImpl);
 }
 
 /** Sends the image at the public `link` with its caption. Returns the message id, or `null` on any failure. */
