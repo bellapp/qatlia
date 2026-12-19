@@ -92,9 +92,21 @@ function resetState() {
     albumCount: 0,
     botCountError: null,
     inboundCountError: null,
+    // Account mode (migration 032) off unless a test turns it on: the fake
+    // tables would all look present otherwise.
+    accounts: false,
+    linked: () => null,
+    balance: () => 20,
+    noCreditsCount: 0,
   });
 }
 resetState();
+
+stubModule('@/lib/whatsapp/account', {
+  accountsEnabled: async () => state.accounts,
+  linkedAccount: async (db, waId) => state.linked(waId),
+  accountBalance: async (db, userId) => state.balance(userId),
+});
 
 const DB = { __db: true };
 
@@ -150,6 +162,7 @@ stubModule('@/lib/whatsapp/store', {
     // Like the real store: the messages this test already logged count too.
     const logged = state.outbound.filter((row) => row.waId === waId && row.direction === 'bot' && row.kind === kind).length;
     if (kind === 'redirect') return state.redirectCount + logged;
+    if (kind === 'no_credits') return state.noCreditsCount + logged;
     if (kind === 'ack_nudge') return logged;
     if (kind === 'unsupported_reply') return since.getTime() < Date.now() ? logged : 0;
     return state.imageHintCount;
@@ -3241,4 +3254,90 @@ test('a photo still being read: no furniture proposal', async () => {
     await POST(signedPost(messagesPayload([textMessage('wamid.fu5', WA_ID, SALAH)])));
   });
   assert.equal(state.furnitureCalls.length, 0);
+});
+
+// Account mode (migration 032, spec 2026-12-19-whatsapp-comptes): the four
+// entry points read on the number's account; the assistant knows its balance.
+const accountState = () => {
+  resetState();
+  state.accounts = true;
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  state.assistantResult = () => ({ reply: 'ok', handoff: false });
+};
+
+test('account mode reaches the photo, the typed list, « ✅ » and the typed furniture', async () => {
+  accountState();
+  state.photoOutcome = 'handled';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([imageMessage('wamid.ac1', WA_ID)])));
+    await POST(signedPost(messagesPayload([textMessage('wamid.ac2', WA_ID, '180x60x2')])));
+    await POST(signedPost(messagesPayload([textMessage('wamid.ac3', WA_ID, '✅ صحيح')])));
+    await POST(signedPost(messagesPayload([textMessage('wamid.ac4', WA_ID, SALAH)])));
+  });
+  assert.equal(state.photoCalls[0].accounts, true);
+  assert.equal(state.typedCalls[0].accounts, true);
+  assert.equal(state.drawingCalls[0].accounts, true);
+  assert.equal(state.furnitureCalls[0].accounts, true);
+
+  resetState();
+  greetedFr();
+  state.photoOutcome = 'handled';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([imageMessage('wamid.ac5', WA_ID)])));
+  });
+  assert.equal(state.photoCalls[0].accounts, false, 'off without migration 032');
+});
+
+test('account mode: the assistant has the balance and no plan slot nor hurry; « my client is waiting » reads nothing', async () => {
+  accountState();
+  state.linked = () => 'user-1';
+  state.balance = () => 7;
+  state.latestRead = () => ({ pieceCount: 13, code: 'k7m2qx9dab' });
+  state.followUp = () => {
+    throw new Error('no plan slot in account mode');
+  };
+  state.refused = 'media-2';
+  state.urgentOpen = true;
+  const posted = await postWithFetch(textMessage('wamid.ac6', WA_ID, URGENT_TEXT));
+  assert.equal(posted.length, 0, 'a refused photo does not happen with an account');
+  assert.equal(state.urgentClaims, 0);
+  assert.deepEqual(state.assistantCalls[0].account, { balance: 7 });
+  assert.deepEqual(state.assistantCalls[0].photoRead, { pieceCount: 13, link: 'https://qatlia.ma/w/k7m2qx9dab' });
+});
+
+test('account mode: a number without an account yet may get the free try; one with an account, none', async () => {
+  accountState();
+  await postWithFetch(textMessage('wamid.ac7', WA_ID, 'الثمن'));
+  assert.equal(state.assistantCalls[0].freeTry, true);
+  assert.deepEqual(state.assistantCalls[0].account, { balance: null });
+
+  accountState();
+  state.linked = () => 'user-1';
+  state.balance = () => 0;
+  await postWithFetch(textMessage('wamid.ac8', WA_ID, 'الثمن'));
+  assert.equal(state.assistantCalls[0].freeTry, false);
+  assert.deepEqual(state.assistantCalls[0].account, { balance: 0 });
+});
+
+test('account mode: a failing account lookup leaves the balance unknown, the answer still goes', async () => {
+  accountState();
+  state.linked = () => {
+    throw new Error('db down');
+  };
+  await quietly(() => postWithFetch(textMessage('wamid.ac9', WA_ID, 'الثمن')));
+  assert.deepEqual(state.assistantCalls[0].account, { balance: null });
+  assert.equal(state.assistantCalls[0].freeTry, false);
+  assert.equal(state.sent[0].body, 'ok');
+});
+
+// The « recharge » text gives the advisor's number: the next handoff does not give it again.
+test('the advisor link inside the « recharge » text counts as sent', async () => {
+  accountState();
+  state.noCreditsCount = 1;
+  state.assistantResult = () => ({ reply: 'كتب للمستشار', handoff: true });
+  await withEnv({ ...CONFIGURED, WHATSAPP_HANDOFF_MODE: 'redirect' }, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.ac10', WA_ID, 'بغيت نشارجي')])));
+  });
+  assert.equal(state.assistantCalls[0].advisorLinkSent, true);
+  assert.deepEqual(state.sent.map((m) => m.body), ['كتب للمستشار']);
 });

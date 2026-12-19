@@ -19,7 +19,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
-import { ACCOUNT_COPY, type Lang } from '@/lib/whatsapp/copy';
+import type { Lang } from '@/lib/whatsapp/copy';
+import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import { failPhotoRead, latestPhotoRead, plannedPhotoRead, reservePhotoRead, type PlannedRead, type ServedRead } from '@/lib/whatsapp/photo-store';
 import { applyFollowUp, claimFollowUp, followUpRead } from '@/lib/whatsapp/follow-up';
 import { applyUrgent, claimUrgent, urgentRead } from '@/lib/whatsapp/urgent';
@@ -144,7 +145,7 @@ export async function handleTypedList(input: {
     return 'fallback';
   }
   if (reservation.status === 'no_credits') {
-    await deliver(ACCOUNT_COPY.noCredits[lang], 'no_credits');
+    await sayNoCredits(db, waId, lang, now, deliver);
     return 'handled';
   }
   if (reservation.status === 'busy') return 'silent';

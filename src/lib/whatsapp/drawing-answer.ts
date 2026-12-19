@@ -10,7 +10,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
-import { ACCOUNT_COPY, PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
+import { PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
+import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import type { DeliverKind } from '@/lib/whatsapp/deliver';
 import { failPhotoRead, latestDrawingProposal, latestPhotoRead, reservePhotoRead } from '@/lib/whatsapp/photo-store';
 import { planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
@@ -90,7 +91,7 @@ export async function handleDrawingAnswer(input: {
     return 'none';
   }
   if (reservation.status === 'no_credits') {
-    await deliver(ACCOUNT_COPY.noCredits[lang], 'no_credits');
+    await sayNoCredits(db, waId, lang, now, deliver);
     return 'handled';
   }
   if (reservation.status === 'busy') return 'handled';

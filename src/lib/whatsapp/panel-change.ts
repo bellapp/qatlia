@@ -23,6 +23,7 @@ import { mightBePanel, readPanelSize, type AskPanel } from '@/lib/whatsapp/panel
 import { newPhotoCode, plannedPhotoRead, replanPhotoRead } from '@/lib/whatsapp/photo-store';
 import { BOT_PLAN_MAX_PIECES, summarizeCutList } from '@/lib/whatsapp/photo-summary';
 import { planMessages, sendPlan, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
+import { updateWhatsappProjectPanel } from '@/lib/whatsapp/project';
 import type { PlanCard } from '@/lib/whatsapp/send';
 
 export type PanelChangeOutcome = 'handled' | 'silent' | 'unchanged' | 'fallback';
@@ -79,6 +80,8 @@ export async function handlePanelChange(input: {
     const changed = await replanPhotoRead(db, read.id, { previousCode: read.code, code, sheet: panel, summary });
     if (!changed) return 'silent';
     await sendPlan(planMessages(lang, summary, read.pieces, code), deliver, deliverImage);
+    // An account's project takes the new panel, free (project.ts; never throws, nothing without one).
+    await updateWhatsappProjectPanel(db, read.id, { pieces: read.pieces, sheet: panel, code });
     console.log('[whatsapp] plan made again on a typed panel');
     return 'handled';
   } catch (error) {

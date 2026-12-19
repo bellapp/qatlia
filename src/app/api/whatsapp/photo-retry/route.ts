@@ -10,6 +10,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
+import { accountsEnabled } from '@/lib/whatsapp/account';
 import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig } from '@/lib/whatsapp/config';
 import { deliver, deliverPicture, describeError } from '@/lib/whatsapp/deliver';
@@ -47,9 +48,13 @@ export async function POST(request: Request): Promise<Response> {
   const now = new Date();
   const { waId } = job;
   try {
+    // Account mode (migration 032): charged to the account like the first read.
+    // No plan slot nor hurry there; a job from before the switch drops them.
+    const accounts = await accountsEnabled(db);
     await handlePhoto({
       db,
       config,
+      accounts,
       event: {
         type: 'inbound',
         wamid: job.wamid,
@@ -66,9 +71,9 @@ export async function POST(request: Request): Promise<Response> {
       // The photos sent with this one were marked during the first read, before this one began.
       ...(job.photoAt !== undefined ? { photosSince: new Date(job.photoAt) } : {}),
       // A photo sent after the plan: it keeps the slot it took (src/lib/whatsapp/follow-up.ts).
-      ...(job.followUp !== undefined ? { followUpSlot: job.followUp } : {}),
+      ...(!accounts && job.followUp !== undefined ? { followUpSlot: job.followUp } : {}),
       // One more sheet for someone in a hurry: the try it took (src/lib/whatsapp/urgent.ts).
-      ...(job.urgent !== undefined ? { urgentSlot: job.urgent } : {}),
+      ...(!accounts && job.urgent !== undefined ? { urgentSlot: job.urgent } : {}),
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
       askPanel: panelAsker(config),

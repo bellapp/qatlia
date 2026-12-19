@@ -162,7 +162,16 @@ function edgeNote(read: PhotoReadNote): string {
  * Someone in a hurry gets one more sheet read here (urgent.ts; عصام أمير,
  * 17/12/2026, his client with him, sent to the atelier three times).
  */
-export function photoReadNote(read: PhotoReadNote): string {
+export function photoReadNote(read: PhotoReadNote, account = false): string {
+  if (account) {
+    // Account mode: more sheets are read here, on the number's رصيد (accountNote).
+    const head = `
+
+CETTE PERSONNE : elle a déjà envoyé ici une fiche de débit (en photo ou en tapant les mesures), et le bot l'a lue (${read.pieceCount} pièces). Ne lui redemande pas cette fiche. Elle peut envoyer d'autres fiches ici, en photo ou en tapant les mesures : chacune est lue et reçoit son plan (voir MODE COMPTE).` + edgeNote(read);
+    return read.link
+      ? `${head} Son plan de coupe est ici : ${read.link} (lien valable 24 h après la lecture). Si elle veut voir son plan, renvoie-la vers ce lien. Si elle veut le même plan sur un autre panneau (par exemple 244 × 122), ou parle d'une autre taille de panneau sans la donner en entier (« ورقة ديال 120 »), dis-lui d'écrire ici la taille de son panneau, seule dans un message, par exemple 244x122 : le bot refait le plan ici, avec les mêmes pièces, sans رصيد de plus.`
+      : `${head} Le lien de son plan a expiré : pour le revoir, elle renvoie sa fiche ici.`;
+  }
   const sameSheet = read.followUp
     ? ` Une seule exception, pour cette même fiche : si elle veut la corriger ou en envoyer la suite (une mesure fausse, une ligne oubliée, « التتمة », « الباقي », « la suite »), dis-lui de l'envoyer ici, en photo ou en tapant les mesures dans un seul message : le bot refait le plan ici avec. Ne la renvoie pas vers l'atelier pour ça.`
     : read.urgent
@@ -174,6 +183,27 @@ CETTE PERSONNE : elle a déjà envoyé ici sa fiche de débit (en photo ou en ta
   return read.link
     ? `${head} Son plan de coupe est ici : ${read.link} (lien valable 24 h après la lecture). Si elle veut voir son plan, renvoie-la vers ce lien. Si elle veut le même plan sur un autre panneau (par exemple 244 × 122), ou parle d'une autre taille de panneau sans la donner en entier (« ورقة ديال 120 »), dis-lui d'écrire ici la taille de son panneau, seule dans un message, par exemple 244x122 : le bot refait le plan ici, avec les mêmes pièces. Ce changement se fait ici, pas sur le site : ne la renvoie ni vers le lien du plan ni vers l'atelier pour ça.`
     : `${head} Le lien de son plan a expiré : pour revoir son plan, elle s'inscrit et prend sa fiche en photo dans l'atelier.`;
+}
+
+/**
+ * Account mode (migration 032, spec 2026-12-19-whatsapp-comptes): each number
+ * has its own QatliA account and every sheet sent here is read on its رصيد.
+ * Overrides the facts written for the one free read: « once per number », the
+ * atelier for the next sheet, several photos for one credit, buying on the
+ * site (the WhatsApp account cannot log in there yet: recharging goes to the
+ * advisor until payment by the bot). The balance is the number's, known even
+ * without a recent read; null when its lookup failed. Never a cost unasked
+ * (tuto rule): the balance under each plan is enough.
+ */
+export function accountNote(balance: number | null): string {
+  const rules = `
+
+MODE COMPTE (cette note passe avant les FAITS et les RÈGLES ci-dessus quand ils disent autre chose) : chaque numéro WhatsApp a son compte QatliA, créé à sa première fiche avec ${SIGNUP_FREE_CREDITS} رصيد gratuits. Ici, dans WhatsApp, chaque fiche envoyée, en photo ou en mesures tapées, est lue et reçoit son plan tant qu'il lui reste du رصيد : il n'y a plus de limite d'une fiche par numéro, et pour une autre fiche, demande-lui de l'envoyer ici, jamais dans l'atelier ni sur le site. Ici, chaque photo lue compte 1 رصيد (pas plusieurs photos pour le même crédit). N'annonce jamais ce que coûte une fiche, sauf si elle demande le prix. Le solde restant est écrit sous chaque plan. Pour recharger son solde, elle écrit au conseiller : mets handoff true, et ne donne pas le lien des crédits du site (son compte WhatsApp n'y est pas encore accessible).`;
+  if (balance === null) return rules;
+  if (balance <= 0) {
+    return `${rules} Son solde est à zéro : aucune fiche n'est lue tant qu'elle n'a pas rechargé. Tant que son solde est à zéro, ne demande ni photo ni mesures ; si elle veut envoyer une fiche ou recharger, dis-lui d'écrire au conseiller pour recharger son solde, et mets handoff à true.`;
+  }
+  return `${rules} Son solde : ${balance} رصيد (ne le donne que si elle le demande).`;
 }
 
 /**
@@ -262,6 +292,8 @@ export async function askAssistant(input: {
   allowSilence?: boolean;
   /** The number can still have its free read (FREE_TRY_NOTE). */
   freeTry?: boolean;
+  /** Account mode, with the number's balance (null when unknown): accountNote. */
+  account?: { balance: number | null };
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   /** OpenRouter refused for credit; default: the owner is told (owner-alert.ts). */
@@ -294,7 +326,8 @@ export async function askAssistant(input: {
               role: 'system',
               content:
                 buildSystemPrompt(input.handoffMode) +
-                (input.photoRead ? photoReadNote(input.photoRead) : '') +
+                (input.account ? accountNote(input.account.balance) : '') +
+                (input.photoRead ? photoReadNote(input.photoRead, input.account !== undefined) : '') +
                 (input.advisorLinkSent ? ADVISOR_LINK_SENT_NOTE : '') +
                 (input.photoReading ? PHOTO_READING_NOTE : '') +
                 (input.photoJustSent ? PHOTO_JUST_SENT_NOTE : '') +

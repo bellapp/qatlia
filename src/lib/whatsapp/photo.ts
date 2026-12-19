@@ -31,7 +31,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import type { InboundEvent } from '@/lib/whatsapp/payload';
-import { ACCOUNT_COPY, DRAWING_BUTTONS, PHOTO_COPY, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
+import { DRAWING_BUTTONS, PHOTO_COPY, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
+import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import { failPhotoRead, latestPhotoRead, plannedPhotoRead, reservePhotoRead, servedRead, type PlannedRead, type Reservation, type ServedRead } from '@/lib/whatsapp/photo-store';
 import { MAX_FOLLOW_UPS, applyFollowUp, claimFollowUp, followUpRead } from '@/lib/whatsapp/follow-up';
 import { MAX_URGENT_TRIES, applyUrgent, claimUrgent, markRefusedPhoto, urgentRead } from '@/lib/whatsapp/urgent';
@@ -270,13 +271,10 @@ export async function handlePhoto(input: {
     reservation = { status: 'unavailable' };
   }
 
-  // No credit left: said even after « je la relis », never « type your pieces ».
+  // No credit left: said even after « je la relis », never « type your pieces »;
+  // once for photos sent together (no-credits.ts).
   if (reservation.status === 'no_credits') {
-    try {
-      await deliver(ACCOUNT_COPY.noCredits[lang], 'no_credits');
-    } catch (error) {
-      console.error('[whatsapp] could not send the empty balance text', describe(error));
-    }
+    await sayNoCredits(db, event.waId, lang, now, deliver);
     return 'handled';
   }
 

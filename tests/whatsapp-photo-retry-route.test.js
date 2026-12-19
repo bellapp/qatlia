@@ -10,9 +10,13 @@ const { stubModule } = require('./helpers/stub-module');
 const APP_SECRET = 'wa_app_secret_9f3k';
 const state = {};
 function reset() {
-  Object.assign(state, { photoCalls: [], delivered: [], pictures: [], outcome: 'handled', clientArgs: null });
+  Object.assign(state, { photoCalls: [], delivered: [], pictures: [], outcome: 'handled', clientArgs: null, accounts: false });
 }
 reset();
+
+stubModule('@/lib/whatsapp/account', {
+  accountsEnabled: async () => state.accounts,
+});
 
 const DB = { __db: true };
 stubModule('@supabase/supabase-js', {
@@ -132,6 +136,22 @@ test('the slot of a photo sent after the plan is handed to the read again', asyn
     await POST(post(JSON.stringify(job({ urgent: 1 }))));
     assert.equal(state.photoCalls[0].urgentSlot, 1);
     assert.equal(state.photoCalls[0].retry, true);
+  });
+});
+
+// Account mode (spec 2026-12-19-whatsapp-comptes): the read again is charged
+// to the account like the first; no slot of a plan or of a hurry there.
+test('account mode: the read again goes through the account, without slots', async () => {
+  reset();
+  await withEnv(async () => {
+    await POST(post(JSON.stringify(job())));
+    assert.equal(state.photoCalls[0].accounts, false);
+    reset();
+    state.accounts = true;
+    await POST(post(JSON.stringify(job({ followUp: 2 }))));
+    assert.equal(state.photoCalls[0].accounts, true);
+    assert.equal(state.photoCalls[0].followUpSlot, undefined);
+    assert.equal(state.photoCalls[0].urgentSlot, undefined);
   });
 });
 

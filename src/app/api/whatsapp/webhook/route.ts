@@ -47,6 +47,7 @@ import { waitForPhotoRead } from '@/lib/whatsapp/read-wait';
 import { acknowledgesOnly } from '@/lib/whatsapp/acknowledgement';
 import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } from '@/lib/whatsapp/assistant';
 import { followUpRead } from '@/lib/whatsapp/follow-up';
+import { accountBalance, accountsEnabled, linkedAccount } from '@/lib/whatsapp/account';
 import { claimUrgent, refusedPhoto, saysUrgent, urgentRead } from '@/lib/whatsapp/urgent';
 import { handleTypedList } from '@/lib/whatsapp/typed-list';
 import { drawingReply, handleDrawingAnswer } from '@/lib/whatsapp/drawing-answer';
@@ -167,7 +168,9 @@ function withPanel(history: HistoryItem[], typed: string): string {
 async function advisorLinkSentLately(db: SupabaseClient, waId: string, now: Date): Promise<boolean> {
   try {
     const since = new Date(now.getTime() - ADVISOR_LINK_WINDOW_HOURS * HOUR_MS);
-    return (await countBotMessages(db, waId, ADVISOR_LINK_KIND, since)) > 0;
+    if ((await countBotMessages(db, waId, ADVISOR_LINK_KIND, since)) > 0) return true;
+    // The « recharge » text of an empty account gives the advisor's number too (no-credits.ts).
+    return (await countBotMessages(db, waId, 'no_credits', since)) > 0;
   } catch (error) {
     console.error('[whatsapp] advisor link lookup failed', describeError(error));
     return false;
@@ -253,6 +256,7 @@ async function handlePhotoMessage(
   now: Date,
   origin: string | null,
   requestStartedAt: number,
+  accounts: boolean,
 ): Promise<void> {
   const { waId } = event;
   const mediaId = event.mediaId;
@@ -260,6 +264,7 @@ async function handlePhotoMessage(
     db,
     config,
     event,
+    accounts,
     lang,
     now,
     // What the messages before this one, in the same delivery, took of the request's 60 s.
@@ -408,6 +413,10 @@ async function handleInbound(
 
   if (!config.enabled) return;
 
+  // Account mode (migration 032, spec 2026-12-19-whatsapp-comptes): every sheet
+  // is read on the number's account. Cached a minute (account.ts).
+  const accounts = await accountsEnabled(db);
+
   // « ✅ صحيح » / « ✏️ بدّل » under the piece list of a drawing (drawing-answer.ts).
   const drawing = event.kind === 'text' ? drawingReply(event.text) : null;
   if (drawing) {
@@ -420,6 +429,7 @@ async function handleInbound(
       now,
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
+      accounts,
     });
     if (answered === 'handled') {
       if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
@@ -455,7 +465,7 @@ async function handleInbound(
   if (decision.action === 'silent') return;
 
   if (decision.action === 'photo') {
-    await handlePhotoMessage(db, config, event, contact, lang, now, origin, requestStartedAt);
+    await handlePhotoMessage(db, config, event, contact, lang, now, origin, requestStartedAt, accounts);
     return;
   }
 
@@ -479,6 +489,7 @@ async function handleInbound(
     settleMs: config.replySettleMs,
     overtakenInBatch,
     origin,
+    accounts,
   };
 
   // Démo tapped while this number's photo is being read: its plan is on the
@@ -495,7 +506,7 @@ async function handleInbound(
         ? decision.withoutLink
         : null;
     const kind = decision.advisorLink && linkless === null ? ADVISOR_LINK_KIND : 'fixed';
-    const freeTry = decision.freeTry && (await canHaveFreeRead(db, config, waId, now)) ? `\n${decision.freeTry}` : '';
+    const freeTry = decision.freeTry && (await canHaveFreeRead(db, config, waId, now, accounts)) ? `\n${decision.freeTry}` : '';
     const text = `${linkless ?? decision.text}${freeTry}`;
     // A message with buttons that cannot be sent falls back to its plain-text version, so the contact still gets an answer.
     const sent = decision.menu
@@ -517,7 +528,7 @@ async function handleInbound(
   }
 
   if (decision.action === 'voice') {
-    await handleVoiceMessage(db, config, event, contact.lang, now, overtakenInBatch, origin);
+    await handleVoiceMessage(db, config, event, contact.lang, now, overtakenInBatch, origin, accounts);
     return;
   }
 
@@ -539,6 +550,7 @@ async function handleVoiceMessage(
   now: Date,
   overtakenInBatch: boolean,
   origin: string | null,
+  accounts: boolean,
 ): Promise<void> {
   const { waId } = event;
   const heard = await hearVoice({
@@ -584,6 +596,7 @@ async function handleVoiceMessage(
     origin,
     // Whatever hearing took comes off the typed read's and the assistant's time (60 s route budget).
     budgeted: true,
+    accounts,
   });
 }
 
@@ -593,12 +606,20 @@ async function handleVoiceMessage(
  * leaves the note out. While the plan still takes a correction or its rest
  * (follow-up.ts), the note says so: the assistant has them sent here.
  */
-async function photoReadFor(db: SupabaseClient, waId: string, now: Date, photoDailyCap: number): Promise<PhotoReadNote | null> {
+async function photoReadFor(
+  db: SupabaseClient,
+  waId: string,
+  now: Date,
+  photoDailyCap: number,
+  accounts = false,
+): Promise<PhotoReadNote | null> {
   try {
     const read = await latestPhotoRead(db, waId, now);
     if (!read) return null;
     const note: PhotoReadNote = { pieceCount: read.pieceCount, link: read.code ? photoLink(read.code) : null };
     if (read.edgeMeters !== undefined) note.edgeMeters = read.edgeMeters;
+    // Account mode: every sheet is read on the account, no plan slot nor hurry.
+    if (accounts) return note;
     // followUpRead never throws; it is asked only while the plan's link is
     // valid and the reading is on (the bot would not read what the assistant asks for).
     if (read.code && photoDailyCap > 0 && (await followUpRead(db, waId, now))) note.followUp = true;
@@ -612,13 +633,37 @@ async function photoReadFor(db: SupabaseClient, waId: string, now: Date, photoDa
 }
 
 /**
+ * Account mode: the number's balance for the assistant (accountNote), and
+ * whether it has an account yet. A failing lookup leaves both unknown.
+ */
+async function accountFor(db: SupabaseClient, waId: string): Promise<{ balance: number | null; linked: boolean | null }> {
+  try {
+    const userId = await linkedAccount(db, waId);
+    if (!userId) return { balance: null, linked: false };
+    return { balance: await accountBalance(db, userId), linked: true };
+  } catch (error) {
+    console.error('[whatsapp] account lookup failed', describeError(error));
+    return { balance: null, linked: null };
+  }
+}
+
+/**
  * Whether a photo of this number would be read now: the reading is on, and no
  * sheet of it was read or is being read. Unknown counts as no: the offer is
  * left out rather than made and refused.
  */
-async function canHaveFreeRead(db: SupabaseClient, config: WhatsAppConfig, waId: string, now: Date): Promise<boolean> {
+async function canHaveFreeRead(
+  db: SupabaseClient,
+  config: WhatsAppConfig,
+  waId: string,
+  now: Date,
+  accounts = false,
+): Promise<boolean> {
   if (config.photoDailyCap <= 0) return false;
   try {
+    // Account mode: a number with no account yet, whose first sheet opens it
+    // with the free رصيد (an account at zero is never offered a free try).
+    if (accounts) return (await linkedAccount(db, waId)) === null;
     return (await latestPhotoRead(db, waId, now)) === null && !(await photoReadRunning(db, waId, now));
   } catch (error) {
     console.error('[whatsapp] free read lookup failed', describeError(error));
@@ -728,9 +773,12 @@ async function answerWithAssistant(
      * Omitted: their own deadlines.
      */
     budgeted?: boolean;
+    /** Account mode (migration 032): every sheet is read on the number's account. */
+    accounts?: boolean;
   },
 ): Promise<void> {
   const { waId, lang, now } = input;
+  const accounts = input.accounts === true;
   if (input.overtakenInBatch) return;
   if (input.settleMs > 0) await sleep(input.settleMs);
   if (await overtaken(db, waId, input.wamid)) return;
@@ -789,7 +837,8 @@ async function answerWithAssistant(
   }
 
   // Not with measures in the message: they are the urgent list (typed-list.ts).
-  if (readWait !== 'running' && !looksLikeMeasurements(input.message) && (await readRefusedPhoto(db, config, input))) return;
+  // Never with an account: no photo is refused there.
+  if (!accounts && readWait !== 'running' && !looksLikeMeasurements(input.message) && (await readRefusedPhoto(db, config, input))) return;
 
   // The overall sizes of one piece of furniture, typed (or said) instead of a
   // drawing: its pieces proposed with « ✅ / ✏️ », as for a drawing (Salah,
@@ -805,6 +854,7 @@ async function answerWithAssistant(
       lang,
       now,
       deliverChoice: (text, buttons) => deliver(db, config, waId, text, 'drawing_proposal', buttons),
+      accounts,
     });
     if (outcome !== 'fallback') return;
   }
@@ -830,13 +880,15 @@ async function answerWithAssistant(
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
       ...(readTimeoutMs !== undefined ? { readTimeoutMs } : {}),
+      accounts,
     });
     if (outcome !== 'fallback') return;
   }
 
   const redirect = config.handoffMode === 'redirect';
   const linkSent = redirect && (await advisorLinkSentLately(db, waId, now));
-  const photoRead = await photoReadFor(db, waId, now, config.photoDailyCap);
+  const photoRead = await photoReadFor(db, waId, now, config.photoDailyCap, accounts);
+  const account = accounts ? await accountFor(db, waId) : null;
   // A photo sent just before is still being read, or its read ended without a
   // plan (read again, or the pieces to type): its own answer is on the way (N,
   // 28/11/2026: « اوا » was promised the plan « in the next message », five
@@ -845,7 +897,11 @@ async function answerWithAssistant(
   // A photo sent just before already got its own answer: a text that only goes
   // with it stays unanswered (ismail, 28/11/2026: « ديبيتي. ليا » 3 s after his photo).
   const photoJustSent = !photoPending && (await photoSentJustBefore(db, waId, now));
-  const freeTry = !photoPending && !photoJustSent && (await canHaveFreeRead(db, config, waId, now));
+  // Account mode: only a number with no account yet (its first sheet opens it with the free رصيد).
+  const freeTry =
+    !photoPending &&
+    !photoJustSent &&
+    (account ? account.linked === false && config.photoDailyCap > 0 : await canHaveFreeRead(db, config, waId, now));
   const timeoutMs = timeLeft();
   const answer =
     config.openrouterKey && timeoutMs !== null
@@ -861,6 +917,7 @@ async function answerWithAssistant(
           photoJustSent,
           allowSilence: photoPending || photoJustSent,
           freeTry,
+          ...(account ? { account: { balance: account.balance } } : {}),
           ...(timeoutMs !== undefined ? { timeoutMs } : {}),
         })
       : null;

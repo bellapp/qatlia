@@ -20,6 +20,7 @@ function reset() {
     delivered: [],
     choices: [],
     failed: [],
+    claims: new Set(),
   });
 }
 reset();
@@ -56,7 +57,12 @@ stubModule('@/lib/vision/read-cut-list', {
 });
 stubModule('@/lib/whatsapp/store', {
   countBotMessages: async () => 0,
-  recordOutbound: async () => true,
+  // whatsapp_messages.wamid is unique: the first claim wins (no-credits.ts).
+  recordOutbound: async (db, row) => {
+    if (state.claims.has(row.wamid)) return false;
+    state.claims.add(row.wamid);
+    return true;
+  },
   panelTextsSince: async () => [],
   lastBotKind: async () => 'drawing_proposal',
 });
@@ -125,6 +131,13 @@ test('a photo with an empty balance gets the « recharge » text, even when read
     assert.deepEqual(state.delivered, [{ text: ACCOUNT_COPY.noCredits.ar, kind: 'no_credits' }], `retry ${retry}`);
     assert.equal(state.planCalls.length, 0);
   }
+});
+
+test('photos and measures sent together at zero get one « recharge » text', async () => {
+  reset();
+  state.reservation = { status: 'no_credits' };
+  await Promise.all([photo(), photo(), typed(), drawing()]);
+  assert.deepEqual(state.delivered, [{ text: ACCOUNT_COPY.noCredits.ar, kind: 'no_credits' }]);
 });
 
 test('without account mode a photo reserves as before, and no account reaches the plan', async () => {
