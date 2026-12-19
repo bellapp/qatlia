@@ -329,7 +329,7 @@ export function bigListText(lang: Lang, summary: PhotoSummary, link: string): st
     return [
       `✅ القطع اللي تقرات: ${ltr(lang, String(summary.pieceCount))} (${ltr(lang, String(summary.lineCount))} سطر)`,
       ...edgeLines(lang, summary),
-      'هادي لائحة كبيرة: المخطط ديالها كيتوجد فالورشة.',
+      'هادي لائحة كبيرة: المخطط ديالها كيتوجد فالموقع.',
       `👉 حلها هنا (الرابط صالح ${ltr(lang, '24')} ساعة): ${link}`,
     ].join('\n');
   }

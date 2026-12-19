@@ -151,11 +151,66 @@ test('the assistant writes « الكتابة » for writing by hand, never « ا
 });
 
 // uclh838 and A, 10/12/2026: the assistant wrote « الأتيليه » and « الأتوليي »
-// while the fixed messages say « الورشة ». One word for the site's workshop.
-test('the assistant calls the workshop « الورشة » in Arabic, never « الأتيليه »', () => {
+// while the fixed messages named the site's workshop. One word for it, the same
+// as the fixed messages: « الموقع » since 19/12/2026 (compteabdessadek, 18/12:
+// « ما فهمتش شنو هي ورشة »).
+test('the assistant calls the site « الموقع » in Arabic, never « الورشة » nor « الأتيليه »', () => {
   const prompt = buildSystemPrompt('redirect');
-  assert.ok(prompt.includes('« الورشة »'));
-  assert.ok(prompt.includes('jamais « الأتيليه »'));
+  assert.ok(prompt.includes('« الموقع »'));
+  assert.ok(prompt.includes('jamais « الورشة »'));
+  assert.ok(prompt.includes('ni « الأتيليه »'));
+});
+
+// compteabdessadek and Islam, 18/12/2026: a second list sent after the free
+// read got « صوّرها ولا كتبها فالورشة ». « الورشة » means nothing to them
+// (« ما فهمتش شنو هي ورشة »), and nothing said the site reads the same photo,
+// nor that the first tries are free. Every message that sends a list to the
+// site says « الموقع », and the « already read » ones say the same photo works
+// there, with the free tries.
+test('the messages that send a list to the site say « الموقع », never « الورشة »', () => {
+  const link = 'https://qatlia.ma/w/x';
+  const texts = [
+    PHOTO_COPY.already('ar', link),
+    PHOTO_COPY.already('ar', null),
+    PHOTO_COPY.already('ar', link, true),
+    PHOTO_COPY.already('ar', null, true),
+    PHOTO_COPY.alreadyAgain.ar,
+    PHOTO_COPY.others.ar,
+    PHOTO_COPY.tooBig('ar', 120),
+    PHOTO_COPY.urgent.ar,
+  ];
+  for (const text of texts) {
+    assert.doesNotMatch(text, /الورشة/, text);
+    assert.match(text, /الموقع/, text);
+  }
+});
+
+test('the « already read » replies say the same photo works on the site, with the free tries', () => {
+  const link = 'https://qatlia.ma/w/x';
+  const ar = [
+    PHOTO_COPY.already('ar', link),
+    PHOTO_COPY.already('ar', null),
+    PHOTO_COPY.already('ar', link, true),
+    PHOTO_COPY.already('ar', null, true),
+    PHOTO_COPY.alreadyAgain.ar,
+  ];
+  for (const text of ar) {
+    assert.match(text, /بحال هنا/, text);
+    assert.ok(text.includes(`${SIGNUP_FREE_CREDITS} تجربة فابور`), text);
+    assert.doesNotMatch(text, /رصيد|كريدي|دابا/, text);
+  }
+  const fr = [
+    PHOTO_COPY.already('fr', link),
+    PHOTO_COPY.already('fr', null),
+    PHOTO_COPY.already('fr', link, true),
+    PHOTO_COPY.already('fr', null, true),
+    PHOTO_COPY.alreadyAgain.fr,
+  ];
+  for (const text of fr) {
+    assert.match(text, /comme ici/, text);
+    assert.ok(text.includes(`${SIGNUP_FREE_CREDITS} essais gratuits`), text);
+    assert.doesNotMatch(text, /crédit/i, text);
+  }
 });
 
 // Atman Bouzaoiut, 04/12/2026: « 👍 » got « الله يحفظك أ سي محمد! ».
@@ -233,7 +288,7 @@ test('the « already read » reply sends lists of pieces to the workshop, photog
   const link = 'https://qatlia.ma/w/x';
   for (const text of [PHOTO_COPY.already('ar', link), PHOTO_COPY.already('ar', null)]) {
     assert.match(text, /لائحة البياسات/);
-    assert.match(text, /صوّرها ولا كتبها فالورشة/);
+    assert.match(text, /صوّرها فالموقع بحال هنا، ولا كتبها/);
     assert.doesNotMatch(text, /أوراق/);
   }
   for (const text of [PHOTO_COPY.already('fr', link), PHOTO_COPY.already('fr', null)]) {
@@ -250,7 +305,7 @@ test('after typed measurements, the « already » reply speaks of the measuremen
   for (const text of [PHOTO_COPY.already('ar', link, true), PHOTO_COPY.already('ar', null, true)]) {
     assert.match(text, /القياسات ديالك تحسبو/);
     assert.doesNotMatch(text, /الورقة/);
-    assert.match(text, /صوّرها ولا كتبها فالورشة/);
+    assert.match(text, /صوّرها فالموقع بحال هنا، ولا كتبها/);
   }
   for (const text of [PHOTO_COPY.already('fr', link, true), PHOTO_COPY.already('fr', null, true)]) {
     assert.match(text, /Vos mesures/);

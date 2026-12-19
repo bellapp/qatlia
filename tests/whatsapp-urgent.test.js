@@ -282,7 +282,7 @@ test('measures typed by someone in a hurry : planned ; without hurry, the assist
 });
 
 test('the line said with the plan : one more sheet, the next ones elsewhere, everyday words', () => {
-  assert.match(PHOTO_COPY.urgent.ar, /الورشة/);
+  assert.match(PHOTO_COPY.urgent.ar, /الموقع/);
   assert.match(PHOTO_COPY.urgent.fr, /atelier/);
   assert.doesNotMatch(PHOTO_COPY.urgent.ar, /دابا|سكان|توبتيميزي|كريدي|البوت/);
   assert.doesNotMatch(PHOTO_COPY.urgent.fr, /très vite|scann|bot/i);
