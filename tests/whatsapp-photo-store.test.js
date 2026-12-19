@@ -555,6 +555,9 @@ test('account mode: the caps of the day stay, and a sheet sent again is no failu
   assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 300, ACCOUNT), { status: 'too_many_failures' });
   const failuresCall = fake.state.fromCalls.find((c) => has(c, 'eq', 'status', 'failed'));
   assert.ok(has(failuresCall, 'is', 'summary->details->>sameSheet', null));
+  // Reads refused at the charge (an album at balance 1, plan-answer.ts) are no
+  // failure either: else the number stays shut a day after recharging.
+  assert.ok(has(failuresCall, 'is', 'summary->details->>noCredits', null));
   seedAccount(fake, { today: ids(5) });
   assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 5, ACCOUNT), { status: 'daily_cap' });
 });
@@ -565,4 +568,5 @@ test('a sheet sent again never hides a piece list waiting for its « ✅ »', as
   await store.latestDrawingProposal(fake.client, WA, NOW);
   const call = fake.state.fromCalls.find((c) => c.table === TABLE);
   assert.ok(has(call, 'is', 'summary->details->>sameSheet', null));
+  assert.ok(has(call, 'is', 'summary->details->>noCredits', null), 'nor a read refused for credit');
 });

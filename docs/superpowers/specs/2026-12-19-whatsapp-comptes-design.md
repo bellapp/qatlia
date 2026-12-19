@@ -91,7 +91,7 @@ Bot    : ✅ تزاد ليك 80 رصيد. صيفط الورقة الجاية.
 - Avant de créer un compte, le bot cherche un compte existant de ce numéro : quelqu'un qui s'est inscrit sur le site par le lien d'un plan `/w/<code>` a `whatsapp_code` dans ses métadonnées, et ce code mène à son `wa_id` par `whatsapp_photo_reads` (`021_admin_client_phones.sql`). S'il en trouve un (le plus récent s'il y en a plusieurs), il l'utilise : pas de deuxième solde ni de deuxième cadeau de 20 crédits.
 - Limite acceptée pour cette version : une personne qui a déjà un compte bot et s'inscrit ensuite avec Google par un lien `/w/` aura deux comptes. Le futur lien de connexion réglera ce cas.
 - Un seul compte par `wa_id`, enregistré dans un lien `wa_id → user_id` (nouvelle colonne de `whatsapp_contacts` ou table dédiée, au choix du constructeur). La création doit résister à deux messages simultanés du même numéro.
-- Marqué comme inscrit par WhatsApp (`signup_source = whatsapp`, `signup_medium = bot_account` ou équivalent), pour que les chiffres d'inscription du site ne soient pas faussés et que l'administration puisse filtrer.
+- Marqué comme inscrit par WhatsApp (`signup_source = whatsapp_bot`, distinct du `whatsapp` des inscriptions par un lien `/w/`, et `signup_medium = bot_account`), pour que les chiffres d'inscription du site ne soient pas faussés et que l'administration puisse filtrer.
 - Les numéros qui ont déjà eu leur lecture d'essai (dont les 8 revenus cette semaine) reçoivent aussi leur compte et leurs 20 crédits à leur prochaine fiche.
 
 ### Crédits

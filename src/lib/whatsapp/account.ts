@@ -96,7 +96,8 @@ export async function ensureWhatsappAccount(db: SupabaseClient, waId: string, pr
         ...(profileName?.trim() ? { full_name: profileName.trim() } : {}),
         whatsapp_number: waId,
         // Counted apart from the site's sign-ups (src/lib/acquisition.ts).
-        signup_source: 'whatsapp',
+        // Not 'whatsapp': that is the site's sign-ups from a plan link (/w/).
+        signup_source: 'whatsapp_bot',
         signup_medium: 'bot_account',
         ...(waId.startsWith('212') ? { signup_country: 'MA' } : {}),
       },

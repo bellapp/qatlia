@@ -199,6 +199,8 @@ export function dailyTotals(daily: readonly DailyRow[]): DailyTotals {
 
 const SOURCE_LABELS: Record<string, string> = {
   whatsapp: 'WhatsApp',
+  // Accounts the bot opens itself at a first sheet (src/lib/whatsapp/account.ts).
+  whatsapp_bot: 'Compte créé par le bot WhatsApp',
   google: 'Google',
   facebook: 'Facebook',
   instagram: 'Instagram',

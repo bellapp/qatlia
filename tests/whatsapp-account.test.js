@@ -89,7 +89,8 @@ test('a new number gets a new account, marked as made by WhatsApp', async () => 
   assert.deepEqual(create.user_metadata, {
     full_name: 'Smal',
     whatsapp_number: WA,
-    signup_source: 'whatsapp',
+    // Apart from the site's sign-ups from a /w/ link (signup_source 'whatsapp') in the indicators.
+    signup_source: 'whatsapp_bot',
     signup_medium: 'bot_account',
     signup_country: 'MA',
   });
@@ -108,7 +109,7 @@ test('a number outside Morocco: no country written, no name when WhatsApp gave n
   fake.state.createdUser = { id: 'u-new' };
   await ensureWhatsappAccount(fake.client, '966500000001', null);
   const create = fake.state.rpcCalls.find((c) => c.name === 'auth.createUser').args;
-  assert.deepEqual(create.user_metadata, { whatsapp_number: '966500000001', signup_source: 'whatsapp', signup_medium: 'bot_account' });
+  assert.deepEqual(create.user_metadata, { whatsapp_number: '966500000001', signup_source: 'whatsapp_bot', signup_medium: 'bot_account' });
 });
 
 // Two messages of one number at once: the second create finds the email taken.

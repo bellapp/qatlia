@@ -168,7 +168,10 @@ async function reserveForAccount(
     .eq('wa_id', waId)
     .eq('status', 'failed')
     .gte('created_at', since)
-    .is('summary->details->>sameSheet', null);
+    .is('summary->details->>sameSheet', null)
+    // Refused at the charge (an album at balance 1, plan-answer.ts): no failure,
+    // else the number stays shut a day after recharging.
+    .is('summary->details->>noCredits', null);
   if (options.typed) failuresQuery = failuresQuery.is('summary->details->>notAList', null);
   const failures = await failuresQuery.limit(MAX_FAILED_READS_PER_DAY);
   check(failures.error, 'failures');
@@ -394,6 +397,8 @@ export async function latestDrawingProposal(
     .eq('status', 'failed')
     // A sheet sent again (account mode, plan-answer.ts) is not the person's last word.
     .is('summary->details->>sameSheet', null)
+    // Nor a read refused for credit: the list waiting for its « ✅ » stays.
+    .is('summary->details->>noCredits', null)
     .gte('created_at', new Date(now.getTime() - PROPOSAL_HOURS * 60 * 60 * 1000).toISOString())
     .order('created_at', { ascending: false })
     .limit(1);
