@@ -3364,6 +3364,22 @@ test('a tap on « 🔑 » sends the login link at once', async () => {
   assert.equal(state.sent.length, 0);
 });
 
+// Final review, 19/12: while the advisor talks with the person, a typed
+// « حسابي » is a word of that talk; only the « 🔑 » button still asks for the link.
+test('during a human handoff, a typed word is left to the human; the button still works', async () => {
+  for (const [message, expected] of [
+    [textMessage('wamid.lg9', WA_ID, 'دخول'), 0],
+    [buttonTap('wamid.lg10', WA_ID, 'login'), 1],
+  ]) {
+    accountState();
+    state.contacts.get(WA_ID).handoffUntil = new Date(Date.now() + 60 * 60 * 1000);
+    await withEnv(CONFIGURED, async () => {
+      await POST(signedPost(messagesPayload([message])));
+    });
+    assert.equal(state.loginCalls.length, expected, message.id);
+  }
+});
+
 test('account mode off: « login » goes on as before', async () => {
   accountState();
   state.accounts = false;

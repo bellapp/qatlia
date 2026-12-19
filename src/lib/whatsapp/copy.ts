@@ -140,10 +140,20 @@ export const LOGIN_COPY = {
     fr: '🔑 Ce lien vous connecte à votre compte. Ne le partagez avec personne.',
   },
   linkButton: { ar: 'افتح الحساب', fr: 'Ouvrir mon compte' },
-  /** More than LOGIN_LINKS_PER_HOUR asks: the last link is just above. */
-  tooMany: {
+  /** Asked again within LOGIN_DOUBLE_TAP_MS: the link just sent is still the valid one. */
+  justSent: {
     ar: 'صيفطت ليك الرابط قبل شوية، شوف الميساج اللي فوق 👆',
     fr: 'Je viens de vous envoyer le lien, juste au-dessus 👆',
+  },
+  /** More than LOGIN_LINKS_PER_HOUR: never « look above », that link may be used already. */
+  tooMany: {
+    ar: 'طلبتي بزاف ديال الروابط. عاود من بعد شوية 🙏',
+    fr: 'Trop de liens demandés. Réessayez dans un moment 🙏',
+  },
+  /** The number's account was opened on the site (Google or e-mail): no link from here (login-link.ts). */
+  siteAccount: {
+    ar: 'الحساب ديالك تحل فالموقع بـ Google ولا بالإيميل: دخل بيهم من صفحة الدخول.',
+    fr: 'Votre compte a été ouvert sur le site avec Google ou un e-mail : connectez-vous avec eux sur la page de connexion.',
   },
   failed: {
     ar: 'ما قدرتش نوجد ليك الرابط فهاد الوقت 🙏 عاود من بعد شوية.',

@@ -3,6 +3,7 @@ import {
   POSTHOG_HOST,
   POSTHOG_KEY,
   analyticsEnvironment,
+  analyticsLoadAllowed,
   campaignProperties,
   eventAllowed,
   isFreshSignUp,
@@ -65,6 +66,8 @@ async function load(pathname: string, search: string): Promise<PostHog | null> {
  * view is captured, or at once where nothing is measured.
  */
 export function startAnalytics(): Promise<void> {
+  // The login link's page: not loaded at all (its address holds the token).
+  if (!analyticsLoadAllowed(window.location.pathname)) return Promise.resolve();
   if (!loading) loading = load(window.location.pathname, window.location.search);
   return loading.then(() => undefined);
 }

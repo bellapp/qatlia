@@ -717,6 +717,9 @@ test('account mode: asked to open the account, the model says login', async () =
   assert.match(note, /Ne lui fais rien taper/);
   assert.match(note, /\{"reply": "\.\.\.", "handoff": true\|false, "login": true\|false\}/);
   assert.doesNotMatch(note, /pas encore accessible/);
+  // Spec §4 (final review, 19/12): the FAITS line « créer un compte gratuit » to print does not hold here.
+  assert.match(note, /elle a déjà son compte/);
+  assert.match(note, /ne lui dis jamais de créer un compte/);
 });
 
 test('without account mode, no login: the prompt and the answer as before', async () => {

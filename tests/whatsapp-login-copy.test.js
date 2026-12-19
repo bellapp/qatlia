@@ -18,8 +18,10 @@ test('the login copy, word for word', () => {
   assert.equal(LOGIN_COPY.link.fr, '🔑 Ce lien vous connecte à votre compte. Ne le partagez avec personne.');
   assert.equal(LOGIN_COPY.linkButton.ar, 'افتح الحساب');
   assert.equal(LOGIN_COPY.linkButton.fr, 'Ouvrir mon compte');
-  assert.equal(LOGIN_COPY.tooMany.ar, 'صيفطت ليك الرابط قبل شوية، شوف الميساج اللي فوق 👆');
-  assert.equal(LOGIN_COPY.tooMany.fr, 'Je viens de vous envoyer le lien, juste au-dessus 👆');
+  assert.equal(LOGIN_COPY.justSent.ar, 'صيفطت ليك الرابط قبل شوية، شوف الميساج اللي فوق 👆');
+  assert.equal(LOGIN_COPY.justSent.fr, 'Je viens de vous envoyer le lien, juste au-dessus 👆');
+  assert.equal(LOGIN_COPY.tooMany.ar, 'طلبتي بزاف ديال الروابط. عاود من بعد شوية 🙏');
+  assert.equal(LOGIN_COPY.tooMany.fr, 'Trop de liens demandés. Réessayez dans un moment 🙏');
   assert.equal(LOGIN_COPY.failed.ar, 'ما قدرتش نوجد ليك الرابط فهاد الوقت 🙏 عاود من بعد شوية.');
   assert.equal(LOGIN_COPY.failed.fr, 'Je n’ai pas pu préparer votre lien 🙏 Réessayez dans un moment.');
   assert.deepEqual(loginOfferButton('ar'), { id: 'login', title: '🔑 افتح الحساب ديالي' });

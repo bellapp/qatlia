@@ -23,6 +23,7 @@ import {
   carriesAdvisorLink,
   inBothLangs,
   isBilingualGreeting,
+  LOGIN_BUTTON_ID,
   accountMenu,
   panelNoted,
   type Lang,
@@ -444,7 +445,11 @@ async function handleInbound(
 
   // A tap on « 🔑 » (under a plan, in the menu) or « دخول » alone: the login
   // link at once (spec 2026-12-19-whatsapp-connexion), no wait, no assistant.
-  if (accounts && event.kind === 'text' && isLoginRequest(event.text)) {
+  // While the advisor talks with the person, a typed « حسابي » belongs to that
+  // talk; the « 🔑 » button (its id as the text) still asks for the link.
+  const tappedLogin = event.text?.trim() === LOGIN_BUTTON_ID;
+  const withHuman = contact.handoffUntil !== null && contact.handoffUntil.getTime() > now.getTime();
+  if (accounts && event.kind === 'text' && isLoginRequest(event.text) && (tappedLogin || !withHuman)) {
     await sendLoginLink({ db, config, waId, profileName: event.profileName ?? null, lang, now });
     if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
     return;

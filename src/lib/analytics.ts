@@ -66,6 +66,18 @@ export function recordingAllowed(pathname: string): boolean {
 /** PostHog's own events kept on a workshop page; our own events (no `$`) always pass. */
 const PAGEVIEW_ONLY_EVENTS = new Set(['$pageview', '$pageleave', '$identify', '$set', '$opt_in']);
 
+/**
+ * Pages where PostHog is not even loaded: it would keep their address as the
+ * entry page and send it later with the account. /auth/whatsapp holds the
+ * one-time login token (src/lib/whatsapp/login-link.ts).
+ */
+const NO_LOAD_PREFIXES = ['/auth/whatsapp'];
+
+export function analyticsLoadAllowed(pathname: string): boolean {
+  const path = normalizedPath(pathname);
+  return !NO_LOAD_PREFIXES.some((prefix) => under(path, prefix));
+}
+
 /** Whether an event may leave this page (PostHog's `before_send`). */
 export function eventAllowed(event: string, pathname: string): boolean {
   const path = normalizedPath(pathname);

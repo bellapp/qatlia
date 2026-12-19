@@ -10,7 +10,7 @@ const { createFakeSupabase } = require('./helpers/fake-supabase');
 
 const state = {};
 function reset() {
-  Object.assign(state, { linkButtons: [], texts: [], linkResult: 'wamid.L', count: 0, recorded: [] });
+  Object.assign(state, { linkButtons: [], texts: [], linkResult: 'wamid.L', count: 0, recorded: [], countCalls: [] });
 }
 reset();
 
@@ -31,7 +31,8 @@ stubModule('@/lib/whatsapp/store', {
   PANEL_NOTED_KIND: 'panel_noted',
   countBotMessages: async (db, waId, kind, since) => {
     state.countCall = { waId, kind, since };
-    return state.count;
+    state.countCalls = [...(state.countCalls ?? []), { kind, since }];
+    return typeof state.count === 'function' ? state.count(since) : state.count;
   },
   recordOutbound: async (db, row) => {
     state.recorded.push(row);
@@ -67,6 +68,24 @@ test('the link points to the button page of the site, in the language of the cha
   assert.equal(LOGIN_LINKS_PER_HOUR, 3);
 });
 
+// Final review, 19/12: a number with no account row takes the newest sign-up
+// from one of its plan links (whatsapp_existing_user, 032), and a forwarded
+// /w/ link puts its code in a stranger's sign-up. A link that opens a session
+// is only made for the bot's own account of this number, until the confirmed
+// linking of PR B.
+test("never a link to an account the bot did not make for this number", async () => {
+  for (const email of ['client@gmail.com', '212600000002@whatsapp.qatlia.ma']) {
+    reset();
+    const fake = linkedFake(email);
+    assert.equal(await run(fake, 'fr'), 'site_account', email);
+    assert.ok(!fake.state.rpcCalls.some((c) => c.name === 'auth.generateLink'), email);
+    assert.equal(state.linkButtons.length, 0);
+    assert.deepEqual(state.texts.map((t) => t.body), [LOGIN_COPY.siteAccount.fr]);
+  }
+  assert.equal(LOGIN_COPY.siteAccount.ar, 'الحساب ديالك تحل فالموقع بـ Google ولا بالإيميل: دخل بيهم من صفحة الدخول.');
+  assert.equal(LOGIN_COPY.siteAccount.fr, 'Votre compte a été ouvert sur le site avec Google ou un e-mail : connectez-vous avec eux sur la page de connexion.');
+});
+
 test('a link for the account of this number, sent as a button', async () => {
   reset();
   const fake = linkedFake();
@@ -76,8 +95,8 @@ test('a link for the account of this number, sent as a button', async () => {
   assert.deepEqual(state.linkButtons, [
     { to: WA, body: LOGIN_COPY.link.ar, link: { text: LOGIN_COPY.linkButton.ar, url: 'https://qatlia.ma/auth/whatsapp?t=hash-1&l=ar' } },
   ]);
-  assert.equal(state.countCall.kind, 'login_link');
-  assert.equal(NOW.getTime() - state.countCall.since.getTime(), 60 * 60 * 1000, 'over the last hour');
+  assert.ok(state.countCalls.every((c) => c.kind === 'login_link'));
+  assert.deepEqual(state.countCalls.map((c) => NOW.getTime() - c.since.getTime()), [30 * 1000, 60 * 60 * 1000], 'the last 30 s, then the last hour');
 });
 
 test('the stored body has no token, nor any log line', async () => {
@@ -114,9 +133,21 @@ test('a number without an account gets one first', async () => {
   assert.equal(state.linkButtons.length, 1);
 });
 
-test('a fourth link within the hour: no new token', async () => {
+// Each new link voids the one before (Supabase keeps one token per user): a
+// double tap must not void the link just sent, and « look above » must never
+// point to a link already used (final review, 19/12).
+test('a second tap within 30 s: the link just above, still the valid one', async () => {
   reset();
-  state.count = 3;
+  state.count = (since) => (NOW.getTime() - since.getTime() <= 30_000 ? 1 : 1);
+  const fake = linkedFake();
+  assert.equal(await run(fake, 'fr'), 'limited');
+  assert.ok(!fake.state.rpcCalls.some((c) => c.name === 'auth.generateLink'));
+  assert.deepEqual(state.texts.map((t) => t.body), [LOGIN_COPY.justSent.fr]);
+});
+
+test('a fourth link within the hour: no new token, try again later', async () => {
+  reset();
+  state.count = (since) => (NOW.getTime() - since.getTime() <= 30_000 ? 0 : 3);
   const fake = linkedFake();
   assert.equal(await run(fake, 'fr'), 'limited');
   assert.ok(!fake.state.rpcCalls.some((c) => c.name === 'auth.generateLink'));

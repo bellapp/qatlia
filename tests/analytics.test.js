@@ -41,7 +41,19 @@ test('/auth/whatsapp is silent for PostHog', () => {
       assert.equal(analytics.eventAllowed(event, p), false, `${event} ${p}`);
     }
   }
+  assert.equal(analytics.eventAllowed('$pageview', '/auth/whatsapp'), false);
   assert.equal(analytics.eventAllowed('$pageview', '/auth/login'), true);
+});
+
+// Final review, 19/12: PostHog keeps the address it was loaded on (the entry
+// page) and sends it later with the account; there that address holds the
+// login token. It is not even loaded on that page.
+test('PostHog is not loaded on the login link page', () => {
+  assert.equal(analytics.analyticsLoadAllowed('/auth/whatsapp'), false);
+  assert.equal(analytics.analyticsLoadAllowed('/auth/whatsapp/'), false);
+  assert.equal(analytics.analyticsLoadAllowed('/auth/login'), true);
+  assert.equal(analytics.analyticsLoadAllowed('/history'), true);
+  assert.equal(analytics.analyticsLoadAllowed('/admin'), true, 'unchanged: events dropped there, as before');
 });
 
 test('/admin sends nothing; the workshop sends page views and our own events only', () => {
