@@ -352,6 +352,8 @@ test('plannedPhotoRead: the pieces and panel of the number\'s read, while its li
     typed: false,
     // No known start: the read counts as old (follow-up.ts merges nothing into it).
     createdAt: new Date(0),
+    // The plan's summary: the same plan can be sent again (account mode).
+    summary: { pieceCount: 4, sheet: { height: 278, width: 208 } },
   });
   const call = fake.state.fromCalls[0];
   assert.ok(has(call, 'eq', 'wa_id', WA));
@@ -492,4 +494,75 @@ test('latestDrawingProposal: the newest failed read of the day, when it holds a 
   assert.equal(await latestDrawingProposal(fake.client, WA, NOW), null);
   fake.state.tables[TABLE] = () => [];
   assert.equal(await latestDrawingProposal(fake.client, WA, NOW), null);
+});
+
+// Account mode (spec 2026-12-19-whatsapp-comptes): a number with an account
+// sends as many sheets as its credits pay for. No « already », no « busy ».
+const ACCOUNT = { account: { profileName: 'Smal' } };
+
+/** The reads table as in seed, plus the account, its balance and its typed lists left. */
+function seedAccount(fake, { credits = 20, listsLeft = null, accountError = null, ...reads } = {}) {
+  seed(fake, reads);
+  fake.state.tables.whatsapp_accounts = [{ user_id: 'u1' }];
+  if (accountError) fake.state.tableErrors.whatsapp_accounts = accountError;
+  fake.state.tables.profiles = [{ credits }];
+  fake.state.tables.typed_list_allowances = listsLeft === null ? [] : [{ lists_left: listsLeft }];
+}
+
+test('account mode: a number already served is reserved again, the read carries the account', async () => {
+  const fake = createFakeSupabase();
+  const valid = new Date(NOW.getTime() + MIN).toISOString();
+  seedAccount(fake, { current: [{ id: 'r0', status: 'ok', code: 'abcdefghjk', expires_at: valid, created_at: NOW.toISOString() }] });
+  assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 300, ACCOUNT), {
+    status: 'reserved',
+    id: 'r1',
+    account: { userId: 'u1', created: false },
+  });
+  assert.deepEqual(inserts(fake), [{ wa_id: WA, status: 'reading', user_id: 'u1' }]);
+});
+
+test('account mode: a read running never makes another photo wait', async () => {
+  const fake = createFakeSupabase();
+  seedAccount(fake, { current: [{ id: 'r0', status: 'reading', code: null, expires_at: null, created_at: new Date(NOW.getTime() - MIN).toISOString() }] });
+  assert.equal((await reservePhotoRead(fake.client, WA, NOW, 300, ACCOUNT)).status, 'reserved');
+});
+
+test('account mode: no credit left, nothing reserved', async () => {
+  const fake = createFakeSupabase();
+  seedAccount(fake, { credits: 0 });
+  assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 300, ACCOUNT), { status: 'no_credits' });
+  assert.equal(inserts(fake).length, 0);
+});
+
+test('account mode: a typed list still goes on the lists an earlier credit left', async () => {
+  const fake = createFakeSupabase();
+  seedAccount(fake, { credits: 0, listsLeft: 3 });
+  assert.equal((await reservePhotoRead(fake.client, WA, NOW, 300, { ...ACCOUNT, typed: true })).status, 'reserved');
+  seedAccount(fake, { credits: 0, listsLeft: 3 });
+  assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 300, ACCOUNT), { status: 'no_credits' });
+});
+
+test('account mode: the account cannot be reached, the read is unavailable', async () => {
+  const fake = createFakeSupabase();
+  seedAccount(fake, { accountError: { code: 'XX000', message: 'boom' } });
+  assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 300, ACCOUNT), { status: 'unavailable' });
+  assert.equal(inserts(fake).length, 0);
+});
+
+test('account mode: the caps of the day stay, and a sheet sent again is no failure', async () => {
+  const fake = createFakeSupabase();
+  seedAccount(fake, { failures: ids(3) });
+  assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 300, ACCOUNT), { status: 'too_many_failures' });
+  const failuresCall = fake.state.fromCalls.find((c) => has(c, 'eq', 'status', 'failed'));
+  assert.ok(has(failuresCall, 'is', 'summary->details->>sameSheet', null));
+  seedAccount(fake, { today: ids(5) });
+  assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 5, ACCOUNT), { status: 'daily_cap' });
+});
+
+test('a sheet sent again never hides a piece list waiting for its « ✅ »', async () => {
+  const fake = createFakeSupabase();
+  fake.state.tables[TABLE] = [];
+  await store.latestDrawingProposal(fake.client, WA, NOW);
+  const call = fake.state.fromCalls.find((c) => c.table === TABLE);
+  assert.ok(has(call, 'is', 'summary->details->>sameSheet', null));
 });
