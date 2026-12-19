@@ -18,6 +18,7 @@ import {
 } from '@/lib/whatsapp/photo-store';
 import { accountBalance, type WhatsappAccount } from '@/lib/whatsapp/account';
 import { createWhatsappProject } from '@/lib/whatsapp/project';
+import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import { coverPlanList, pieceKeys } from '@/lib/billing/plan-list';
 import type { ReadPiece, ReadSheet } from '@/lib/vision/read-cut-list';
 import {
@@ -171,7 +172,8 @@ export async function planAndAnswer<Failed>(input: {
       // Only a plan is charged: a list too big for the bot is planned in the atelier.
       if (planned && (await chargeRead(db, account.userId, readId, pieces, input.typed === true)) === 'insufficient') {
         await failPhotoRead(db, readId, { reason: 'no credits', ms: 0, details: { noCredits: true } });
-        await deliver(ACCOUNT_COPY.noCredits[lang], 'no_credits');
+        // Once for the photos of an album that all passed the reservation (no-credits.ts).
+        await sayNoCredits(db, input.waId, lang, now, deliver);
         return 'handled';
       }
     }

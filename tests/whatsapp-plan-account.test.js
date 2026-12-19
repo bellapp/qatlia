@@ -113,6 +113,17 @@ test('no crédit left when the charge comes: no plan, the read freed, the person
   assert.ok(!fake.state.fromCalls.some((c) => c.table === 'projects'));
 });
 
+// The other photos of that album: the « recharge » text went out with the
+// first one (no-credits.ts), its claim is taken.
+test('no crédit left, the « recharge » text already claimed for this window: nothing more sent', async () => {
+  const { fake, input, sent } = setup({ charge: { success: false, error: 'INSUFFICIENT_CREDITS', balance: 0 } });
+  fake.state.tableErrors.whatsapp_messages = (call) =>
+    call.ops.some(([op, args]) => op === 'insert' && args[0].kind === 'no_credits_claim') ? { code: '23505', message: 'duplicate key' } : null;
+  assert.equal(await planAndAnswer(input), 'handled');
+  assert.deepEqual(sent, []);
+  assert.equal(failedRows(fake).length, 1);
+});
+
 test('the same sheet as the last plan: that plan again, no crédit, no new project', async () => {
   const previous = {
     id: 'r0',
