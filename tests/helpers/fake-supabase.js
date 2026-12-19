@@ -78,6 +78,13 @@ function createFakeSupabase() {
           if (state.createUserError) return { data: { user: null }, error: state.createUserError };
           return { data: { user: state.createdUser ?? { id: 'created-user' } }, error: null };
         },
+        // `state.generatedLink` is what it returns (default: a hashed token
+        // 'hash-1'); `state.generateLinkError` makes it fail.
+        generateLink: async (params) => {
+          state.rpcCalls.push({ name: 'auth.generateLink', args: params });
+          if (state.generateLinkError) return { data: { properties: null, user: null }, error: state.generateLinkError };
+          return { data: state.generatedLink ?? { properties: { hashed_token: 'hash-1' }, user: null }, error: null };
+        },
         deleteUser: async (id) => {
           state.rpcCalls.push({ name: 'auth.deleteUser', args: { id } });
           if (state.deleteError) return { data: { user: null }, error: state.deleteError };
