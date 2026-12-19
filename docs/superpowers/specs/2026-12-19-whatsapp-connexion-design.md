@@ -11,7 +11,7 @@ Ce qu'on veut :
 1. Le bot donne un lien de connexion : la personne ouvre son compte (projets, solde, PDF) sans Gmail ni mot de passe.
 2. Une personne = un compte, qu'elle passe par Google ou par le bot.
 
-Un succès : un artisan qui n'a fait que WhatsApp écrit « دخول », ouvre le lien et voit ses débitages dans l'application. Quelqu'un qui a les deux comptes les relie une fois, puis retrouve tout, qu'il se connecte avec Google ou avec WhatsApp.
+Un succès : un artisan qui n'a fait que WhatsApp appuie sur « 🔑 افتح الحساب ديالي » sous son plan, ouvre le lien et voit ses débitages dans l'application. Quelqu'un qui a les deux comptes les relie une fois, puis retrouve tout, qu'il se connecte avec Google ou avec WhatsApp.
 
 ## Objectifs
 
@@ -64,7 +64,12 @@ Un succès : un artisan qui n'a fait que WhatsApp écrit « دخول », ouvre l
 
 ### 1. Lien de connexion par le bot
 
-- **Déclencheur.** Un message qui demande à se connecter : « دخول », « connexion », « login », « se connecter », « ندخل للتطبيق ». C'est un mot-clé simple, reconnu avant l'assistant. L'assistant connaît la règle : à quelqu'un qui demande comment ouvrir l'application ou son compte, il dit d'écrire « دخول ».
+- **Déclencheur. Décision du propriétaire (19/12) : la personne ne tape rien, elle appuie.** Le lien est demandé de trois façons :
+  1. **Sous chaque plan** d'un compte : juste après le plan, le bot envoie un court message avec un bouton « 🔑 افتح الحساب ديالي » (« 🔑 Ouvrir mon compte »). Un appui, et le bot envoie le lien.
+  2. **Dans le menu du bot** : le menu a déjà ses 3 boutons, le maximum de WhatsApp. Pour un numéro qui a un compte, « 🔑 حسابي » remplace « Démo · كيفاش كيخدم ». C'est mon choix : la démo sert aux nouveaux, et un numéro avec un compte sait déjà comment ça marche.
+  3. **Quand la personne le demande, avec ses mots** (« بغيت ندخل للتطبيق », « comment ouvrir mon compte », « كيفاش نشوف المشاريع ديالي »), à l'écrit ou en vocal : l'assistant reconnaît la demande et le bot envoie le lien directement. Il n'y a aucun mot-clé à apprendre. Les mots courts (« دخول », « connexion », « login ») sont reconnus aussi, avant l'assistant.
+
+  La page de connexion du site et de l'application (§2) reste prévue : WhatsApp s'ouvre avec le message déjà écrit, et la personne n'a qu'à appuyer sur Envoyer.
 - **Le bot répond par un lien** valable 1 heure et utilisable une seule fois, avec une phrase courte :
   - darija : « 🔑 هاد الرابط كيدخلك للحساب ديالك فالتطبيق. ما تعطيه لحتى واحد. »
   - français : « 🔑 Ce lien vous connecte à votre compte. Ne le partagez avec personne. »
@@ -73,7 +78,7 @@ Un succès : un artisan qui n'a fait que WhatsApp écrit « دخول », ouvre l
   - le serveur appelle `generateLink({ type: 'magiclink', email })` avec l'email du compte relié au numéro, qui peut être un compte Google (voir §3) ;
   - il garde le `hashed_token` et envoie un lien de notre site, `https://qatlia.ma/auth/whatsapp?t=<token>` ;
   - **Décision du propriétaire (19/12) : une page avec un bouton.** Le lien ouvre une page qui n'a qu'un grand bouton, « افتح الحساب ديالي » ou « Ouvrir mon compte » selon la langue. Ouvrir la page ne fait rien : c'est l'appui sur le bouton qui envoie le jeton au serveur (POST), qui le vérifie (`verifyOtp({ type: 'magiclink', token_hash })`), ouvre la session et redirige vers `/history`. Un aperçu de lien ou un antivirus qui ouvre la page ne grille donc pas le lien. L'aperçu est aussi coupé dans le message ;
-  - si le jeton est expiré ou déjà utilisé, la page dit « lien expiré, écrivez دخول au bot », avec le bouton WhatsApp.
+  - si le jeton est expiré ou déjà utilisé, la page dit « lien expiré, demandez-en un autre au bot », avec le bouton WhatsApp qui ouvre la conversation avec le message déjà écrit.
 - **Limites :**
   - au plus 3 liens par numéro et par heure, au-delà le bot répond une phrase courte ;
   - le lien n'est jamais écrit dans les journaux ;
@@ -137,9 +142,9 @@ Un succès : un artisan qui n'a fait que WhatsApp écrit « دخول », ouvre l
 ### 4. Ce que dit le bot et ce que dit l'assistant
 
 - La note « MODE COMPTE » de l'assistant ne dit plus que « le compte WhatsApp n'est pas encore accessible ». Elle dit :
-  - pour ouvrir son compte, écrire « دخول » ;
-  - pour imprimer le plan, ouvrir son compte avec « دخول ».
-- Le ligne des FAITS sur le PDF (« créer un compte gratuit ») est remplacée en mode compte par « écrivez دخول pour ouvrir votre compte, puis Exporter le rapport PDF ».
+  - pour ouvrir son compte, appuyer sur « 🔑 افتح الحساب ديالي » sous un plan ;
+  - si elle demande à ouvrir son compte, le bot lui envoie le lien lui-même : l'assistant ne lui fait rien taper.
+- La ligne des FAITS sur le PDF (« créer un compte gratuit ») est remplacée en mode compte par « ouvrez votre compte avec le bouton « 🔑 افتح الحساب ديالي » sous votre plan, puis Exporter le rapport PDF ».
 - Mots simples, « رصيد », jamais « سكانيها », et une seule action par message.
 
 ## Contraintes
@@ -156,7 +161,8 @@ Un succès : un artisan qui n'a fait que WhatsApp écrit « دخول », ouvre l
 
 ## Choix faits par Claude (à corriger si besoin)
 
-- Un numéro sans compte qui écrit « دخول » reçoit son compte tout de suite, avec 20 رصيد.
+- Un numéro sans compte qui demande à se connecter reçoit son compte tout de suite, avec 20 رصيد.
+- Dans le menu, « 🔑 حسابي » remplace « Démo » pour un numéro qui a un compte, puisque le menu est limité à 3 boutons.
 - Le lien de connexion dure 1 heure, et on peut en demander au plus 3 par heure.
 - Le code de liaison dure 15 minutes, avec une confirmation ✅ dans WhatsApp.
 - Un compte bot réuni est gardé et marqué `merged_into`, pas supprimé.
