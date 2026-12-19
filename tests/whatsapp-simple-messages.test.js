@@ -196,8 +196,9 @@ test('the « already read » replies say the same photo works on the site, with 
   ];
   for (const text of ar) {
     assert.match(text, /بحال هنا/, text);
-    assert.ok(text.includes(`${SIGNUP_FREE_CREDITS} تجربة فابور`), text);
-    assert.doesNotMatch(text, /رصيد|كريدي|دابا/, text);
+    // The bot's word for credits, as in the pricing message (PR #207).
+    assert.ok(text.includes(`${SIGNUP_FREE_CREDITS} رصيد مجانا`), text);
+    assert.doesNotMatch(text, /تجربة|كريدي|دابا/, text);
   }
   const fr = [
     PHOTO_COPY.already('fr', link),
@@ -211,6 +212,26 @@ test('the « already read » replies say the same photo works on the site, with 
     assert.ok(text.includes(`${SIGNUP_FREE_CREDITS} essais gratuits`), text);
     assert.doesNotMatch(text, /crédit/i, text);
   }
+});
+
+// Islam, 18/12/2026: his second list, his plan's link expired. The whole text.
+test('the « already read » reply without a link, word for word', () => {
+  assert.equal(
+    PHOTO_COPY.already('ar', null),
+    `الورقة الأولى ديالك تقرات من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا لائحة البياسات الأخرى، صوّرها فالموقع بحال هنا، ولا كتبها. دير حساب، وعندك ${SIGNUP_FREE_CREDITS} رصيد مجانا:\n👉 https://qatlia.ma/wa/atelier`,
+  );
+  assert.equal(
+    PHOTO_COPY.already('fr', null),
+    `Votre première fiche a déjà été lue 👍 Pour revoir son plan, ou pour vos autres listes de pièces, en photo ou tapées, passez par le site : ça marche comme ici. Créez votre compte, avec ${SIGNUP_FREE_CREDITS} essais gratuits :\n👉 https://qatlia.ma/wa/atelier`,
+  );
+  assert.equal(
+    PHOTO_COPY.already('fr', null, true),
+    `Vos mesures ont déjà été calculées 👍 Pour revoir leur plan, ou pour vos autres listes de pièces, en photo ou tapées, passez par le site : ça marche comme ici. Créez votre compte, avec ${SIGNUP_FREE_CREDITS} essais gratuits :\n👉 https://qatlia.ma/wa/atelier`,
+  );
+  assert.equal(
+    PHOTO_COPY.already('fr', 'L'),
+    `Votre première fiche est déjà lue 👉 L\nVos autres listes de pièces, en photo ou tapées, se font sur le site, comme ici. Créez votre compte, avec ${SIGNUP_FREE_CREDITS} essais gratuits :\n👉 https://qatlia.ma/wa/atelier`,
+  );
 });
 
 // Atman Bouzaoiut, 04/12/2026: « 👍 » got « الله يحفظك أ سي محمد! ».

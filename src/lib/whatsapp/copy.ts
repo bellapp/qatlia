@@ -54,12 +54,16 @@ export const ATELIER_LINK = 'https://qatlia.ma/wa/atelier';
  * What a list sent after the free read does next, before ATELIER_LINK: in
  * darija the site is « الموقع » (compteabdessadek, 18/12/2026: « ما فهمتش شنو
  * هي ورشة »), the same photo works there as here, and the first tries are
- * free. Never a credit count nor « رصيد »: the tries, as at sign-up.
+ * free: « رصيد » as in the pricing message (PR #207), never a cost per sheet.
+ * French: `SITE_NEXT.fr` follows « Vos autres listes de pièces, », `SITE_VIA_FR`
+ * follows « Pour revoir son plan, ou pour vos autres listes de pièces, ».
  */
+const FREE_FR = `Créez votre compte, avec ${SIGNUP_FREE_CREDITS} essais gratuits :`;
 const SITE_NEXT: Record<Lang, string> = {
-  ar: `لائحة البياسات الأخرى، صوّرها فالموقع بحال هنا، ولا كتبها. دير حساب، وعندك ${SIGNUP_FREE_CREDITS} تجربة فابور:`,
-  fr: `en photo ou tapées, se font sur le site, comme ici. Créez votre compte, avec ${SIGNUP_FREE_CREDITS} essais gratuits :`,
+  ar: `لائحة البياسات الأخرى، صوّرها فالموقع بحال هنا، ولا كتبها. دير حساب، وعندك ${SIGNUP_FREE_CREDITS} رصيد مجانا:`,
+  fr: `en photo ou tapées, se font sur le site, comme ici. ${FREE_FR}`,
 };
+const SITE_VIA_FR = `en photo ou tapées, passez par le site : ça marche comme ici. ${FREE_FR}`;
 
 /**
  * The purchase page. It opens in the browser even when the Play Store app is
@@ -624,7 +628,7 @@ Exemple : 60x40x2`,
       }
       return link
         ? `Vos mesures sont déjà calculées 👉 ${link}\nVos autres listes de pièces, ${SITE_NEXT.fr}\n👉 ${ATELIER_LINK}`
-        : `Vos mesures ont déjà été calculées 👍 Pour revoir leur plan, ou pour vos autres listes de pièces, ${SITE_NEXT.fr}\n👉 ${ATELIER_LINK}`;
+        : `Vos mesures ont déjà été calculées 👍 Pour revoir leur plan, ou pour vos autres listes de pièces, ${SITE_VIA_FR}\n👉 ${ATELIER_LINK}`;
     }
     // Morad Drissi, Salam, mohamex, الحمدلله (14/12/2026): new sheets, told
     // « الورقة ديالك تقرات من قبل » as if the same one came back. Only the
@@ -636,14 +640,14 @@ Exemple : 60x40x2`,
       return `الورقة الأولى ديالك تقرات 👉 ${link}\n${SITE_NEXT.ar}\n👉 ${ATELIER_LINK}`;
     }
     if (!link) {
-      return `Votre première fiche a déjà été lue 👍 Pour revoir son plan, ou pour vos autres listes de pièces, ${SITE_NEXT.fr}\n👉 ${ATELIER_LINK}`;
+      return `Votre première fiche a déjà été lue 👍 Pour revoir son plan, ou pour vos autres listes de pièces, ${SITE_VIA_FR}\n👉 ${ATELIER_LINK}`;
     }
     return `Votre première fiche est déjà lue 👉 ${link}\nVos autres listes de pièces, ${SITE_NEXT.fr}\n👉 ${ATELIER_LINK}`;
   },
   // ✌️✌️✌️✌️, 13-14/12/2026: the same long text three times; mohamex twice in 33 minutes.
   alreadyAgain: {
     fr: `📄 Cette fiche, prenez-la en photo sur le site, comme ici. Créez votre compte, avec ${SIGNUP_FREE_CREDITS} essais gratuits :\n👉 ${ATELIER_LINK}`,
-    ar: `📄 هاد الورقة صوّرها فالموقع بحال هنا. دير حساب، وعندك ${SIGNUP_FREE_CREDITS} تجربة فابور:\n👉 ${ATELIER_LINK}`,
+    ar: `📄 هاد الورقة صوّرها فالموقع بحال هنا. دير حساب، وعندك ${SIGNUP_FREE_CREDITS} رصيد مجانا:\n👉 ${ATELIER_LINK}`,
   },
   tooBig: (lang, pieceCount) =>
     lang === 'ar'
