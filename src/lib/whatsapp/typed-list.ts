@@ -19,7 +19,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
-import type { Lang } from '@/lib/whatsapp/copy';
+import type { Lang, MenuButton } from '@/lib/whatsapp/copy';
 import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import { failPhotoRead, latestPhotoRead, plannedPhotoRead, reservePhotoRead, type PlannedRead, type ServedRead } from '@/lib/whatsapp/photo-store';
 import { applyFollowUp, claimFollowUp, followUpRead } from '@/lib/whatsapp/follow-up';
@@ -51,6 +51,8 @@ export async function handleTypedList(input: {
   readTimeoutMs?: number;
   /** Account mode (spec 2026-12-19-whatsapp-comptes): every list is planned on the account's credits, none merged. */
   accounts?: boolean;
+  /** The button under an account's plan that asks for the login link (plan-answer.ts). */
+  offerLogin?: (text: string, buttons: readonly MenuButton[]) => Promise<boolean>;
 }): Promise<TypedListOutcome> {
   const { db, config, waId, text, lang, now, deliver, deliverImage } = input;
   const accounts = input.accounts === true;
@@ -164,5 +166,17 @@ export async function handleTypedList(input: {
   };
 
   const account = reservation.account;
-  return planAndAnswer({ db, readId, read, lang, now, deliver, deliverImage, fail, typed: true, ...(account ? { account, waId } : {}) });
+  return planAndAnswer({
+    db,
+    readId,
+    read,
+    lang,
+    now,
+    deliver,
+    deliverImage,
+    fail,
+    typed: true,
+    ...(account ? { account, waId } : {}),
+    ...(input.offerLogin ? { offerLogin: input.offerLogin } : {}),
+  });
 }

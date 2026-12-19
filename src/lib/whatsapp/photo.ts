@@ -242,6 +242,8 @@ export async function handlePhoto(input: {
    * no photo after the plan merged into it, no urgent exception.
    */
   accounts?: boolean;
+  /** The button under an account's plan that asks for the login link (plan-answer.ts). */
+  offerLogin?: (text: string, buttons: readonly MenuButton[]) => Promise<boolean>;
 }): Promise<PhotoOutcome> {
   const { db, config, event, lang, now, deliver, deliverImage } = input;
   const retry = input.retry === true;
@@ -501,6 +503,7 @@ export async function handlePhoto(input: {
     deliverImage,
     fail,
     ...(account ? { account, waId: event.waId } : {}),
+    ...(input.offerLogin ? { offerLogin: input.offerLogin } : {}),
   });
   if (!failed) await sayOthersWaiting(db, event.waId, lang, now, input.photosSince ?? now, deliver);
   return outcome;

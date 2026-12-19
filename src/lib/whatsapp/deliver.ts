@@ -28,7 +28,9 @@ export type DeliverKind =
   | typeof ACK_NUDGE_KIND
   | typeof PANEL_NOTED_KIND
   | PhotoMessageKind
-  | 'drawing_proposal';
+  | 'drawing_proposal'
+  // The button under an account's plan that asks for the login link (plan-answer.ts offerLogin).
+  | 'login_offer';
 
 export function describeError(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error';
