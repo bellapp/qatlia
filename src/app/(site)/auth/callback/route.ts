@@ -68,6 +68,12 @@ export async function GET(request: Request) {
   // would send a visitor who just signed in to another site.
   const redirect = safeRedirectPath(searchParams.get('redirect'), '/');
 
+  // « Ajouter Google » on /account with a Google account that already has its
+  // own QatliA account (linkIdentity, spec 2026-12-19-whatsapp-connexion §3).
+  if (searchParams.get('error_code') === 'identity_already_exists') {
+    return NextResponse.redirect(`${origin}/account?google=taken`);
+  }
+
   if (code) {
     const supabase = createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);

@@ -99,6 +99,16 @@ test('a failure to record the source never blocks the sign-in', async () => {
   }
 });
 
+// « Ajouter Google » on /account with a Google account that already has its own
+// QatliA account (spec 2026-12-19-whatsapp-connexion §3): back to /account, told so.
+test('linking a Google that has its own account: back to the account page, told so', async () => {
+  reset();
+  const res = await GET(
+    new Request('https://qatlia.ma/auth/callback?error=server_error&error_code=identity_already_exists&error_description=Identity+is+already+linked'),
+  );
+  assert.equal(res.headers.get('location'), 'https://qatlia.ma/account?google=taken');
+});
+
 test('a failed code exchange still goes back to the login page, untouched', async () => {
   reset({ exchange: () => ({ data: { user: null }, error: { message: 'bad code' } }) });
   const res = await GET(callback(WHATSAPP_COOKIE));

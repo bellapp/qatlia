@@ -50,7 +50,7 @@ export function parseLinkRequest(text: string | null): string | null {
   const match = LINK_REQUEST.exec(text.trim().replace(/\s+/g, ' '));
   if (!match) return null;
   const code = match[1].toUpperCase();
-  return [...code].every((c) => LINK_ALPHABET.includes(c)) ? code : null;
+  return code.split('').every((c) => LINK_ALPHABET.includes(c)) ? code : null;
 }
 
 /** b•••@gmail.com; a bot account's technical address as its masked number. */

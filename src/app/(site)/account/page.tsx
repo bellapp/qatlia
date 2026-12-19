@@ -16,6 +16,8 @@ import { LocaleSwitcher, useLocale } from '@/components/LocaleProvider';
 import { CurrencySwitcher } from '@/components/CurrencySwitcher';
 import { BusinessIdentityForm } from '@/components/BusinessIdentityForm';
 import { authErrorKey } from '@/components/AuthModal';
+import { AccountLogins } from '@/components/AccountLogins';
+import { botNumber, maskNumber } from '@/lib/account-logins';
 
 /** Kept in one place: the input constraint and the copy shown when it is not met. */
 const MIN_PASSWORD_LENGTH = 6;
@@ -33,6 +35,12 @@ export default function AccountPage() {
   const [pwdMsg, setPwdMsg] = useState<string | null>(null);
   const [pwdErr, setPwdErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // « Ajouter Google » with a Google account that already has its own QatliA
+  // account: the sign-in return says so (src/app/(site)/auth/callback/route.ts).
+  const [googleTaken, setGoogleTaken] = useState(false);
+  useEffect(() => {
+    setGoogleTaken(new URLSearchParams(window.location.search).get('google') === 'taken');
+  }, []);
 
   useEffect(() => {
     async function load() {
@@ -119,9 +127,15 @@ export default function AccountPage() {
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-400/80">{t('accountPage.eyebrow')}</p>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white mt-1">{t('accountPage.title')}</h1>
-          {/* An address is a Latin identifier whatever the page direction is. */}
-          <p dir="ltr" className="text-sm text-slate-600 dark:text-slate-400 mt-1 text-start">{email}</p>
+          {/* An address is a Latin identifier whatever the page direction is. A
+              bot account's technical address is shown as its number. */}
+          <p dir="ltr" className="text-sm text-slate-600 dark:text-slate-400 mt-1 text-start">
+            {botNumber(email) ? `WhatsApp ${maskNumber(botNumber(email) as string)}` : email}
+          </p>
         </div>
+
+        {/* Its WhatsApp numbers and Google (spec 2026-12-19-whatsapp-connexion §3). */}
+        <AccountLogins googleTaken={googleTaken} />
 
         {/* The business identity printed on the cut plans and quotes. */}
         <section id="entreprise" className="p-5 rounded-2xl bg-studio-panel/70 border border-studio-border space-y-4">
