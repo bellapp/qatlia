@@ -17,6 +17,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ReadPiece, ReadSheet } from '@/lib/vision/read-cut-list';
 import { removePlanPictures } from '@/lib/whatsapp/plan-picture-store';
 import { edgeLengthM } from '@/lib/whatsapp/edge-length';
+import { accountBalance, ensureWhatsappAccount, type WhatsappAccount } from '@/lib/whatsapp/account';
 
 /** A link, and what it holds, last this long: long enough to sign up, short enough not to be passed around. */
 export const PHOTO_READ_TTL_HOURS = 24;
@@ -49,7 +50,10 @@ export interface PhotoSummary {
 }
 
 export type Reservation =
-  | { status: 'reserved'; id: string }
+  /** `account`: the read is made for this account (account mode), and charged to it once planned. */
+  | { status: 'reserved'; id: string; account?: WhatsappAccount }
+  /** Account mode: no credit left to pay for this sheet. */
+  | { status: 'no_credits' }
   /** `typed`: the read was measurements typed here, never a sheet (PHOTO_COPY.already). */
   | { status: 'already'; code: string | null; typed?: true }
   | { status: 'busy' }
@@ -118,6 +122,80 @@ export interface ReserveOptions {
    * pieces here », the typed list must then go through).
    */
   typed?: boolean;
+  /**
+   * Account mode (migration 032, src/lib/whatsapp/account.ts): the number's
+   * account is found or made, and its credits decide, not the free read.
+   * `profileName`: the WhatsApp name, for an account made here.
+   */
+  account?: { profileName: string | null };
+}
+
+/** The typed lists an earlier credit left (migration 031); 0 when unknown. */
+async function typedListsLeft(db: SupabaseClient, userId: string): Promise<number> {
+  const { data, error } = await db.from('typed_list_allowances').select('lists_left').eq('user_id', userId).maybeSingle();
+  if (error) return 0;
+  const left = (data as { lists_left?: unknown } | null)?.lists_left;
+  return typeof left === 'number' ? left : 0;
+}
+
+/**
+ * Account mode: as many reads as the credits pay for, side by side (032 drops
+ * the « one read per number » index). The caps of the day stay; a sheet sent
+ * again (`details.sameSheet`, plan-answer.ts) is no failure. The account is
+ * made only once the caps let the read through.
+ */
+async function reserveForAccount(
+  db: SupabaseClient,
+  waId: string,
+  now: Date,
+  dailyCap: number,
+  options: ReserveOptions & { account: { profileName: string | null } },
+): Promise<Reservation> {
+  await purgeExpired(db, now);
+  // A read that never finished (the function was stopped) is a failure.
+  const stale = await db
+    .from(TABLE)
+    .update({ status: 'failed' })
+    .eq('wa_id', waId)
+    .eq('status', 'reading')
+    .lt('created_at', new Date(now.getTime() - STALE_READING_MS).toISOString());
+  check(stale.error, 'stale reads');
+
+  const since = new Date(now.getTime() - DAY_MS).toISOString();
+  let failuresQuery = db
+    .from(TABLE)
+    .select('id')
+    .eq('wa_id', waId)
+    .eq('status', 'failed')
+    .gte('created_at', since)
+    .is('summary->details->>sameSheet', null)
+    // Refused at the charge (an album at balance 1, plan-answer.ts): no failure,
+    // else the number stays shut a day after recharging.
+    .is('summary->details->>noCredits', null);
+  if (options.typed) failuresQuery = failuresQuery.is('summary->details->>notAList', null);
+  const failures = await failuresQuery.limit(MAX_FAILED_READS_PER_DAY);
+  check(failures.error, 'failures');
+  if ((failures.data ?? []).length >= MAX_FAILED_READS_PER_DAY) return { status: 'too_many_failures' };
+
+  const today = await db.from(TABLE).select('id').gte('created_at', since).limit(dailyCap);
+  check(today.error, 'daily count');
+  if ((today.data ?? []).length >= dailyCap) return { status: 'daily_cap' };
+
+  let account: WhatsappAccount;
+  try {
+    account = await ensureWhatsappAccount(db, waId, options.account.profileName);
+    const balance = await accountBalance(db, account.userId);
+    if (balance < 1 && !(options.typed && (await typedListsLeft(db, account.userId)) > 0)) return { status: 'no_credits' };
+  } catch (error) {
+    console.error('[whatsapp] account unavailable', error instanceof Error ? error.message : 'unknown error');
+    return { status: 'unavailable' };
+  }
+
+  const inserted = await db.from(TABLE).insert({ wa_id: waId, status: 'reading', user_id: account.userId }).select('id').single();
+  check(inserted.error, 'reserve');
+  const id = (inserted.data as { id?: unknown } | null)?.id;
+  if (typeof id !== 'string') throw new Error('[whatsapp] photo store reserve returned no id');
+  return { status: 'reserved', id, account };
 }
 
 async function reserve(db: SupabaseClient, waId: string, now: Date, dailyCap: number, options: ReserveOptions): Promise<Reservation> {
@@ -169,6 +247,7 @@ export async function reservePhotoRead(
 ): Promise<Reservation> {
   if (dailyCap <= 0) return { status: 'daily_cap' };
   try {
+    if (options.account) return await reserveForAccount(db, waId, now, dailyCap, { ...options, account: options.account });
     return await reserve(db, waId, now, dailyCap, options);
   } catch (error) {
     if (error instanceof PhotoTableMissing) return { status: 'unavailable' };
@@ -316,6 +395,10 @@ export async function latestDrawingProposal(
     .select('created_at, summary')
     .eq('wa_id', waId)
     .eq('status', 'failed')
+    // A sheet sent again (account mode, plan-answer.ts) is not the person's last word.
+    .is('summary->details->>sameSheet', null)
+    // Nor a read refused for credit: the list waiting for its « ✅ » stays.
+    .is('summary->details->>noCredits', null)
     .gte('created_at', new Date(now.getTime() - PROPOSAL_HOURS * 60 * 60 * 1000).toISOString())
     .order('created_at', { ascending: false })
     .limit(1);
@@ -338,6 +421,8 @@ export interface PlannedRead {
   typed: boolean;
   /** When the read began: a list sent soon after is merged into it (src/lib/whatsapp/follow-up.ts). */
   createdAt: Date;
+  /** The plan's summary, to send the same plan again (account mode: the same sheet sent again). */
+  summary: PhotoSummary;
 }
 
 /** A positive size on both sides, as the reads store it; null for anything else. */
@@ -384,6 +469,7 @@ export async function plannedPhotoRead(db: SupabaseClient, waId: string, now: Da
     stated: storedPanel(row.sheet),
     typed: row.summary?.typed === true,
     createdAt,
+    summary: row.summary as PhotoSummary,
   };
 }
 

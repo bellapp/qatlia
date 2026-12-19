@@ -11,6 +11,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import { PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
+import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import type { DeliverKind } from '@/lib/whatsapp/deliver';
 import { failPhotoRead, latestDrawingProposal, latestPhotoRead, reservePhotoRead } from '@/lib/whatsapp/photo-store';
 import { planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
@@ -56,16 +57,20 @@ export async function handleDrawingAnswer(input: {
   now: Date;
   deliver: (text: string, kind: DeliverKind) => Promise<boolean>;
   deliverImage?: (link: string, caption: string, kind: PhotoMessageKind, card: PlanCard) => Promise<boolean>;
+  /** Account mode (spec 2026-12-19-whatsapp-comptes): a number with plans may still confirm a new list. */
+  accounts?: boolean;
 }): Promise<'handled' | 'none'> {
   const { db, config, waId, reply, lang, now, deliver, deliverImage } = input;
+  const accounts = input.accounts === true;
 
   let proposal;
   try {
     // A typed yes answers the list only right under it: after « ✏️ بدّل » or
     // an assistant reply, « واخا » says yes to something else.
     if (reply === 'yes' && (await lastBotKind(db, waId)) !== 'drawing_proposal') return 'none';
-    // A number already served has no list to confirm: its plan exists.
-    if (await latestPhotoRead(db, waId, now)) return 'none';
+    // A number already served has no list to confirm: its plan exists. With an
+    // account, a list confirmed twice gets its plan again, uncharged (plan-answer.ts).
+    if (!accounts && (await latestPhotoRead(db, waId, now))) return 'none';
     proposal = await latestDrawingProposal(db, waId, now);
   } catch (error) {
     console.error('[whatsapp] drawing answer: lookup failed', describe(error));
@@ -80,10 +85,14 @@ export async function handleDrawingAnswer(input: {
 
   let reservation;
   try {
-    reservation = await reservePhotoRead(db, waId, now, config.photoDailyCap, { typed: true });
+    reservation = await reservePhotoRead(db, waId, now, config.photoDailyCap, { typed: true, ...(accounts ? { account: { profileName: null } } : {}) });
   } catch (error) {
     console.error('[whatsapp] drawing answer: reservation failed', describe(error));
     return 'none';
+  }
+  if (reservation.status === 'no_credits') {
+    await sayNoCredits(db, waId, lang, now, deliver);
+    return 'handled';
   }
   if (reservation.status === 'busy') return 'handled';
   if (reservation.status !== 'reserved') return 'none';
@@ -112,5 +121,6 @@ export async function handleDrawingAnswer(input: {
     deliverImage,
     fail,
     typed: true,
+    ...(reservation.account ? { account: reservation.account, waId } : {}),
   });
 }

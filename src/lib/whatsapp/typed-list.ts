@@ -20,6 +20,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import type { Lang } from '@/lib/whatsapp/copy';
+import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import { failPhotoRead, latestPhotoRead, plannedPhotoRead, reservePhotoRead, type PlannedRead, type ServedRead } from '@/lib/whatsapp/photo-store';
 import { applyFollowUp, claimFollowUp, followUpRead } from '@/lib/whatsapp/follow-up';
 import { applyUrgent, claimUrgent, urgentRead } from '@/lib/whatsapp/urgent';
@@ -48,8 +49,11 @@ export async function handleTypedList(input: {
   deliverImage?: (link: string, caption: string, kind: PhotoMessageKind, card: PlanCard) => Promise<boolean>;
   /** Less than TYPED_READ_TIMEOUT_MS when the route has less time left (a voice note already heard). */
   readTimeoutMs?: number;
+  /** Account mode (spec 2026-12-19-whatsapp-comptes): every list is planned on the account's credits, none merged. */
+  accounts?: boolean;
 }): Promise<TypedListOutcome> {
   const { db, config, waId, text, lang, now, deliver, deliverImage } = input;
+  const accounts = input.accounts === true;
   if (config.photoDailyCap <= 0) return 'fallback';
 
   // A number already served: the assistant points to the atelier, and the
@@ -60,7 +64,7 @@ export async function handleTypedList(input: {
   let open: PlannedRead | null = null;
   let urgent: ServedRead | null = null;
   try {
-    if (await latestPhotoRead(db, waId, now)) {
+    if (!accounts && (await latestPhotoRead(db, waId, now))) {
       open = await followUpRead(db, waId, now);
       if (!open) urgent = await urgentRead(db, waId, now, text);
       if (!open && !urgent) return 'fallback';
@@ -135,10 +139,14 @@ export async function handleTypedList(input: {
 
   let reservation;
   try {
-    reservation = await reservePhotoRead(db, waId, now, config.photoDailyCap, { typed: true });
+    reservation = await reservePhotoRead(db, waId, now, config.photoDailyCap, { typed: true, ...(accounts ? { account: { profileName: null } } : {}) });
   } catch (error) {
     console.error('[whatsapp] typed list reservation failed', describe(error));
     return 'fallback';
+  }
+  if (reservation.status === 'no_credits') {
+    await sayNoCredits(db, waId, lang, now, deliver);
+    return 'handled';
   }
   if (reservation.status === 'busy') return 'silent';
   if (reservation.status !== 'reserved') return 'fallback';
@@ -155,5 +163,6 @@ export async function handleTypedList(input: {
     return 'fallback';
   };
 
-  return planAndAnswer({ db, readId, read, lang, now, deliver, deliverImage, fail, typed: true });
+  const account = reservation.account;
+  return planAndAnswer({ db, readId, read, lang, now, deliver, deliverImage, fail, typed: true, ...(account ? { account, waId } : {}) });
 }

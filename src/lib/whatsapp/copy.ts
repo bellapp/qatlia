@@ -430,6 +430,29 @@ export const PRICING_TRY: Record<Lang, string> = {
 };
 
 /**
+ * Texts of the WhatsApp accounts (spec 2026-12-19-whatsapp-comptes): the
+ * balance under each plan, the free credits of a new account, and the empty
+ * balance. Only the balance, never what an action costs. `noCredits` sends to
+ * the advisor until the payment in the bot (PR 2) replaces it.
+ */
+export const ACCOUNT_COPY: {
+  balance: (lang: Lang, credits: number) => string;
+  created: Record<Lang, string>;
+  noCredits: Record<Lang, string>;
+} = {
+  balance: (lang, credits) =>
+    lang === 'ar' ? `💳 بقا ليك ⁦${credits}⁩ رصيد.` : `💳 Il vous reste ${credits} crédit${credits === 1 ? '' : 's'}.`,
+  created: {
+    ar: `🎁 درنا ليك حساب فيه ${SIGNUP_FREE_CREDITS} رصيد مجانا.`,
+    fr: `🎁 Votre compte QatliA est créé, avec ${SIGNUP_FREE_CREDITS} crédits offerts.`,
+  },
+  noCredits: {
+    ar: `سالا الرصيد ديالك 🙏 باش تزيد الرصيد، كتب للمستشار ديالنا:\n👉 ${SUPPORT_URL}`,
+    fr: `Votre solde est épuisé 🙏 Pour recharger vos crédits, écrivez à notre conseiller :\n👉 ${SUPPORT_URL}`,
+  },
+};
+
+/**
  * Texts of the photo reading (plan 2026-11-19): the bot reads a photographed
  * cut list once per number. The result itself is built in photo-summary.ts.
  */

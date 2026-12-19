@@ -655,3 +655,51 @@ test('the assistant knows the piece list proposed from a drawing', () => {
   assert.match(prompt, /les 2 côtés, le dessus et le dessous/);
   assert.match(PHOTO_READING_NOTE, /une liste de pièces proposée à valider/);
 });
+
+// Account mode (spec 2026-12-19-whatsapp-comptes): each number has its own
+// account, every sheet sent here is read on its رصيد. The prompt's « once per
+// number », « the atelier for the next sheet » and « buy on the site » no
+// longer hold; the balance is the number's, said even without a recent read.
+test('account mode: more sheets go here, the balance is known, recharging goes to the advisor', async () => {
+  const f = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(f, { handoffMode: 'redirect', account: { balance: 17 } });
+  const note = f.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
+  assert.match(note, /MODE COMPTE/);
+  assert.match(note, /17 رصيد/);
+  assert.match(note, /plus de limite d'une fiche par numéro/);
+  assert.match(note, /chaque photo lue compte 1 رصيد/);
+  assert.match(note, /N'annonce jamais ce que coûte une fiche/);
+  assert.match(note, /recharger.*handoff true/s);
+  assert.match(note, /ne donne pas le lien des crédits du site/);
+  assert.doesNotMatch(note, /qatlia\.ma\/w\//);
+});
+
+test('account mode at zero: no more sheet is read until recharged, handoff true', async () => {
+  const f = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(f, { handoffMode: 'redirect', account: { balance: 0 } });
+  const note = f.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
+  assert.match(note, /solde est à zéro/);
+  assert.match(note, /ne demande ni photo ni mesures/);
+  assert.match(note, /handoff à true/);
+});
+
+test('account mode, balance unknown: the rules without a number', async () => {
+  const f = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(f, { handoffMode: 'redirect', account: { balance: null } });
+  const note = f.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
+  assert.match(note, /MODE COMPTE/);
+  assert.doesNotMatch(note, /Son solde/);
+  assert.doesNotMatch(note, /solde est à zéro/);
+});
+
+test('account mode after a read: other sheets are sent here, never to the atelier', async () => {
+  const f = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false}'));
+  await ask(f, { handoffMode: 'redirect', photoRead: { pieceCount: 12, link: 'https://qatlia.ma/w/k7m2qx9dab' }, account: { balance: 5 } });
+  const note = f.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
+  assert.match(note, /12 pièces/);
+  assert.doesNotMatch(note, /ne fera pas d'autre plan ici/);
+  assert.ok(!note.includes(ATELIER_LINK));
+  assert.match(note, /d'autres fiches ici/);
+  // The panel change stays a WhatsApp thing.
+  assert.match(note, /244x122/);
+});

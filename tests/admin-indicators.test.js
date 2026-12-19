@@ -178,6 +178,8 @@ test('dailyTotals additionne inscrits, analyses, images, crédits et débitages'
 test('sourceLabel : un compte sans étiquette est « Sans provenance », une source inconnue garde son nom', () => {
   assert.equal(sourceLabel(''), 'Sans provenance');
   assert.equal(sourceLabel('whatsapp'), 'WhatsApp');
+  // Accounts the bot opens itself (spec 2026-12-19-whatsapp-comptes), apart from the site's sign-ups.
+  assert.equal(sourceLabel('whatsapp_bot'), 'Compte créé par le bot WhatsApp');
   assert.equal(sourceLabel('google'), 'Google');
   assert.equal(sourceLabel('salon-casa'), 'salon-casa');
   assert.equal(sourceLabel('constructor'), 'constructor');

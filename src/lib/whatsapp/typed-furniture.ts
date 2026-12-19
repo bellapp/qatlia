@@ -146,13 +146,19 @@ export async function handleTypedFurniture(input: {
   now: Date;
   /** Sends the list with « ✅ / ✏️ » as a 'drawing_proposal' (lastBotKind); false when it could not go out. */
   deliverChoice: (text: string, buttons: readonly MenuButton[]) => Promise<boolean>;
+  /**
+   * Account mode (spec 2026-12-19-whatsapp-comptes): a number with plans gets
+   * the list too. No credit left: 'fallback', the assistant answers with the balance.
+   */
+  accounts?: boolean;
 }): Promise<TypedFurnitureOutcome> {
   const { db, config, waId, size, lang, now, deliverChoice } = input;
+  const accounts = input.accounts === true;
   if (config.photoDailyCap <= 0) return 'fallback';
 
   // A number already served gets the usual answer (the atelier), never a new list.
   try {
-    if (await latestPhotoRead(db, waId, now)) return 'fallback';
+    if (!accounts && (await latestPhotoRead(db, waId, now))) return 'fallback';
   } catch (error) {
     console.error('[whatsapp] typed furniture: latest read lookup failed', describe(error));
     return 'fallback';
@@ -168,7 +174,7 @@ export async function handleTypedFurniture(input: {
   // « ✅ » then takes it as the number's one free read (drawing-answer.ts).
   let reservation;
   try {
-    reservation = await reservePhotoRead(db, waId, now, config.photoDailyCap, { typed: true });
+    reservation = await reservePhotoRead(db, waId, now, config.photoDailyCap, { typed: true, ...(accounts ? { account: { profileName: null } } : {}) });
   } catch (error) {
     console.error('[whatsapp] typed furniture reservation failed', describe(error));
     return 'fallback';

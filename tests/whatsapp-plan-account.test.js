@@ -1,0 +1,178 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadTsModule } = require('./helpers/load-ts-module');
+const { createFakeSupabase } = require('./helpers/fake-supabase');
+
+// The plan of an account's sheet (spec 2026-12-19-whatsapp-comptes): charged
+// before it goes out (1 crédit per photo, cover_plan_list for typed lists),
+// sent with the balance, saved as a project. The same sheet sent again gets
+// its plan again, for nothing.
+
+const { planAndAnswer } = loadTsModule('src/lib/whatsapp/plan-answer.ts');
+const { ACCOUNT_COPY } = loadTsModule('src/lib/whatsapp/copy.ts');
+
+const WA = '212600000001';
+const NOW = new Date('2026-12-19T09:51:30Z');
+const PIECES = [
+  { name: '', height: 72, width: 56, quantity: 2 },
+  { name: '', height: 56, width: 54, quantity: 1 },
+];
+const ACCOUNT = { userId: 'u1', created: false };
+const has = (call, op, ...args) => call.ops.some(([o, a]) => o === op && args.every((arg, i) => JSON.stringify(a[i]) === JSON.stringify(arg)));
+
+function setup({ previous = null, credits = 19, charge = { success: true, charged: 1, balance: 19 }, cover = null } = {}) {
+  const fake = createFakeSupabase();
+  fake.state.tables.whatsapp_photo_reads = (call) => (has(call, 'eq', 'status', 'ok') && has(call, 'select') ? (previous ? [previous] : []) : null);
+  fake.state.tables.profiles = [{ credits }];
+  fake.state.tables.projects = [{ id: 'p1' }];
+  fake.state.rpcResult = (name) => {
+    if (name === 'whatsapp_charge_read') return { data: charge, error: null };
+    if (name === 'cover_plan_list') return { data: cover ?? { success: true, charged: 1, list_id: null, lists_left: 4, balance: credits }, error: null };
+    return { data: null, error: null };
+  };
+  const sent = [];
+  const cards = [];
+  const input = {
+    db: fake.client,
+    readId: 'r1',
+    waId: WA,
+    account: ACCOUNT,
+    read: { pieces: PIECES, sheet: null },
+    lang: 'ar',
+    now: NOW,
+    deliver: async (text, kind) => {
+      sent.push({ text, kind });
+      return true;
+    },
+    deliverImage: async (link, caption, kind, card) => {
+      cards.push(card);
+      return true;
+    },
+    fail: async (reason, text) => {
+      sent.push({ failed: reason, text });
+      return 'failed';
+    },
+  };
+  return { fake, input, sent, cards };
+}
+
+const completed = (fake) => fake.ops('whatsapp_photo_reads', 'update').map(([row]) => row).filter((row) => row.status === 'ok');
+const failedRows = (fake) => fake.ops('whatsapp_photo_reads', 'update').map(([row]) => row).filter((row) => row.status === 'failed');
+
+test('a photo: one crédit taken for this read, then the plan with the balance', async () => {
+  const { fake, input, cards } = setup();
+  assert.equal(await planAndAnswer(input), 'handled');
+  const charge = fake.state.rpcCalls.find((c) => c.name === 'whatsapp_charge_read');
+  assert.deepEqual(charge.args, { p_user_id: 'u1', p_read_id: 'r1' });
+  assert.equal(completed(fake).length, 1);
+  assert.equal(cards.length, 1);
+  assert.ok(cards[0].body.endsWith(ACCOUNT_COPY.balance('ar', 19)), cards[0].body);
+  assert.ok(!cards[0].body.includes(ACCOUNT_COPY.created.ar));
+});
+
+test('the balance goes in the text answer too, when the picture cannot go out', async () => {
+  const { input, sent } = setup();
+  input.deliverImage = async () => false;
+  await planAndAnswer(input);
+  const plan = sent.find((s) => s.kind === 'photo_result');
+  assert.ok(plan.text.endsWith(ACCOUNT_COPY.balance('ar', 19)));
+});
+
+test('a new account: its free credits said once, on its first plan', async () => {
+  const { input, cards } = setup();
+  input.account = { userId: 'u1', created: true };
+  await planAndAnswer(input);
+  assert.ok(cards[0].body.endsWith(`${ACCOUNT_COPY.created.ar}\n${ACCOUNT_COPY.balance('ar', 19)}`));
+});
+
+test('the sheet is saved as a project of the account, after the plan went out', async () => {
+  const { fake, input } = setup();
+  await planAndAnswer(input);
+  const [row] = fake.ops('projects', 'insert')[0];
+  assert.equal(row.user_id, 'u1');
+  assert.equal(row.options_json.source, 'whatsapp');
+});
+
+test('typed measures: the typed lists of the credit, as on the site', async () => {
+  const { fake, input } = setup();
+  input.typed = true;
+  assert.equal(await planAndAnswer(input), 'handled');
+  assert.ok(!fake.state.rpcCalls.some((c) => c.name === 'whatsapp_charge_read'));
+  const cover = fake.state.rpcCalls.find((c) => c.name === 'cover_plan_list');
+  assert.deepEqual(cover.args, { p_user_id: 'u1', p_keys: ['54x56', '56x72'], p_only_if_covered: false });
+});
+
+// Five photos at once with one crédit left: the reservations all saw 1.
+test('no crédit left when the charge comes: no plan, the read freed, the person told', async () => {
+  const { fake, input, sent, cards } = setup({ charge: { success: false, error: 'INSUFFICIENT_CREDITS', balance: 0 } });
+  assert.equal(await planAndAnswer(input), 'handled');
+  assert.equal(cards.length, 0);
+  assert.equal(completed(fake).length, 0);
+  assert.equal(failedRows(fake).length, 1);
+  assert.deepEqual(sent, [{ text: ACCOUNT_COPY.noCredits.ar, kind: 'no_credits' }]);
+  assert.ok(!fake.state.fromCalls.some((c) => c.table === 'projects'));
+});
+
+// The other photos of that album: the « recharge » text went out with the
+// first one (no-credits.ts), its claim is taken.
+test('no crédit left, the « recharge » text already claimed for this window: nothing more sent', async () => {
+  const { fake, input, sent } = setup({ charge: { success: false, error: 'INSUFFICIENT_CREDITS', balance: 0 } });
+  fake.state.tableErrors.whatsapp_messages = (call) =>
+    call.ops.some(([op, args]) => op === 'insert' && args[0].kind === 'no_credits_claim') ? { code: '23505', message: 'duplicate key' } : null;
+  assert.equal(await planAndAnswer(input), 'handled');
+  assert.deepEqual(sent, []);
+  assert.equal(failedRows(fake).length, 1);
+});
+
+test('the same sheet as the last plan: that plan again, no crédit, no new project', async () => {
+  const previous = {
+    id: 'r0',
+    code: 'oldcode234',
+    expires_at: new Date(NOW.getTime() + 60_000).toISOString(),
+    created_at: NOW.toISOString(),
+    // Another order: the same sheet.
+    pieces: [PIECES[1], PIECES[0]],
+    sheet: null,
+    summary: { pieceCount: 3, lineCount: 2, sheetsUsed: 1, wastePercent: 80, sheet: { height: 278, width: 208 }, unplaced: 0 },
+  };
+  const { fake, input, cards } = setup({ previous });
+  assert.equal(await planAndAnswer(input), 'handled');
+  assert.equal(fake.state.rpcCalls.filter((c) => c.name !== 'auth.getUserById').length, 0);
+  assert.equal(completed(fake).length, 0);
+  const [failed] = failedRows(fake);
+  assert.equal(failed.summary.details.sameSheet, 'oldcode234');
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].url.endsWith('/oldcode234'), true);
+  assert.ok(cards[0].body.endsWith(ACCOUNT_COPY.balance('ar', 19)));
+  assert.ok(!fake.state.fromCalls.some((c) => c.table === 'projects'));
+});
+
+test('a sheet that differs by one quantity is another sheet', async () => {
+  const previous = {
+    id: 'r0',
+    code: 'oldcode234',
+    expires_at: new Date(NOW.getTime() + 60_000).toISOString(),
+    pieces: [PIECES[0], { ...PIECES[1], quantity: 2 }],
+    summary: { pieceCount: 4, sheet: { height: 278, width: 208 } },
+  };
+  const { fake, input } = setup({ previous });
+  await planAndAnswer(input);
+  assert.ok(fake.state.rpcCalls.some((c) => c.name === 'whatsapp_charge_read'));
+});
+
+test('a list that cannot be planned: nothing charged', async () => {
+  const { fake, input, sent } = setup();
+  input.read = { pieces: [{ name: '', height: 0, width: 0, quantity: 1 }], sheet: null };
+  assert.equal(await planAndAnswer(input), 'failed');
+  assert.equal(fake.state.rpcCalls.length, 0);
+  assert.equal(sent[0].failed, 'no usable line');
+});
+
+test('without an account (before migration 032): no charge, no project, no balance', async () => {
+  const { fake, input, cards } = setup();
+  delete input.account;
+  await planAndAnswer(input);
+  assert.equal(fake.state.rpcCalls.length, 0);
+  assert.ok(!fake.state.fromCalls.some((c) => c.table === 'projects'));
+  assert.ok(!cards[0].body.includes('💳'));
+});

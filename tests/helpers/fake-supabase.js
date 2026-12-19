@@ -72,6 +72,12 @@ function createFakeSupabase() {
           if (state.authError) return { data: { user: null }, error: state.authError };
           return { data: { user: state.authUser && state.authUser.id === id ? state.authUser : null }, error: null };
         },
+        // `state.createdUser` is the user it returns; `state.createUserError` makes it fail.
+        createUser: async (attributes) => {
+          state.rpcCalls.push({ name: 'auth.createUser', args: attributes });
+          if (state.createUserError) return { data: { user: null }, error: state.createUserError };
+          return { data: { user: state.createdUser ?? { id: 'created-user' } }, error: null };
+        },
         deleteUser: async (id) => {
           state.rpcCalls.push({ name: 'auth.deleteUser', args: { id } });
           if (state.deleteError) return { data: { user: null }, error: state.deleteError };

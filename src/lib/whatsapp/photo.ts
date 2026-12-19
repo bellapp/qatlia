@@ -32,6 +32,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import type { InboundEvent } from '@/lib/whatsapp/payload';
 import { DRAWING_BUTTONS, PHOTO_COPY, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
+import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import { failPhotoRead, latestPhotoRead, plannedPhotoRead, reservePhotoRead, servedRead, type PlannedRead, type Reservation, type ServedRead } from '@/lib/whatsapp/photo-store';
 import { MAX_FOLLOW_UPS, applyFollowUp, claimFollowUp, followUpRead } from '@/lib/whatsapp/follow-up';
 import { MAX_URGENT_TRIES, applyUrgent, claimUrgent, markRefusedPhoto, urgentRead } from '@/lib/whatsapp/urgent';
@@ -235,26 +236,46 @@ export async function handlePhoto(input: {
   clock?: () => number;
   /** Waits for the read of another photo of this number (read-wait.ts); tests answer at once. */
   waitForRead?: (db: SupabaseClient, waId: string, receivedAt: Date) => Promise<ReadWait>;
+  /**
+   * Account mode (migration 032, spec 2026-12-19-whatsapp-comptes): each
+   * photo is read and charged to the number's account. No « already read »,
+   * no photo after the plan merged into it, no urgent exception.
+   */
+  accounts?: boolean;
 }): Promise<PhotoOutcome> {
   const { db, config, event, lang, now, deliver, deliverImage } = input;
   const retry = input.retry === true;
+  const accounts = input.accounts === true;
   const clock = input.clock ?? Date.now;
   const started = clock();
   if (!event.mediaId) return 'hint';
   const mediaId = event.mediaId;
   // The bot's own example sent back as it is: no read, the free read stays theirs.
   if (!retry && isExampleSheetMedia(event.mediaSha256)) {
-    await deliverSafely(deliver, await exampleAnswer(db, event.waId, lang, now));
+    await deliverSafely(deliver, accounts ? PHOTO_COPY.example[lang] : await exampleAnswer(db, event.waId, lang, now));
     return 'handled';
   }
 
   let reservation: Reservation;
   try {
-    reservation = await reservePhotoRead(db, event.waId, now, config.photoDailyCap);
+    reservation = await reservePhotoRead(
+      db,
+      event.waId,
+      now,
+      config.photoDailyCap,
+      accounts ? { account: { profileName: event.profileName ?? null } } : {},
+    );
   } catch (error) {
     console.error('[whatsapp] photo reservation failed', describe(error));
     if (!retry) return 'hint';
     reservation = { status: 'unavailable' };
+  }
+
+  // No credit left: said even after « je la relis », never « type your pieces »;
+  // once for photos sent together (no-credits.ts).
+  if (reservation.status === 'no_credits') {
+    await sayNoCredits(db, event.waId, lang, now, deliver);
+    return 'handled';
   }
 
   // A photo sent soon after the plan, merged into it (follow-up.ts). Never
@@ -469,7 +490,18 @@ export async function handlePhoto(input: {
   const typed = await typedPanel(db, event.waId, input.photosSince ?? now, input.askPanel);
   if (typed) read = { ...read, sheet: typed };
 
-  const outcome = await planAndAnswer({ db, readId, read, lang, now, deliver, deliverImage, fail });
+  const account = reservation.account;
+  const outcome = await planAndAnswer({
+    db,
+    readId,
+    read,
+    lang,
+    now,
+    deliver,
+    deliverImage,
+    fail,
+    ...(account ? { account, waId: event.waId } : {}),
+  });
   if (!failed) await sayOthersWaiting(db, event.waId, lang, now, input.photosSince ?? now, deliver);
   return outcome;
 }

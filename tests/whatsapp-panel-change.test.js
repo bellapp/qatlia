@@ -22,6 +22,7 @@ function reset() {
     delivered: [],
     images: [],
     imageResult: true,
+    projectUpdates: [],
   });
 }
 reset();
@@ -38,6 +39,12 @@ stubModule('@/lib/whatsapp/photo-store', {
   },
   completePhotoRead: async () => {},
   newPhotoCode: () => 'n3wcode789',
+});
+// The account's project follows the new panel (spec 2026-12-19-whatsapp-comptes).
+stubModule('@/lib/whatsapp/project', {
+  updateWhatsappProjectPanel: async (db, readId, plan) => {
+    state.projectUpdates.push({ readId, ...plan });
+  },
 });
 
 const { handlePanelChange, panelSizeInMessage } = loadTsModule('src/lib/whatsapp/panel-change.ts');
@@ -135,6 +142,15 @@ test('a panel typed after the plan: the same pieces planned on it, a new link, t
   // The panel is the person's own: no « type your panel » invitation again.
   assert.doesNotMatch(card.body, /كتبو ليا/);
   assert.equal(state.delivered.length, 0);
+  // The project of the read (an account's) takes the new panel and link; no new project, no charge.
+  assert.deepEqual(state.projectUpdates, [{ readId: 'r1', pieces: PIECES, sheet: { height: 280, width: 122 }, code: 'n3wcode789' }]);
+});
+
+test('a re-plan that changed nothing (the read changed meanwhile) leaves the project alone', async () => {
+  reset();
+  state.replanResult = false;
+  await run('الوحات ديال 280 على122');
+  assert.equal(state.projectUpdates.length, 0);
 });
 
 test('the card cannot go out: the text answer with the new link', async () => {
