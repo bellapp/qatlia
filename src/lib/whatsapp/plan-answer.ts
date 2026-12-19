@@ -7,8 +7,18 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
-import { completePhotoRead, newPhotoCode, type PhotoSummary } from '@/lib/whatsapp/photo-store';
+import { ACCOUNT_COPY, PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
+import {
+  completePhotoRead,
+  failPhotoRead,
+  newPhotoCode,
+  plannedPhotoRead,
+  type PhotoSummary,
+  type PlannedRead,
+} from '@/lib/whatsapp/photo-store';
+import { accountBalance, type WhatsappAccount } from '@/lib/whatsapp/account';
+import { createWhatsappProject } from '@/lib/whatsapp/project';
+import { coverPlanList, pieceKeys } from '@/lib/billing/plan-list';
 import type { ReadPiece, ReadSheet } from '@/lib/vision/read-cut-list';
 import {
   BOT_PLAN_MAX_PIECES,
@@ -25,7 +35,8 @@ import {
 import { planImageUrl } from '@/lib/whatsapp/plan-image';
 import type { PlanCard } from '@/lib/whatsapp/send';
 
-export type PhotoMessageKind = 'photo_reading' | 'photo_result' | 'photo_already' | 'photo_failed';
+/** `no_credits`: the account's balance is empty (ACCOUNT_COPY.noCredits). */
+export type PhotoMessageKind = 'photo_reading' | 'photo_result' | 'photo_already' | 'photo_failed' | 'no_credits';
 
 /**
  * Above this many pieces (quantities expanded) the bot does not take the list:
@@ -35,6 +46,73 @@ export type PhotoMessageKind = 'photo_reading' | 'photo_result' | 'photo_already
 export const MAX_BOT_PIECES = 900;
 
 const describe = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error');
+
+/** A list's identity for « the same sheet sent again »: its lines, in any order; the names left out. */
+function sheetKey(pieces: ReadPiece[]): string {
+  return pieces
+    .map((p) => `${p.height}x${p.width}x${p.quantity}`)
+    .sort()
+    .join('|');
+}
+
+/** The number's last plan when this list is that same sheet again; null otherwise, or when unknown. */
+async function sameSheetAgain(db: SupabaseClient, waId: string, now: Date, pieces: ReadPiece[]): Promise<PlannedRead | null> {
+  try {
+    const last = await plannedPhotoRead(db, waId, now);
+    return last && last.summary && sheetKey(last.pieces) === sheetKey(pieces) ? last : null;
+  } catch (error) {
+    console.error('[whatsapp] same sheet lookup failed', describe(error));
+    return null;
+  }
+}
+
+/** The account's balance, or null when it cannot be read (the line is then left out). */
+async function balanceOrNull(db: SupabaseClient, userId: string): Promise<number | null> {
+  try {
+    return await accountBalance(db, userId);
+  } catch (error) {
+    console.error('[whatsapp] balance lookup failed', describe(error));
+    return null;
+  }
+}
+
+/** The lines under an account's plan: its free credits when just made, and the balance. */
+function accountLines(lang: Lang, account: WhatsappAccount, balance: number | null): string[] {
+  return [...(account.created ? [ACCOUNT_COPY.created[lang]] : []), ...(balance === null ? [] : [ACCOUNT_COPY.balance(lang, balance)])];
+}
+
+/** The plan's text, caption and card, each with these lines at the end. */
+export function withAccountLines(messages: PlanMessages, lines: string[]): PlanMessages {
+  if (lines.length === 0) return messages;
+  const tail = `\n${lines.join('\n')}`;
+  return {
+    ...messages,
+    text: `${messages.text}${tail}`,
+    caption: `${messages.caption}${tail}`,
+    card: { ...messages.card, body: `${messages.card.body}${tail}` },
+  };
+}
+
+/**
+ * Takes what this read costs: 1 crédit for a photo (whatsapp_charge_read, once
+ * per read), the typed lists of a credit for measures typed here or a
+ * drawing's list (cover_plan_list, as on the site). 'insufficient' when the
+ * credits ran out since the reservation (photos sent together). Throws when
+ * the ledger cannot say.
+ */
+async function chargeRead(db: SupabaseClient, userId: string, readId: string, pieces: ReadPiece[], typed: boolean): Promise<'charged' | 'insufficient'> {
+  if (typed) {
+    const cover = await coverPlanList(db, userId, pieceKeys(pieces), false);
+    if (!cover) throw new Error('typed list not covered');
+    return cover.status === 'insufficient' ? 'insufficient' : 'charged';
+  }
+  const { data, error } = await db.rpc('whatsapp_charge_read', { p_user_id: userId, p_read_id: readId });
+  if (error) throw new Error(`charge failed (${error.code ?? 'no code'})`);
+  const row = (data ?? {}) as { success?: unknown; error?: unknown };
+  if (row.success === true) return 'charged';
+  if (row.error === 'INSUFFICIENT_CREDITS') return 'insufficient';
+  throw new Error(`charge refused (${String(row.error)})`);
+}
 
 export async function planAndAnswer<Failed>(input: {
   db: SupabaseClient;
@@ -49,10 +127,19 @@ export async function planAndAnswer<Failed>(input: {
   fail: (reason: string, text?: string) => Promise<Failed>;
   /** Measurements typed here, not a photo: stored as such (PHOTO_COPY.already). */
   typed?: boolean;
+  /**
+   * Account mode (spec 2026-12-19-whatsapp-comptes): the account the read was
+   * reserved for. The plan is charged before it goes out, carries the
+   * balance, and becomes a project. Needs `waId`.
+   */
+  account?: WhatsappAccount;
+  waId?: string;
 }): Promise<Failed | 'handled'> {
   const { db, readId, read, lang, now, deliver, deliverImage, fail } = input;
+  const account = input.account && input.waId ? input.account : null;
 
   let result: PlanMessages;
+  let saved: { pieces: ReadPiece[]; sheet: ReadSheet; code: string } | null = null;
   try {
     // The reader's numbers are not trusted blindly: no line without a usable
     // size, no panel outside a plausible range, no plan too big for the budget.
@@ -69,9 +156,33 @@ export async function planAndAnswer<Failed>(input: {
     const planSummary = planned ? summarizeCutList(pieces, sheet) : listSummary(pieces, sheet);
     if (planned && planSummary.sheetsUsed === 0) return await fail('nothing fits the panel');
     const summary: PhotoSummary = input.typed ? { ...planSummary, typed: true } : planSummary;
+
+    if (account && input.waId) {
+      // The same sheet sent again: its plan again, for nothing. The read is
+      // marked so it counts as no failure (photo-store.ts).
+      const same = await sameSheetAgain(db, input.waId, now, pieces);
+      if (same) {
+        await failPhotoRead(db, readId, { reason: 'same sheet', ms: 0, details: { sameSheet: same.code } });
+        const samePlanned = same.pieces.reduce((sum, p) => sum + p.quantity, 0) <= BOT_PLAN_MAX_PIECES;
+        const lines = accountLines(lang, account, await balanceOrNull(db, account.userId));
+        await sendPlan(withAccountLines(planMessages(lang, same.summary, same.pieces, same.code, samePlanned), lines), deliver, deliverImage);
+        return 'handled';
+      }
+      // Only a plan is charged: a list too big for the bot is planned in the atelier.
+      if (planned && (await chargeRead(db, account.userId, readId, pieces, input.typed === true)) === 'insufficient') {
+        await failPhotoRead(db, readId, { reason: 'no credits', ms: 0, details: { noCredits: true } });
+        await deliver(ACCOUNT_COPY.noCredits[lang], 'no_credits');
+        return 'handled';
+      }
+    }
+
     const code = newPhotoCode();
     await completePhotoRead(db, readId, { code, pieces, sheet, summary, now });
     result = planMessages(lang, summary, pieces, code, planned);
+    if (account) {
+      result = withAccountLines(result, accountLines(lang, account, await balanceOrNull(db, account.userId)));
+      if (planned) saved = { pieces, sheet: summary.sheet, code };
+    }
   } catch (error) {
     console.error('[whatsapp] plan answer threw', describe(error));
     return await fail('plan threw', PHOTO_COPY.ourFault[lang]);
@@ -79,6 +190,8 @@ export async function planAndAnswer<Failed>(input: {
 
   // The read is stored and the number served: a failing send is logged, never undone.
   await sendPlan(result, deliver, deliverImage);
+  // The account's history in the app; never in the way of the answer.
+  if (account && saved) await createWhatsappProject(db, { userId: account.userId, readId, now, ...saved });
   return 'handled';
 }
 
