@@ -49,6 +49,13 @@ test('a list too long to plan here says its edge total too', () => {
   assert.equal(bigListText('fr', summary, LINK).split('\n')[1], FR_LINE);
 });
 
+// compteabdessadek, 18/12/2026: « ما فهمتش شنو هي ورشة ». The site is « الموقع ».
+test('a list too long to plan here sends to « الموقع », never « الورشة »', () => {
+  const text = bigListText('ar', listSummary(EDGED, null), LINK);
+  assert.doesNotMatch(text, /الورشة/);
+  assert.match(text, /فالموقع/);
+});
+
 test('no edge on the sheet: no edge line, never « 0 m »', () => {
   const summary = summarizeCutList(PLAIN, null);
   const big = listSummary(PLAIN, null);

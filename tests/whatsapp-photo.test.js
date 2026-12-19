@@ -257,7 +257,7 @@ test('a failing lookup of the other photos never undoes the plan', async () => {
 });
 
 test('the other-photos text: one photo read, the others in the atelier, never "send it again"', () => {
-  assert.match(PHOTO_COPY.others.ar, /الورشة|فالورشة/);
+  assert.match(PHOTO_COPY.others.ar, /فالموقع/);
   assert.match(PHOTO_COPY.others.fr, /atelier/);
   assert.doesNotMatch(PHOTO_COPY.others.ar, /عاود|سكان|الأولى/);
   assert.doesNotMatch(PHOTO_COPY.others.fr, /renvoyez|première/i);

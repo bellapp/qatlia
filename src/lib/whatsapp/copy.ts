@@ -51,6 +51,21 @@ export const SITE_LINKS: Record<Lang, string> = {
 export const ATELIER_LINK = 'https://qatlia.ma/wa/atelier';
 
 /**
+ * What a list sent after the free read does next, before ATELIER_LINK: in
+ * darija the site is « الموقع » (compteabdessadek, 18/12/2026: « ما فهمتش شنو
+ * هي ورشة »), the same photo works there as here, and the first tries are
+ * free: « رصيد » as in the pricing message (PR #207), never a cost per sheet.
+ * French: `SITE_NEXT.fr` follows « Vos autres listes de pièces, », `SITE_VIA_FR`
+ * follows « Pour revoir son plan, ou pour vos autres listes de pièces, ».
+ */
+const FREE_FR = `Créez votre compte, avec ${SIGNUP_FREE_CREDITS} essais gratuits :`;
+const SITE_NEXT: Record<Lang, string> = {
+  ar: `لائحة البياسات الأخرى، صوّرها فالموقع بحال هنا، ولا كتبها. دير حساب، وعندك ${SIGNUP_FREE_CREDITS} رصيد مجانا:`,
+  fr: `en photo ou tapées, se font sur le site, comme ici. ${FREE_FR}`,
+};
+const SITE_VIA_FR = `en photo ou tapées, passez par le site : ça marche comme ici. ${FREE_FR}`;
+
+/**
  * The purchase page. It opens in the browser even when the Play Store app is
  * installed (the app takes neither /wa nor /credits), and the app has no
  * purchase page.
@@ -496,7 +511,7 @@ export const PHOTO_COPY: {
   // عصام أمير, 17/12/2026: his client with him, his second sheet sent to the atelier.
   urgent: {
     fr: `🤝 Une fiche de plus, faite ici pour vous aider. Les prochaines se font dans l'atelier.`,
-    ar: `🤝 ورقة زايدة حسبتها ليك هنا باش نعاونك. الأوراق الجايين كيتحسبو فالورشة.`,
+    ar: `🤝 ورقة زايدة حسبتها ليك هنا باش نعاونك. الأوراق الجايين كيتحسبو فالموقع.`,
   },
   // ,🤷 and Brahim, 15-16/12/2026: the sheet corrected, or its rest, sent minutes
   // after the plan. « القياسات », for a photo as for measures typed.
@@ -592,7 +607,7 @@ Exemple : 60x40x2`,
   },
   others: {
     fr: `📄 Vous avez envoyé plusieurs photos : ce plan est celui d'une seule photo. Les autres se lisent dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`,
-    ar: `📄 صيفطتي كتر من تصويرة: هاد المخطط ديال تصويرة وحدة. الأخرين صوّرهم فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`,
+    ar: `📄 صيفطتي كتر من تصويرة: هاد المخطط ديال تصويرة وحدة. الأخرين صوّرهم فالموقع، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`,
   },
   // رشيد, 03/12/2026: the same sheet sent again 12 days later, its link
   // expired, got « the other sheets »: without the link, it may be the same one.
@@ -601,39 +616,42 @@ Exemple : 60x40x2`,
   // takes lists of pieces, photographed or typed.
   // 08/12/2026: measurements typed here, then a photo got « الورقة الأولى
   // ديالك تقرات », though no sheet had been sent.
+  // compteabdessadek and Islam, 18/12/2026: a second list, told « صوّرها ولا
+  // كتبها فالورشة ». « ما فهمتش شنو هي ورشة »: the site is « الموقع », the
+  // same photo works there as here, and the first tries are free (owner, 19/12).
   already: (lang, link, typed = false) => {
     if (typed) {
       if (lang === 'ar') {
         return link
-          ? `القياسات ديالك تحسبو 👉 ${link}\nلائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`
-          : `القياسات ديالك تحسبو من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا لائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
+          ? `القياسات ديالك تحسبو 👉 ${link}\n${SITE_NEXT.ar}\n👉 ${ATELIER_LINK}`
+          : `القياسات ديالك تحسبو من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا ${SITE_NEXT.ar}\n👉 ${ATELIER_LINK}`;
       }
       return link
-        ? `Vos mesures sont déjà calculées 👉 ${link}\nVos autres listes de pièces, en photo ou tapées, se font dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`
-        : `Vos mesures ont déjà été calculées 👍 Pour revoir leur plan, ou pour vos autres listes de pièces, en photo ou tapées, passez par l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
+        ? `Vos mesures sont déjà calculées 👉 ${link}\nVos autres listes de pièces, ${SITE_NEXT.fr}\n👉 ${ATELIER_LINK}`
+        : `Vos mesures ont déjà été calculées 👍 Pour revoir leur plan, ou pour vos autres listes de pièces, ${SITE_VIA_FR}\n👉 ${ATELIER_LINK}`;
     }
     // Morad Drissi, Salam, mohamex, الحمدلله (14/12/2026): new sheets, told
     // « الورقة ديالك تقرات من قبل » as if the same one came back. Only the
     // first sheet was read: the text says that, link or not.
     if (lang === 'ar') {
       if (!link) {
-        return `الورقة الأولى ديالك تقرات من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا لائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
+        return `الورقة الأولى ديالك تقرات من قبل 👍 باش تشوف المخطط ديالها من جديد، ولا ${SITE_NEXT.ar}\n👉 ${ATELIER_LINK}`;
       }
-      return `الورقة الأولى ديالك تقرات 👉 ${link}\nلائحة البياسات الأخرى، صوّرها ولا كتبها فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`;
+      return `الورقة الأولى ديالك تقرات 👉 ${link}\n${SITE_NEXT.ar}\n👉 ${ATELIER_LINK}`;
     }
     if (!link) {
-      return `Votre première fiche a déjà été lue 👍 Pour revoir son plan, ou pour vos autres listes de pièces, en photo ou tapées, passez par l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
+      return `Votre première fiche a déjà été lue 👍 Pour revoir son plan, ou pour vos autres listes de pièces, ${SITE_VIA_FR}\n👉 ${ATELIER_LINK}`;
     }
-    return `Votre première fiche est déjà lue 👉 ${link}\nVos autres listes de pièces, en photo ou tapées, se font dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`;
+    return `Votre première fiche est déjà lue 👉 ${link}\nVos autres listes de pièces, ${SITE_NEXT.fr}\n👉 ${ATELIER_LINK}`;
   },
   // ✌️✌️✌️✌️, 13-14/12/2026: the same long text three times; mohamex twice in 33 minutes.
   alreadyAgain: {
-    fr: `📄 Cette fiche, prenez-la en photo dans l'atelier, après votre inscription gratuite :\n👉 ${ATELIER_LINK}`,
-    ar: `📄 هاد الورقة صوّرها فالورشة، من بعد ما تدير حساب مجاني:\n👉 ${ATELIER_LINK}`,
+    fr: `📄 Cette fiche, prenez-la en photo sur le site, comme ici. Créez votre compte, avec ${SIGNUP_FREE_CREDITS} essais gratuits :\n👉 ${ATELIER_LINK}`,
+    ar: `📄 هاد الورقة صوّرها فالموقع بحال هنا. دير حساب، وعندك ${SIGNUP_FREE_CREDITS} رصيد مجانا:\n👉 ${ATELIER_LINK}`,
   },
   tooBig: (lang, pieceCount) =>
     lang === 'ar'
-      ? `✅ قريت الورقة ديالك: ${pieceCount} قطعة. هادي بزاف على الواتساب: صوّرها فالورشة ويتوجد المخطط ديالها كامل:\n👉 ${ATELIER_LINK}`
+      ? `✅ قريت الورقة ديالك: ${pieceCount} قطعة. هادي بزاف على الواتساب: صوّرها فالموقع ويتوجد المخطط ديالها كامل:\n👉 ${ATELIER_LINK}`
       : `✅ J'ai lu votre fiche : ${pieceCount} pièces. C'est trop pour WhatsApp : prenez-la en photo dans l'atelier, le plan s'y fait en entier :\n👉 ${ATELIER_LINK}`,
 };
 
