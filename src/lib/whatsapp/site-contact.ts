@@ -24,6 +24,17 @@ export const BOT_WHATSAPP = '212726263686';
 export type SiteTopic = 'general' | 'credits' | 'atelier' | 'history' | 'panels' | 'account';
 export type SiteLocale = 'fr' | 'en' | 'ar';
 
+/** The ask the bot answers with a login link (src/lib/whatsapp/login-link.ts isLoginRequest). */
+const LOGIN_ASK: Record<SiteLocale, string> = { fr: 'connexion', en: 'login', ar: 'دخول' };
+
+/**
+ * « Se connecter avec WhatsApp » (spec 2026-12-19-whatsapp-connexion §2): the
+ * bot's chat with the ask already written; only Send is left.
+ */
+export function whatsappLoginLink(locale: SiteLocale): string {
+  return `https://wa.me/${BOT_WHATSAPP}?text=${encodeURIComponent(LOGIN_ASK[locale])}`;
+}
+
 /** In the bar of the work pages, where a floating button would cover the job; floating everywhere else. */
 export type Placement = { kind: 'floating' | 'header'; topic: SiteTopic } | { kind: 'none' };
 

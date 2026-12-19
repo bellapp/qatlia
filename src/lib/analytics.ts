@@ -43,7 +43,8 @@ function under(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
-const SILENT_PREFIXES = ['/admin'];
+// /auth/whatsapp: its address carries the one-time login token (src/lib/whatsapp/login-link.ts).
+const SILENT_PREFIXES = ['/admin', '/auth/whatsapp'];
 const PAGEVIEW_ONLY_PREFIXES = ['/atelier', '/history', '/panels', '/account'];
 
 /** The public pages a session replay may run on; everywhere else it is stopped. */

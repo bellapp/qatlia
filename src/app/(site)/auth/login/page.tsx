@@ -13,6 +13,7 @@ import { SIGNUP_FREE_CREDITS } from '@/lib/billing/policy';
 import { browserSignupMetadata } from '@/lib/acquisition';
 import { trackEmailSignUp, trackGoogleStart } from '@/lib/analytics-client';
 import { ReferralCodeField, referralSignupMetadata } from '@/components/ReferralCodeField';
+import { WhatsAppLoginButton } from '@/components/WhatsAppLoginButton';
 import { useCurrency } from '@/components/currency-store';
 import { CREDIT_PACKS, formatPrice, packPrice } from '@/lib/billing/catalog';
 import { packPriceCurrency, purchaseIntentFromRedirect } from '@/lib/billing/purchase-intent';
@@ -294,6 +295,8 @@ function AuthForm() {
             {oauthLoading ? t('auth.googleRedirect') : t('auth.google')}
           </button>
           {!isLogin && !inSocialApp && <p className="-mt-3 text-center text-xs text-slate-600 dark:text-slate-400">{t('auth.googleHint')}</p>}
+
+          <WhatsAppLoginButton />
 
           {/* A friend's code rides on both the Google button and the email form. */}
           {!isLogin && <ReferralCodeField />}

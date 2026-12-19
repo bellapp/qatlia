@@ -9,6 +9,7 @@ import type { TranslationKey } from '@/i18n';
 import { SIGNUP_FREE_CREDITS } from '@/lib/billing/policy';
 import { browserSignupMetadata, loadAcquisition, withAcquisitionTags } from '@/lib/acquisition';
 import { ReferralCodeField, referralSignupMetadata } from '@/components/ReferralCodeField';
+import { WhatsAppLoginButton } from '@/components/WhatsAppLoginButton';
 import { CHROME_HANDOFF_MS, PHOTO_CODE_SESSION_KEY, chromeHandoff, socialAppGoogleHandoff } from '@/lib/open-in-chrome';
 import { isStoreAppDocument } from '@/lib/store-app';
 import { trackEmailSignUp, trackGoogleStart } from '@/lib/analytics-client';
@@ -410,6 +411,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {oauthLoading ? t('auth.googleRedirect') : t('auth.google')}
         </button>
         {!isLogin && !inSocialApp && <p className="-mt-3 text-center text-xs text-slate-600 dark:text-slate-400">{t('auth.googleHint')}</p>}
+
+        <WhatsAppLoginButton />
 
         {/* A friend's code rides on both the Google button and the email form. */}
         {!isLogin && <ReferralCodeField />}

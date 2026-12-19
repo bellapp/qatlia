@@ -33,6 +33,17 @@ test('session replay runs on the public pages only', () => {
   }
 });
 
+// The login link's page carries the one-time token in its address
+// (spec 2026-12-19-whatsapp-connexion): nothing leaves it, not even a page view.
+test('/auth/whatsapp is silent for PostHog', () => {
+  for (const p of ['/auth/whatsapp', '/auth/whatsapp/']) {
+    for (const event of ['$pageview', '$pageleave', '$identify', 'sign_up_completed']) {
+      assert.equal(analytics.eventAllowed(event, p), false, `${event} ${p}`);
+    }
+  }
+  assert.equal(analytics.eventAllowed('$pageview', '/auth/login'), true);
+});
+
 test('/admin sends nothing; the workshop sends page views and our own events only', () => {
   for (const event of ['$pageview', '$autocapture', 'google_sign_in_started']) {
     assert.equal(analytics.eventAllowed(event, '/admin/clients/1'), false, event);
