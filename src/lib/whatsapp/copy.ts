@@ -95,7 +95,8 @@ const PACK_LINES_AR = Object.values(CREDIT_PACKS)
  * routed exactly like typing it; a drawing's list has its own ids (drawing-answer.ts).
  */
 export interface MenuButton {
-  id: '1' | '2' | '3' | 'list_ok' | 'list_edit';
+  /** `login`: asks for the login link (LOGIN_BUTTON_ID, src/lib/whatsapp/login-link.ts). */
+  id: '1' | '2' | '3' | 'list_ok' | 'list_edit' | 'login';
   title: string;
 }
 
@@ -119,6 +120,59 @@ export const MENU_BUTTONS: readonly MenuButton[] = [
   { id: '2', title: 'Tarifs · الأثمنة' },
   { id: '3', title: 'Conseiller · مستشار' },
 ];
+
+/**
+ * The login link (spec 2026-12-19-whatsapp-connexion): nobody types a word,
+ * they tap. The id of every button that asks for the link (under a plan, in
+ * the menu); a tap comes back as this text (payload.ts buttonText).
+ */
+export const LOGIN_BUTTON_ID: MenuButton['id'] = 'login';
+
+export const LOGIN_COPY = {
+  /** Under each plan of an account, with loginOfferButton. */
+  offer: {
+    ar: '📂 باش تشوف المشاريع ديالك وتطبع المخطط:',
+    fr: '📂 Pour voir vos projets et imprimer le plan :',
+  },
+  /** The link itself, sent as a button (send.ts sendLinkButton): the address never shows. */
+  link: {
+    ar: '🔑 هاد الرابط كيدخلك للحساب ديالك. ما تعطيه لحتى واحد.',
+    fr: '🔑 Ce lien vous connecte à votre compte. Ne le partagez avec personne.',
+  },
+  linkButton: { ar: 'افتح الحساب', fr: 'Ouvrir mon compte' },
+  /** Asked again within LOGIN_DOUBLE_TAP_MS: the link just sent is still the valid one. */
+  justSent: {
+    ar: 'صيفطت ليك الرابط قبل شوية، شوف الميساج اللي فوق 👆',
+    fr: 'Je viens de vous envoyer le lien, juste au-dessus 👆',
+  },
+  /** More than LOGIN_LINKS_PER_HOUR: never « look above », that link may be used already. */
+  tooMany: {
+    ar: 'طلبتي بزاف ديال الروابط. عاود من بعد شوية 🙏',
+    fr: 'Trop de liens demandés. Réessayez dans un moment 🙏',
+  },
+  /** The number's account was opened on the site (Google or e-mail): no link from here (login-link.ts). */
+  siteAccount: {
+    ar: 'الحساب ديالك تحل فالموقع بـ Google ولا بالإيميل: دخل بيهم من صفحة الدخول.',
+    fr: 'Votre compte a été ouvert sur le site avec Google ou un e-mail : connectez-vous avec eux sur la page de connexion.',
+  },
+  failed: {
+    ar: 'ما قدرتش نوجد ليك الرابط فهاد الوقت 🙏 عاود من بعد شوية.',
+    fr: 'Je n’ai pas pu préparer votre lien 🙏 Réessayez dans un moment.',
+  },
+} as const satisfies Record<string, Record<Lang, string>>;
+
+/** The button under each plan of an account. */
+export function loginOfferButton(lang: Lang): MenuButton {
+  return { id: LOGIN_BUTTON_ID, title: lang === 'ar' ? '🔑 افتح الحساب ديالي' : '🔑 Ouvrir mon compte' };
+}
+
+/**
+ * The menu of a number that has an account: the account in place of the demo
+ * (three buttons at most; someone with an account knows how it works).
+ */
+export function accountMenu(buttons: readonly MenuButton[]): MenuButton[] {
+  return buttons.map((button) => (button.id === '1' ? { id: LOGIN_BUTTON_ID, title: '🔑 Compte · حسابي' } : button));
+}
 
 /**
  * The greeting opens on the one thing to do right here: send the photo of the

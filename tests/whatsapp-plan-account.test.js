@@ -9,7 +9,7 @@ const { createFakeSupabase } = require('./helpers/fake-supabase');
 // its plan again, for nothing.
 
 const { planAndAnswer } = loadTsModule('src/lib/whatsapp/plan-answer.ts');
-const { ACCOUNT_COPY } = loadTsModule('src/lib/whatsapp/copy.ts');
+const { ACCOUNT_COPY, LOGIN_COPY, loginOfferButton } = loadTsModule('src/lib/whatsapp/copy.ts');
 
 const WA = '212600000001';
 const NOW = new Date('2026-12-19T09:51:30Z');
@@ -175,4 +175,72 @@ test('without an account (before migration 032): no charge, no project, no balan
   assert.equal(fake.state.rpcCalls.length, 0);
   assert.ok(!fake.state.fromCalls.some((c) => c.table === 'projects'));
   assert.ok(!cards[0].body.includes('💳'));
+});
+
+// The login link (spec 2026-12-19-whatsapp-connexion §1): nobody types a
+// word, the button under the plan asks for it.
+const recordOffers = (input) => {
+  const offers = [];
+  input.offerLogin = async (text, buttons) => {
+    offers.push({ text, buttons });
+    return true;
+  };
+  return offers;
+};
+
+test("an account's plan is followed by the button to open the account", async () => {
+  const { fake, input, cards } = setup();
+  const offers = recordOffers(input);
+  input.deliverImage = async (link, caption, kind, card) => {
+    cards.push(card);
+    assert.equal(offers.length, 0, 'the plan first');
+    return true;
+  };
+  assert.equal(await planAndAnswer(input), 'handled');
+  assert.deepEqual(offers, [{ text: LOGIN_COPY.offer.ar, buttons: [loginOfferButton('ar')] }]);
+  assert.ok(fake.state.fromCalls.some((c) => c.table === 'projects'), 'the project is there when the account opens');
+});
+
+test('the same sheet again gets the button too', async () => {
+  const previous = {
+    id: 'r0',
+    code: 'oldcode234',
+    expires_at: new Date(NOW.getTime() + 60_000).toISOString(),
+    pieces: [PIECES[1], PIECES[0]],
+    summary: { pieceCount: 3, lineCount: 2, sheetsUsed: 1, wastePercent: 80, sheet: { height: 278, width: 208 }, unplaced: 0 },
+  };
+  const { input } = setup({ previous });
+  input.lang = 'fr';
+  const offers = recordOffers(input);
+  await planAndAnswer(input);
+  assert.deepEqual(offers, [{ text: LOGIN_COPY.offer.fr, buttons: [loginOfferButton('fr')] }]);
+});
+
+test('no button without an account, after a refused charge, or when offerLogin is absent', async () => {
+  const none = setup();
+  delete none.input.account;
+  const noneOffers = recordOffers(none.input);
+  await planAndAnswer(none.input);
+  assert.equal(noneOffers.length, 0);
+
+  const refused = setup({ charge: { success: false, error: 'INSUFFICIENT_CREDITS', balance: 0 } });
+  const refusedOffers = recordOffers(refused.input);
+  await planAndAnswer(refused.input);
+  assert.equal(refusedOffers.length, 0);
+
+  const absent = setup();
+  assert.equal(await planAndAnswer(absent.input), 'handled');
+});
+
+test('a button that cannot go out changes nothing', async () => {
+  const { input } = setup();
+  input.offerLogin = async () => {
+    throw new Error('network');
+  };
+  const errors = test.mock.method(console, 'error', () => {});
+  try {
+    assert.equal(await planAndAnswer(input), 'handled');
+  } finally {
+    errors.mock.restore();
+  }
 });

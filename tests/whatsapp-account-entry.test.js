@@ -209,3 +209,14 @@ test('without account mode a typed piece of furniture from a number already serv
   assert.equal(await furniture({ accounts: undefined }), 'fallback');
   assert.equal(state.reserveCalls.length, 0);
 });
+
+// The button under the plan that asks for the login link (spec 2026-12-19-whatsapp-connexion).
+test('the photo, the typed list and « ✅ » hand offerLogin to the plan', async () => {
+  reset();
+  const offerLogin = async () => true;
+  await photo({ offerLogin });
+  await typed({ offerLogin });
+  await drawing({ offerLogin });
+  assert.equal(state.planCalls.length, 3);
+  for (const call of state.planCalls) assert.equal(call.offerLogin, offerLogin);
+});

@@ -16,7 +16,16 @@ const {
   whatsappLink,
   isSiteMessage,
   typedBeyondSiteMessage,
+  whatsappLoginLink,
 } = load('src/lib/whatsapp/site-contact.ts');
+
+// « Se connecter avec WhatsApp » (spec 2026-12-19-whatsapp-connexion §2): the
+// bot's chat opens with the ask already written; only Send is left.
+test('whatsappLoginLink per language', () => {
+  assert.equal(whatsappLoginLink('fr'), 'https://wa.me/212726263686?text=connexion');
+  assert.equal(whatsappLoginLink('en'), 'https://wa.me/212726263686?text=login');
+  assert.equal(whatsappLoginLink('ar'), `https://wa.me/212726263686?text=${encodeURIComponent('دخول')}`);
+});
 
 const ARABIC = /[؀-ۿ]/;
 const TOPICS = ['general', 'credits', 'atelier', 'history', 'panels', 'account'];

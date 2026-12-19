@@ -10,7 +10,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
-import { PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
+import { PHOTO_COPY, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
 import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import type { DeliverKind } from '@/lib/whatsapp/deliver';
 import { failPhotoRead, latestDrawingProposal, latestPhotoRead, reservePhotoRead } from '@/lib/whatsapp/photo-store';
@@ -59,6 +59,8 @@ export async function handleDrawingAnswer(input: {
   deliverImage?: (link: string, caption: string, kind: PhotoMessageKind, card: PlanCard) => Promise<boolean>;
   /** Account mode (spec 2026-12-19-whatsapp-comptes): a number with plans may still confirm a new list. */
   accounts?: boolean;
+  /** The button under an account's plan that asks for the login link (plan-answer.ts). */
+  offerLogin?: (text: string, buttons: readonly MenuButton[]) => Promise<boolean>;
 }): Promise<'handled' | 'none'> {
   const { db, config, waId, reply, lang, now, deliver, deliverImage } = input;
   const accounts = input.accounts === true;
@@ -122,5 +124,6 @@ export async function handleDrawingAnswer(input: {
     fail,
     typed: true,
     ...(reservation.account ? { account: reservation.account, waId } : {}),
+    ...(input.offerLogin ? { offerLogin: input.offerLogin } : {}),
   });
 }

@@ -703,3 +703,38 @@ test('account mode after a read: other sheets are sent here, never to the atelie
   // The panel change stays a WhatsApp thing.
   assert.match(note, /244x122/);
 });
+
+// The login link (spec 2026-12-19-whatsapp-connexion): asked in any words to
+// open the account, the app, the projects or to print, the model says
+// « login »; the bot sends the link. Nobody is told to type a word.
+test('account mode: asked to open the account, the model says login', async () => {
+  const f = fakeFetch(() => llmResponse('{"reply":"","handoff":false,"login":true}'));
+  const answer = await ask(f, { handoffMode: 'redirect', account: { balance: 5 } });
+  assert.deepEqual(answer, { reply: '', handoff: false, login: true });
+  const note = f.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
+  assert.match(note, /"login" à true/);
+  assert.match(note, /imprimer son plan/);
+  assert.match(note, /Ne lui fais rien taper/);
+  assert.match(note, /\{"reply": "\.\.\.", "handoff": true\|false, "login": true\|false\}/);
+  assert.doesNotMatch(note, /pas encore accessible/);
+  // Spec §4 (final review, 19/12): the FAITS line « créer un compte gratuit » to print does not hold here.
+  assert.match(note, /elle a déjà son compte/);
+  assert.match(note, /ne lui dis jamais de créer un compte/);
+});
+
+test('without account mode, no login: the prompt and the answer as before', async () => {
+  for (const mode of ['redirect', 'coexistence']) {
+    const f = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false,"login":true}'));
+    const answer = await ask(f, { handoffMode: mode });
+    assert.deepEqual(answer, { reply: 'ok', handoff: false });
+    assert.equal(f.calls[0].body.messages[0].content, buildSystemPrompt(mode));
+  }
+  // An empty reply is still unusable unless it asks for the link.
+  const empty = fakeFetch(() => llmResponse('{"reply":"","handoff":false}'));
+  const errors = test.mock.method(console, 'error', () => {});
+  try {
+    assert.equal(await ask(empty, { handoffMode: 'redirect', account: { balance: 5 } }), null);
+  } finally {
+    errors.mock.restore();
+  }
+});

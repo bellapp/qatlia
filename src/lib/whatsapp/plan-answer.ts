@@ -7,7 +7,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ACCOUNT_COPY, PHOTO_COPY, type Lang } from '@/lib/whatsapp/copy';
+import { ACCOUNT_COPY, LOGIN_COPY, PHOTO_COPY, loginOfferButton, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
 import {
   completePhotoRead,
   failPhotoRead,
@@ -135,9 +135,23 @@ export async function planAndAnswer<Failed>(input: {
    */
   account?: WhatsappAccount;
   waId?: string;
+  /**
+   * The button that asks for the login link, sent under an account's plan
+   * (spec 2026-12-19-whatsapp-connexion): the person taps, never types.
+   */
+  offerLogin?: (text: string, buttons: readonly MenuButton[]) => Promise<boolean>;
 }): Promise<Failed | 'handled'> {
   const { db, readId, read, lang, now, deliver, deliverImage, fail } = input;
   const account = input.account && input.waId ? input.account : null;
+  // After the plan (and its project): never in the way of the answer.
+  const offerLogin = async (): Promise<void> => {
+    if (!account || !input.offerLogin) return;
+    try {
+      await input.offerLogin(LOGIN_COPY.offer[lang], [loginOfferButton(lang)]);
+    } catch (error) {
+      console.error('[whatsapp] could not offer the login link', describe(error));
+    }
+  };
 
   let result: PlanMessages;
   let saved: { pieces: ReadPiece[]; sheet: ReadSheet; code: string } | null = null;
@@ -167,6 +181,7 @@ export async function planAndAnswer<Failed>(input: {
         const samePlanned = same.pieces.reduce((sum, p) => sum + p.quantity, 0) <= BOT_PLAN_MAX_PIECES;
         const lines = accountLines(lang, account, await balanceOrNull(db, account.userId));
         await sendPlan(withAccountLines(planMessages(lang, same.summary, same.pieces, same.code, samePlanned), lines), deliver, deliverImage);
+        await offerLogin();
         return 'handled';
       }
       // Only a plan is charged: a list too big for the bot is planned in the atelier.
@@ -194,6 +209,7 @@ export async function planAndAnswer<Failed>(input: {
   await sendPlan(result, deliver, deliverImage);
   // The account's history in the app; never in the way of the answer.
   if (account && saved) await createWhatsappProject(db, { userId: account.userId, readId, now, ...saved });
+  await offerLogin();
   return 'handled';
 }
 

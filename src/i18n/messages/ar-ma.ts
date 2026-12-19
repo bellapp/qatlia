@@ -25,4 +25,7 @@ export const arMa: DeepPartial<Catalog> = {
   footer: {
     tagline: 'تحسين القطع للنجارين · المغرب',
   },
+  auth: {
+    whatsapp: 'دخل بواتساب',
+  },
 };
