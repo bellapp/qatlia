@@ -95,7 +95,8 @@ const PACK_LINES_AR = Object.values(CREDIT_PACKS)
  * routed exactly like typing it; a drawing's list has its own ids (drawing-answer.ts).
  */
 export interface MenuButton {
-  id: '1' | '2' | '3' | 'list_ok' | 'list_edit';
+  /** `login`: asks for the login link (LOGIN_BUTTON_ID, src/lib/whatsapp/login-link.ts). */
+  id: '1' | '2' | '3' | 'list_ok' | 'list_edit' | 'login';
   title: string;
 }
 
@@ -125,7 +126,7 @@ export const MENU_BUTTONS: readonly MenuButton[] = [
  * they tap. The id of every button that asks for the link (under a plan, in
  * the menu); a tap comes back as this text (payload.ts buttonText).
  */
-export const LOGIN_BUTTON_ID = 'login';
+export const LOGIN_BUTTON_ID: MenuButton['id'] = 'login';
 
 export const LOGIN_COPY = {
   /** Under each plan of an account, with loginOfferButton. */

@@ -98,10 +98,19 @@ function resetState() {
     linked: () => null,
     balance: () => 20,
     noCreditsCount: 0,
+    loginCalls: [],
   });
 }
 resetState();
 
+// The login link (spec 2026-12-19-whatsapp-connexion): the real one is tested in whatsapp-login-link.test.js.
+stubModule('@/lib/whatsapp/login-link', {
+  isLoginRequest: (text) => ['login', 'دخول'].includes((text ?? '').trim()),
+  sendLoginLink: async (input) => {
+    state.loginCalls.push(input);
+    return 'sent';
+  },
+});
 stubModule('@/lib/whatsapp/account', {
   accountsEnabled: async () => state.accounts,
   linkedAccount: async (db, waId) => state.linked(waId),
@@ -3340,4 +3349,78 @@ test('the advisor link inside the « recharge » text counts as sent', async () 
   });
   assert.equal(state.assistantCalls[0].advisorLinkSent, true);
   assert.deepEqual(state.sent.map((m) => m.body), ['كتب للمستشار']);
+});
+
+// The login link (spec 2026-12-19-whatsapp-connexion): nobody types a word, they tap.
+test('a tap on « 🔑 » sends the login link at once', async () => {
+  accountState();
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([buttonTap('wamid.lg1', WA_ID, 'login')])));
+  });
+  assert.equal(state.loginCalls.length, 1);
+  assert.equal(state.loginCalls[0].waId, WA_ID);
+  assert.equal(state.loginCalls[0].lang, 'ar');
+  assert.equal(state.assistantCalls.length, 0);
+  assert.equal(state.sent.length, 0);
+});
+
+test('account mode off: « login » goes on as before', async () => {
+  accountState();
+  state.accounts = false;
+  await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
+    await POST(signedPost(messagesPayload([buttonTap('wamid.lg2', WA_ID, 'login')])));
+  });
+  assert.equal(state.loginCalls.length, 0);
+  assert.equal(state.assistantCalls.length, 1);
+});
+
+test('a voice note saying « دخول » sends the link', async () => {
+  accountState();
+  state.voiceResult = () => ({ status: 'heard', text: 'دخول' });
+  await postWithFetch({ from: WA_ID, id: 'wamid.lg3', type: 'audio', audio: { id: 'voice-1' } });
+  assert.equal(state.loginCalls.length, 1);
+  assert.equal(state.assistantCalls.length, 0);
+});
+
+test('the assistant recognises the ask in other words', async () => {
+  accountState();
+  state.assistantResult = () => ({ reply: '', handoff: false, login: true });
+  await postWithFetch(textMessage('wamid.lg4', WA_ID, 'بغيت نشوف المشاريع ديالي فالتطبيق'));
+  assert.equal(state.assistantCalls[0].account !== undefined, true);
+  assert.equal(state.loginCalls.length, 1);
+  assert.equal(state.sent.length, 0, 'the link message says it all');
+});
+
+test('the menu of a number with an account offers the account, not the demo', async () => {
+  const menuIds = async (linked) => {
+    resetState();
+    state.accounts = true;
+    state.linked = linked;
+    await quietly(() => withEnv(CONFIGURED, () => POST(signedPost(messagesPayload([textMessage('wamid.lg5', WA_ID, 'Bonjour')])))));
+    return state.sent[0].buttons.map((b) => b.id);
+  };
+  assert.deepEqual(await menuIds(() => 'user-1'), ['login', '2', '3']);
+  assert.deepEqual(await menuIds(() => null), ['1', '2', '3']);
+  assert.deepEqual(
+    await menuIds(() => {
+      throw new Error('db down');
+    }),
+    ['1', '2', '3'],
+  );
+});
+
+test('offerLogin goes to the photo flow, the typed list and « ✅ »', async () => {
+  accountState();
+  state.photoOutcome = 'handled';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([imageMessage('wamid.lg6', WA_ID)])));
+    await POST(signedPost(messagesPayload([textMessage('wamid.lg7', WA_ID, '180x60x2')])));
+    await POST(signedPost(messagesPayload([textMessage('wamid.lg8', WA_ID, '✅ صحيح')])));
+    const buttons = [{ id: 'login', title: '🔑 افتح الحساب ديالي' }];
+    assert.equal(await state.photoCalls[0].offerLogin('📂 نص', buttons), true);
+    assert.equal(typeof state.typedCalls[0].offerLogin, 'function');
+    assert.equal(typeof state.drawingCalls[0].offerLogin, 'function');
+  });
+  assert.deepEqual(state.sent.at(-1).buttons, [{ id: 'login', title: '🔑 افتح الحساب ديالي' }]);
+  assert.equal(state.outbound.at(-1).kind, 'login_offer');
 });

@@ -155,6 +155,17 @@ test('account mode: the read again goes through the account, without slots', asy
   });
 });
 
+// The button under the plan that asks for the login link (spec 2026-12-19-whatsapp-connexion).
+test('the read again offers the login link under its plan too', async () => {
+  reset();
+  await withEnv(async () => {
+    await POST(post(JSON.stringify(job())));
+    const buttons = [{ id: 'login', title: '🔑 افتح الحساب ديالي' }];
+    assert.equal(await state.photoCalls[0].offerLogin('📂 نص', buttons), true);
+    assert.deepEqual(state.delivered.map((d) => [d.waId, d.body, d.kind]), [['212614119121', '📂 نص', 'login_offer']]);
+  });
+});
+
 test('no signature, a wrong one, or an old job: refused, nothing read', async () => {
   reset();
   await withEnv(async () => {

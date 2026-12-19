@@ -23,9 +23,12 @@ import {
   carriesAdvisorLink,
   inBothLangs,
   isBilingualGreeting,
+  accountMenu,
   panelNoted,
   type Lang,
+  type MenuButton,
 } from '@/lib/whatsapp/copy';
+import { isLoginRequest, sendLoginLink } from '@/lib/whatsapp/login-link';
 import {
   HANDOFF_HOURS,
   bilingualMenuFor,
@@ -265,6 +268,7 @@ async function handlePhotoMessage(
     config,
     event,
     accounts,
+    offerLogin: loginOfferFor(db, config, waId),
     lang,
     now,
     // What the messages before this one, in the same delivery, took of the request's 60 s.
@@ -430,11 +434,20 @@ async function handleInbound(
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
       accounts,
+      offerLogin: loginOfferFor(db, config, waId),
     });
     if (answered === 'handled') {
       if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
       return;
     }
+  }
+
+  // A tap on « 🔑 » (under a plan, in the menu) or « دخول » alone: the login
+  // link at once (spec 2026-12-19-whatsapp-connexion), no wait, no assistant.
+  if (accounts && event.kind === 'text' && isLoginRequest(event.text)) {
+    await sendLoginLink({ db, config, waId, profileName: event.profileName ?? null, lang, now });
+    if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
+    return;
   }
 
   const assistantRepliesLast24h = await countAssistantReplies(db, waId, new Date(now.getTime() - DAY_MS));
@@ -510,7 +523,7 @@ async function handleInbound(
     const text = `${linkless ?? decision.text}${freeTry}`;
     // A message with buttons that cannot be sent falls back to its plain-text version, so the contact still gets an answer.
     const sent = decision.menu
-      ? (await deliver(db, config, waId, text, kind, decision.menu.buttons)) ||
+      ? (await deliver(db, config, waId, text, kind, await menuButtonsFor(db, waId, decision.menu.buttons, accounts))) ||
         (await deliver(db, config, waId, decision.menu.fallbackText, kind))
       : await deliver(db, config, waId, text, kind);
     if (!sent) {
@@ -630,6 +643,30 @@ async function photoReadFor(
     console.error('[whatsapp] latest photo read lookup failed', describeError(error));
     return null;
   }
+}
+
+/**
+ * The menu of a number that has an account offers it in place of the demo
+ * (copy.ts accountMenu). Off, no account, or a failing lookup: the usual menu.
+ */
+async function menuButtonsFor(
+  db: SupabaseClient,
+  waId: string,
+  buttons: readonly MenuButton[],
+  accounts: boolean,
+): Promise<readonly MenuButton[]> {
+  if (!accounts) return buttons;
+  try {
+    return (await linkedAccount(db, waId)) ? accountMenu(buttons) : buttons;
+  } catch (error) {
+    console.error('[whatsapp] account lookup for the menu failed', describeError(error));
+    return buttons;
+  }
+}
+
+/** The button under an account's plan that asks for the login link (plan-answer.ts offerLogin). */
+function loginOfferFor(db: SupabaseClient, config: WhatsAppConfig, waId: string) {
+  return (text: string, buttons: readonly MenuButton[]) => deliver(db, config, waId, text, 'login_offer', buttons);
 }
 
 /**
@@ -783,6 +820,12 @@ async function answerWithAssistant(
   if (input.settleMs > 0) await sleep(input.settleMs);
   if (await overtaken(db, waId, input.wamid)) return;
 
+  // « دخول » said in a voice note: the login link (spec 2026-12-19-whatsapp-connexion).
+  if (accounts && isLoginRequest(input.message)) {
+    await sendLoginLink({ db, config, waId, profileName: null, lang, now });
+    return;
+  }
+
   // A photo of this number being read: wait for it, so the assistant knows the
   // sheet was read (photoReadFor below) instead of asking for it again.
   const readWait = await waitForPhotoRead(db, waId, now);
@@ -881,6 +924,7 @@ async function answerWithAssistant(
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
       ...(readTimeoutMs !== undefined ? { readTimeoutMs } : {}),
       accounts,
+      offerLogin: loginOfferFor(db, config, waId),
     });
     if (outcome !== 'fallback') return;
   }
@@ -929,6 +973,13 @@ async function answerWithAssistant(
   // read wait: their time is counted (budgeted).
   if (answer && !budgeted && input.settleMs > 0) await sleep(lateCheckMs(input.settleMs));
   if (answer && !budgeted && (await overtaken(db, waId, input.wamid))) return;
+
+  // Asked in other words to open the account (« بغيت نشوف المشاريع ديالي »):
+  // the link itself, which says it all (spec 2026-12-19-whatsapp-connexion).
+  if (answer?.login && accounts) {
+    await sendLoginLink({ db, config, waId, profileName: null, lang, now });
+    return;
+  }
 
   if (!answer) {
     // A price question still gets the prices (BADR LEKHAL, 28/11/2026: « Salam prix », the advisor's fallback only).

@@ -23,11 +23,14 @@ export const LOGIN_LINKS_PER_HOUR = 3;
 const SITE = 'https://qatlia.ma';
 const HOUR_MS = 60 * 60 * 1000;
 
-/** What a message says once lowercased, without punctuation nor emoji. */
+/**
+ * What a message says once lowercased, without punctuation nor emoji (emoji
+ * are surrogate pairs, or symbols of the U+2000-U+2BFF blocks).
+ */
 const normalized = (text: string): string =>
   text
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, '')
+    .replace(/[\uD800-\uDFFF -⯿️!?.,;:'"()*~_\-،؟]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 

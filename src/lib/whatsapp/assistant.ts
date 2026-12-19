@@ -37,6 +37,11 @@ export interface HistoryItem {
 export interface AssistantReply {
   reply: string;
   handoff: boolean;
+  /**
+   * Account mode only: asked to open the account, the bot sends the login link
+   * instead of the reply (spec 2026-12-19-whatsapp-connexion). Present only when true.
+   */
+  login?: true;
 }
 
 /**
@@ -198,12 +203,14 @@ CETTE PERSONNE : elle a déjà envoyé ici sa fiche de débit (en photo ou en ta
 export function accountNote(balance: number | null): string {
   const rules = `
 
-MODE COMPTE (cette note passe avant les FAITS et les RÈGLES ci-dessus quand ils disent autre chose) : chaque numéro WhatsApp a son compte QatliA, créé à sa première fiche avec ${SIGNUP_FREE_CREDITS} رصيد gratuits. Ici, dans WhatsApp, chaque fiche envoyée, en photo ou en mesures tapées, est lue et reçoit son plan tant qu'il lui reste du رصيد : il n'y a plus de limite d'une fiche par numéro, et pour une autre fiche, demande-lui de l'envoyer ici, jamais dans l'atelier ni sur le site. Ici, chaque photo lue compte 1 رصيد (pas plusieurs photos pour le même crédit). N'annonce jamais ce que coûte une fiche, sauf si elle demande le prix. Le solde restant est écrit sous chaque plan. Pour recharger son solde, elle écrit au conseiller : mets handoff true, et ne donne pas le lien des crédits du site (son compte WhatsApp n'y est pas encore accessible).`;
-  if (balance === null) return rules;
+MODE COMPTE (cette note passe avant les FAITS et les RÈGLES ci-dessus quand ils disent autre chose) : chaque numéro WhatsApp a son compte QatliA, créé à sa première fiche avec ${SIGNUP_FREE_CREDITS} رصيد gratuits. Ici, dans WhatsApp, chaque fiche envoyée, en photo ou en mesures tapées, est lue et reçoit son plan tant qu'il lui reste du رصيد : il n'y a plus de limite d'une fiche par numéro, et pour une autre fiche, demande-lui de l'envoyer ici, jamais dans l'atelier ni sur le site. Ici, chaque photo lue compte 1 رصيد (pas plusieurs photos pour le même crédit). N'annonce jamais ce que coûte une fiche, sauf si elle demande le prix. Le solde restant est écrit sous chaque plan. Pour recharger son solde, elle écrit au conseiller : mets handoff true, et ne donne pas le lien des crédits du site.`;
+  // The login link (spec 2026-12-19-whatsapp-connexion): the bot sends it, nobody types a word.
+  const login = ` Si la personne demande à ouvrir son compte, l'application, ses projets, à se connecter ou à imprimer son plan : mets "login" à true et reply vide "" ; le bot lui envoie le lien qui ouvre son compte. Ne lui fais rien taper. FORMAT EN MODE COMPTE : {"reply": "...", "handoff": true|false, "login": true|false}.`;
+  if (balance === null) return `${rules}${login}`;
   if (balance <= 0) {
-    return `${rules} Son solde est à zéro : aucune fiche n'est lue tant qu'elle n'a pas rechargé. Tant que son solde est à zéro, ne demande ni photo ni mesures ; si elle veut envoyer une fiche ou recharger, dis-lui d'écrire au conseiller pour recharger son solde, et mets handoff à true.`;
+    return `${rules} Son solde est à zéro : aucune fiche n'est lue tant qu'elle n'a pas rechargé. Tant que son solde est à zéro, ne demande ni photo ni mesures ; si elle veut envoyer une fiche ou recharger, dis-lui d'écrire au conseiller pour recharger son solde, et mets handoff à true.${login}`;
   }
-  return `${rules} Son solde : ${balance} رصيد (ne le donne que si elle le demande).`;
+  return `${rules} Son solde : ${balance} رصيد (ne le donne que si elle le demande).${login}`;
 }
 
 /**
@@ -380,8 +387,10 @@ export async function askAssistant(input: {
     const content = choice?.message?.content;
     if (typeof content !== 'string') return unusable();
 
-    const parsed = parseAssistantJson(content) as { reply?: unknown; handoff?: unknown } | null;
+    const parsed = parseAssistantJson(content) as { reply?: unknown; handoff?: unknown; login?: unknown } | null;
     const reply = typeof parsed?.reply === 'string' ? parsed.reply.trim() : '';
+    // Account mode: asked to open the account, the link answers (the reply may be empty).
+    if (input.account && parsed?.login === true) return { reply: reply.slice(0, MAX_REPLY_CHARS), handoff: false, login: true };
     // Silence is an answer only when allowed, and never one that asks for a human.
     if (!reply && input.allowSilence && typeof parsed?.reply === 'string' && parsed?.handoff !== true) {
       return { reply: '', handoff: false };

@@ -75,6 +75,8 @@ export async function POST(request: Request): Promise<Response> {
       // One more sheet for someone in a hurry: the try it took (src/lib/whatsapp/urgent.ts).
       ...(!accounts && job.urgent !== undefined ? { urgentSlot: job.urgent } : {}),
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
+      // The button under an account's plan that asks for the login link (plan-answer.ts).
+      offerLogin: (text, buttons) => deliver(db, config, waId, text, 'login_offer', buttons),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
       askPanel: panelAsker(config),
     });
