@@ -191,6 +191,8 @@ export const LINK_COPY: {
   already: Record<Lang, string>;
   invalid: Record<Lang, string>;
   cancelled: Record<Lang, string>;
+  /** The number's ✅ is its half: the signed-in account confirms on the site. */
+  onSite: Record<Lang, string>;
   otherAccount: Record<Lang, string>;
   failed: Record<Lang, string>;
 } = {
@@ -213,6 +215,10 @@ export const LINK_COPY: {
     fr: 'Ce code n’est plus valable. Demandez-en un nouveau depuis votre compte sur le site.',
   },
   cancelled: { ar: 'واخا، ما ربطت والو.', fr: 'D’accord, rien n’a été relié.' },
+  onSite: {
+    ar: '✅ مزيان. رجع لصفحة الحساب فالموقع وورك على « تأكيد » باش يتربط الرقم.',
+    fr: '✅ Merci. Revenez sur la page de votre compte et appuyez sur « Confirmer » pour relier ce numéro.',
+  },
   otherAccount: {
     ar: `هاد الرقم مربوط بحساب آخر. كتب للمستشار ديالنا باش نعاونوك:\n👉 ${SUPPORT_URL}`,
     fr: `Ce numéro est relié à un autre compte. Écrivez à notre conseiller pour qu’il vous aide :\n👉 ${SUPPORT_URL}`,

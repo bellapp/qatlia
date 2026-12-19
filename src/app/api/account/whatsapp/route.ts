@@ -4,6 +4,7 @@
  *   GET     its numbers, masked; `enabled: false` before 033 (the block hides)
  *   POST    a one-time code and the bot's chat with « ربط CODE » written
  *   DELETE  { waId } one of its numbers, never the last way to log in
+ *   PATCH   { code, accept } confirms a number that tapped ✅ (then it links)
  * The service role reads and writes, always scoped to this user.
  */
 
@@ -11,7 +12,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminDb, isMissingMigration } from '@/lib/admin/db';
 import { botNumber, canRemoveNumber, isBotEmail, maskNumber } from '@/lib/account-logins';
-import { createLinkCode } from '@/lib/whatsapp/link-account';
+import { confirmLinkOnSite, createLinkCode, pendingLinks } from '@/lib/whatsapp/link-account';
 import { BOT_WHATSAPP } from '@/lib/whatsapp/site-contact';
 
 export const dynamic = 'force-dynamic';
@@ -42,9 +43,38 @@ export async function GET(): Promise<Response> {
   const user = await sessionUser();
   if (!user) return unauthorized();
   const numbers = await numbersOf(user.id);
-  if (numbers === 'missing') return NextResponse.json({ enabled: false, numbers: [] });
+  if (numbers === 'missing') return NextResponse.json({ enabled: false, numbers: [], pending: [] });
   if (numbers === null) return unavailable();
-  return NextResponse.json({ enabled: true, numbers: numbers.map((waId) => ({ waId, masked: maskNumber(waId) })) });
+  const db = getAdminDb();
+  let pending: Array<{ code: string; masked: string }> = [];
+  try {
+    pending = db ? (await pendingLinks(db, user.id, new Date())).map((p) => ({ code: p.code, masked: maskNumber(p.waId) })) : [];
+  } catch {
+    // The numbers still show; the confirmation waits for the next look.
+  }
+  return NextResponse.json({ enabled: true, numbers: numbers.map((waId) => ({ waId, masked: maskNumber(waId) })), pending });
+}
+
+/**
+ * { code, accept }: the signed-in account confirms (or refuses) a number that
+ * tapped ✅ under « ربط CODE ». Only then is it linked, or its bot account
+ * brought in (spec §3; final review 19/12: a leaked code alone links nothing).
+ */
+export async function PATCH(request: Request): Promise<Response> {
+  const user = await sessionUser();
+  if (!user) return unauthorized();
+  const body = (await request.json().catch(() => null)) as { code?: unknown; accept?: unknown } | null;
+  const code = typeof body?.code === 'string' ? body.code.trim().toUpperCase() : '';
+  if (!code) return NextResponse.json({ result: 'invalid' });
+  const db = getAdminDb();
+  if (!db) return unavailable();
+  try {
+    const result = await confirmLinkOnSite({ db, userId: user.id, code, accept: body?.accept === true, now: new Date() });
+    return NextResponse.json({ result });
+  } catch (error) {
+    console.error('[account] link not confirmed', error instanceof Error ? error.message : 'error');
+    return unavailable();
+  }
 }
 
 export async function POST(): Promise<Response> {

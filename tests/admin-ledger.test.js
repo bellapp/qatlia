@@ -32,6 +32,8 @@ test('LEDGER_KEY_PREFIXES matches the keys the payment paths write', () => {
     purchaseRefund: 'purchase_refund:',
     referralReversal: 'referral_reversal:',
     welcomeReversal: 'welcome_reversal:',
+    // The merge of a WhatsApp account (migration 033, key 'merge:' || its id).
+    merge: 'merge:',
   });
 });
 
@@ -66,6 +68,17 @@ test('summarizeLedger : bonus et achat remboursé ne sont ni des achats ni des c
   assert.equal(summary.creditsPurchaseRefunded, 80);
   // Balance 40 = ledger 20 + the sign-up grant.
   assert.equal(summary.freeCredits, 20);
+});
+
+// Migration 033 : les crédits achetés d'un compte WhatsApp réuni dans celui-ci
+// (option C) ne sont ni un paiement ni un geste de l'admin.
+test('réunion WhatsApp : sa propre ligne, jamais un ajustement admin ni un paiement', () => {
+  const entry = { type: 'adjustment', amount: 30, reason: 'whatsapp_merge', stripe_payment_id: 'merge:7975efcd-bf63-4162-960a-287dfaa0dff5' };
+  assert.equal(classifyLedgerEntry(entry), 'whatsapp_merge');
+  assert.equal(isPaymentKind('whatsapp_merge'), false);
+  assert.equal(LEDGER_KEY_PREFIXES.merge, 'merge:');
+  const { KIND_LABELS } = loadTsModule('src/lib/admin/format.ts');
+  assert.equal(KIND_LABELS.whatsapp_merge, 'Repris du compte WhatsApp');
 });
 
 test("classifyLedgerEntry suit l'ordre des règles", () => {

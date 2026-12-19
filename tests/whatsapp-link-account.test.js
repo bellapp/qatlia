@@ -88,7 +88,12 @@ test('the code alone links nothing: the number is asked ✅ / ❌ with the accou
   const { fake, choices, io } = setup();
   assert.equal(await askLinkConfirmation({ db: fake.client, waId: WA, code: 'ABC234', lang: 'ar', now: NOW, ...io }), 'asked');
   assert.ok(!fake.state.rpcCalls.some((c) => c.name === 'whatsapp_link_number'));
-  assert.deepEqual(fake.ops('whatsapp_link_codes', 'update')[0], [{ wa_id: WA }]);
+  // Final review, 19/12: one question at a time; the number's other codes are let go first.
+  const updates = fake.state.fromCalls.filter((c) => c.table === 'whatsapp_link_codes' && c.ops.some(([op]) => op === 'update'));
+  assert.deepEqual(updates[0].ops.find(([op]) => op === 'update')[1], [{ wa_id: null, number_ok_at: null }]);
+  assert.ok(has(updates[0], 'eq', 'wa_id', WA) && has(updates[0], 'neq', 'code', 'ABC234'));
+  assert.deepEqual(updates[1].ops.find(([op]) => op === 'update')[1], [{ wa_id: WA }]);
+  assert.ok(has(updates[1], 'is', 'used_at', null), 'claimed only while unused');
   assert.deepEqual(choices, [
     { text: LINK_COPY.confirm('ar', 'b•••@gmail.com'), buttons: [{ id: 'link_yes', title: '✅ واخا' }, { id: 'link_no', title: '❌ لا' }] },
   ]);
@@ -122,30 +127,52 @@ test('before migration 033: unavailable, nothing said', async () => {
   assert.equal(sent.length, 0);
 });
 
-test('✅ links through the database, and says what happened', async () => {
+// Final review, 19/12: a leaked code must not let a stranger's number into an
+// account. The number's ✅ is only its half; the signed-in account confirms on the site.
+test('✅ from the number marks its half and sends it back to the site, links nothing', async () => {
   const pending = { code: 'ABC234', user_id: 'g1', wa_id: WA, expires_at: new Date(NOW.getTime() + 60_000).toISOString(), used_at: null };
-  for (const [rpc, outcome, text] of [
-    [{ ok: true, result: 'linked' }, 'linked', LINK_COPY.linked.ar],
-    [{ ok: true, result: 'merged', projects: 2, credits: 0 }, 'merged', LINK_COPY.merged.ar],
-    [{ ok: true, result: 'already' }, 'already', LINK_COPY.already.ar],
-    [{ ok: false, error: 'OTHER_ACCOUNT' }, 'refused', LINK_COPY.otherAccount.ar],
-    [{ ok: false, error: 'CODE_INVALID' }, 'invalid', LINK_COPY.invalid.ar],
-    [{ ok: false, error: 'PROFILE_NOT_FOUND' }, 'failed', LINK_COPY.failed.ar],
-  ]) {
-    const { fake, sent, io } = setup({ codeRow: pending, rpc });
-    assert.equal(await answerLinkConfirmation({ db: fake.client, waId: WA, yes: true, lang: 'ar', now: NOW, deliver: io.deliver }), outcome);
-    assert.deepEqual(fake.state.rpcCalls.find((c) => c.name === 'whatsapp_link_number').args, { p_wa_id: WA, p_code: 'ABC234' });
-    assert.deepEqual(sent, [{ text, kind: 'fixed' }]);
-  }
+  const { fake, sent, io } = setup({ codeRow: pending });
+  assert.equal(await answerLinkConfirmation({ db: fake.client, waId: WA, yes: true, lang: 'ar', now: NOW, deliver: io.deliver }), 'number_ok');
+  assert.ok(!fake.state.rpcCalls.some((c) => c.name === 'whatsapp_link_number'));
+  assert.deepEqual(fake.ops('whatsapp_link_codes', 'update')[0], [{ number_ok_at: NOW.toISOString() }]);
+  assert.deepEqual(sent, [{ text: LINK_COPY.onSite.ar, kind: 'fixed' }]);
 });
 
-test('❌ links nothing and frees the code', async () => {
+test('❌ links nothing and burns the code', async () => {
   const pending = { code: 'ABC234', user_id: 'g1', wa_id: WA, expires_at: new Date(NOW.getTime() + 60_000).toISOString(), used_at: null };
   const { fake, sent, io } = setup({ codeRow: pending });
   assert.equal(await answerLinkConfirmation({ db: fake.client, waId: WA, yes: false, lang: 'fr', now: NOW, deliver: io.deliver }), 'cancelled');
   assert.ok(!fake.state.rpcCalls.some((c) => c.name === 'whatsapp_link_number'));
-  assert.deepEqual(fake.ops('whatsapp_link_codes', 'update')[0], [{ wa_id: null }]);
+  assert.deepEqual(fake.ops('whatsapp_link_codes', 'update')[0], [{ used_at: NOW.toISOString() }]);
   assert.deepEqual(sent, [{ text: LINK_COPY.cancelled.fr, kind: 'fixed' }]);
+});
+
+test('the site account confirms its own code once the number said ✅: then it links', async () => {
+  const { confirmLinkOnSite } = loadTsModule('src/lib/whatsapp/link-account.ts');
+  const ready = { code: 'ABC234', user_id: 'g1', wa_id: WA, number_ok_at: NOW.toISOString(), expires_at: new Date(NOW.getTime() + 60_000).toISOString(), used_at: null };
+  for (const [rpc, outcome] of [
+    [{ ok: true, result: 'linked' }, 'linked'],
+    [{ ok: true, result: 'merged', projects: 2, credits: 0 }, 'merged'],
+    [{ ok: true, result: 'already' }, 'already'],
+    [{ ok: false, error: 'OTHER_ACCOUNT' }, 'refused'],
+    [{ ok: false, error: 'HAS_SCANS' }, 'has_scans'],
+    [{ ok: false, error: 'CODE_INVALID' }, 'invalid'],
+  ]) {
+    const { fake } = setup({ codeRow: ready, rpc });
+    assert.equal(await confirmLinkOnSite({ db: fake.client, userId: 'g1', code: 'ABC234', accept: true, now: NOW }), outcome);
+    assert.deepEqual(fake.state.rpcCalls.find((c) => c.name === 'whatsapp_link_number').args, { p_wa_id: WA, p_code: 'ABC234' });
+  }
+  // Refused on the site: burnt, nothing linked.
+  const { fake: refused } = setup({ codeRow: ready });
+  assert.equal(await confirmLinkOnSite({ db: refused.client, userId: 'g1', code: 'ABC234', accept: false, now: NOW }), 'declined');
+  assert.ok(!refused.state.rpcCalls.some((c) => c.name === 'whatsapp_link_number'));
+  assert.deepEqual(refused.ops('whatsapp_link_codes', 'update')[0], [{ used_at: NOW.toISOString() }]);
+  // Another account's code, or one the number has not confirmed: nothing.
+  for (const row of [{ ...ready, user_id: 'other' }, { ...ready, number_ok_at: null }]) {
+    const { fake } = setup({ codeRow: row });
+    assert.equal(await confirmLinkOnSite({ db: fake.client, userId: 'g1', code: 'ABC234', accept: true, now: NOW }), 'invalid');
+    assert.ok(!fake.state.rpcCalls.some((c) => c.name === 'whatsapp_link_number'));
+  }
 });
 
 test('✅ with no code waiting for this number: invalid', async () => {
@@ -164,6 +191,8 @@ test('the linking copy, word for word', () => {
   assert.equal(LINK_COPY.already.ar, 'هاد الرقم مربوط ديجا مع هاد الحساب 👍');
   assert.equal(LINK_COPY.invalid.ar, 'هاد الكود ما بقاش صالح. طلب واحد جديد من الحساب ديالك فالموقع.');
   assert.equal(LINK_COPY.cancelled.fr, 'D’accord, rien n’a été relié.');
+  assert.equal(LINK_COPY.onSite.ar, '✅ مزيان. رجع لصفحة الحساب فالموقع وورك على « تأكيد » باش يتربط الرقم.');
+  assert.equal(LINK_COPY.onSite.fr, '✅ Merci. Revenez sur la page de votre compte et appuyez sur « Confirmer » pour relier ce numéro.');
   assert.match(LINK_COPY.otherAccount.ar, /^هاد الرقم مربوط بحساب آخر\. كتب للمستشار ديالنا باش نعاونوك:\n👉 /);
   for (const group of [LINK_COPY.linked, LINK_COPY.merged, LINK_COPY.already, LINK_COPY.invalid, LINK_COPY.cancelled, LINK_COPY.otherAccount, LINK_COPY.failed]) {
     for (const text of Object.values(group)) assert.doesNotMatch(text, /دابا|سكاني|توبتيميزي|البوت|PDF/);

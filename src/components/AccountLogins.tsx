@@ -16,6 +16,8 @@ type NumberRow = { waId: string; masked: string };
 export function AccountLogins({ googleTaken = false }: { googleTaken?: boolean }) {
   const { t } = useLocale();
   const [numbers, setNumbers] = useState<NumberRow[] | null>(null);
+  // Numbers that tapped ✅ under « ربط CODE », waiting for « Confirmer » here.
+  const [pending, setPending] = useState<Array<{ code: string; masked: string }>>([]);
   const [hasGoogle, setHasGoogle] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,8 +30,9 @@ export function AccountLogins({ googleTaken = false }: { googleTaken?: boolean }
     try {
       const res = await fetch('/api/account/whatsapp', { cache: 'no-store' });
       if (!res.ok) return;
-      const body = (await res.json()) as { enabled?: boolean; numbers?: NumberRow[] };
+      const body = (await res.json()) as { enabled?: boolean; numbers?: NumberRow[]; pending?: Array<{ code: string; masked: string }> };
       setNumbers(body.enabled ? body.numbers ?? [] : null);
+      setPending(body.enabled ? body.pending ?? [] : []);
       const { data } = await createClient().auth.getUser();
       setHasGoogle((data.user?.identities ?? []).some((identity) => identity.provider === 'google'));
     } catch {
@@ -39,7 +42,42 @@ export function AccountLogins({ googleTaken = false }: { googleTaken?: boolean }
 
   useEffect(() => {
     void load();
+    // Back from WhatsApp after the ✅: the number waiting for « Confirmer » shows.
+    const onFocus = () => void load();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [load]);
+
+  const answer = async (code: string, accept: boolean) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/account/whatsapp', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, accept }),
+      });
+      const { result } = (await res.json()) as { result?: string };
+      const key =
+        result === 'linked' || result === 'already'
+          ? 'accountPage.logins.linked'
+          : result === 'merged'
+            ? 'accountPage.logins.merged'
+            : result === 'refused'
+              ? 'accountPage.logins.otherAccount'
+              : result === 'has_scans'
+                ? 'accountPage.logins.hasScans'
+                : result === 'declined'
+                  ? null
+                  : 'accountPage.logins.error';
+      if (key) setMessage(t(key));
+      await load();
+    } catch {
+      setMessage(t('accountPage.logins.error'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (numbers === null) return null;
 
@@ -50,7 +88,8 @@ export function AccountLogins({ googleTaken = false }: { googleTaken?: boolean }
       const res = await fetch('/api/account/whatsapp', { method: 'POST' });
       const body = (await res.json()) as { href?: string };
       if (!res.ok || !body.href) throw new Error('no code');
-      window.location.href = body.href;
+      // A tab of its own: this page stays, and shows « Confirmer » once the number tapped ✅.
+      if (!window.open(body.href, '_blank', 'noopener')) window.location.href = body.href;
     } catch {
       setMessage(t('accountPage.logins.error'));
     } finally {
@@ -70,6 +109,8 @@ export function AccountLogins({ googleTaken = false }: { googleTaken?: boolean }
       if (res.status === 409) setMessage(t('accountPage.logins.lastLogin'));
       else if (!res.ok) setMessage(t('accountPage.logins.error'));
       await load();
+    } catch {
+      setMessage(t('accountPage.logins.error'));
     } finally {
       setBusy(false);
     }
@@ -109,6 +150,32 @@ export function AccountLogins({ googleTaken = false }: { googleTaken?: boolean }
         ))}
         {hasGoogle && <li className="text-sm">{t('accountPage.logins.google')}</li>}
       </ul>
+
+      {pending.map((p) => (
+        <div key={p.code} className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-2">
+          <p className="text-sm text-slate-900 dark:text-white">
+            {t('accountPage.logins.pending', { number: p.masked })}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void answer(p.code, true)}
+              className="py-2 px-4 rounded-xl bg-[#25D366] hover:bg-[#1ebe5b] text-white font-bold text-sm disabled:opacity-50"
+            >
+              {t('accountPage.logins.confirm')}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void answer(p.code, false)}
+              className="py-2 px-4 rounded-xl border border-studio-border text-sm font-semibold disabled:opacity-50"
+            >
+              {t('accountPage.logins.decline')}
+            </button>
+          </div>
+        </div>
+      ))}
 
       {message && (
         <p role="status" className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs">

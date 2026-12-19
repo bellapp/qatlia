@@ -7,6 +7,7 @@
  * option C). The code alone links nothing.
  */
 
+import { randomInt } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LINK_COPY, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
 
@@ -24,9 +25,10 @@ type DbError = { code?: string; message?: string } | null;
 const describe = (error: unknown) => (error instanceof Error ? error.name : 'unknown error');
 const missingTable = (error: DbError) => error?.code === '42P01' || error?.code === 'PGRST205';
 
-export function newLinkCode(random: () => number = Math.random): string {
+/** `pick(max)` draws 0..max-1: a cryptographic draw by default (a code is a secret). */
+export function newLinkCode(pick: (max: number) => number = randomInt): string {
   let code = '';
-  for (let i = 0; i < CODE_LENGTH; i += 1) code += LINK_ALPHABET[Math.floor(random() * LINK_ALPHABET.length) % LINK_ALPHABET.length];
+  for (let i = 0; i < CODE_LENGTH; i += 1) code += LINK_ALPHABET[pick(LINK_ALPHABET.length) % LINK_ALPHABET.length];
   return code;
 }
 
@@ -115,7 +117,9 @@ export async function askLinkConfirmation(input: {
       await say(input.deliver, LINK_COPY.invalid[lang]);
       return 'invalid';
     }
-    const kept = await db.from(CODES).update({ wa_id: waId }).eq('code', code);
+    // One question at a time: a ✅ always answers the code just asked about.
+    await db.from(CODES).update({ wa_id: null, number_ok_at: null }).eq('wa_id', waId).is('used_at', null).neq('code', code);
+    const kept = await db.from(CODES).update({ wa_id: waId }).eq('code', code).is('used_at', null).or(`wa_id.is.null,wa_id.eq.${waId}`);
     if (kept.error) throw new Error(kept.error.code ?? 'update failed');
 
     const target = await db.auth.admin.getUserById(row.user_id);
@@ -136,7 +140,11 @@ export async function askLinkConfirmation(input: {
   }
 }
 
-/** ✅ / ❌ under the question: links (or merges) through whatsapp_link_number, or frees the code. */
+/**
+ * ✅ / ❌ under the question. ✅ is the number's half only (number_ok_at): the
+ * signed-in account that made the code confirms on the site (confirmLinkOnSite),
+ * so a leaked code never lets a stranger's number in. ❌ burns the code.
+ */
 export async function answerLinkConfirmation(input: {
   db: SupabaseClient;
   waId: string;
@@ -144,7 +152,7 @@ export async function answerLinkConfirmation(input: {
   lang: Lang;
   now: Date;
   deliver: Deliver;
-}): Promise<'linked' | 'merged' | 'already' | 'refused' | 'invalid' | 'cancelled' | 'failed'> {
+}): Promise<'number_ok' | 'invalid' | 'cancelled' | 'failed'> {
   const { db, waId, lang, now } = input;
   try {
     const found = await db
@@ -161,29 +169,65 @@ export async function answerLinkConfirmation(input: {
       return 'invalid';
     }
     if (!input.yes) {
-      await db.from(CODES).update({ wa_id: null }).eq('code', row.code);
+      await db.from(CODES).update({ used_at: now.toISOString() }).eq('code', row.code);
       await say(input.deliver, LINK_COPY.cancelled[lang]);
       return 'cancelled';
     }
-    const { data, error } = await db.rpc('whatsapp_link_number', { p_wa_id: waId, p_code: row.code });
-    const result = (data ?? {}) as { ok?: boolean; result?: string; error?: string };
-    if (error) throw new Error(error.code ?? 'rpc failed');
-    if (result.ok && (result.result === 'linked' || result.result === 'merged' || result.result === 'already')) {
-      await say(input.deliver, LINK_COPY[result.result][lang]);
-      return result.result;
-    }
-    if (result.error === 'OTHER_ACCOUNT') {
-      await say(input.deliver, LINK_COPY.otherAccount[lang]);
-      return 'refused';
-    }
-    if (result.error === 'CODE_INVALID') {
-      await say(input.deliver, LINK_COPY.invalid[lang]);
-      return 'invalid';
-    }
-    throw new Error(result.error ?? 'unknown result');
+    const marked = await db.from(CODES).update({ number_ok_at: now.toISOString() }).eq('code', row.code).is('used_at', null);
+    if (marked.error) throw new Error(marked.error.code ?? 'update failed');
+    await say(input.deliver, LINK_COPY.onSite[lang]);
+    return 'number_ok';
   } catch (error) {
     console.error('[whatsapp] link answer failed', describe(error));
     await say(input.deliver, LINK_COPY.failed[lang]);
     return 'failed';
   }
+}
+
+export type SiteLinkOutcome = 'linked' | 'merged' | 'already' | 'refused' | 'has_scans' | 'invalid' | 'declined';
+
+/**
+ * « Confirmer » / « Refuser » on the site, by the signed-in account that made
+ * the code, once its number tapped ✅: links or merges (whatsapp_link_number).
+ * Another account's code, or one the number did not confirm: 'invalid'.
+ * Throws on a database error.
+ */
+export async function confirmLinkOnSite(input: {
+  db: SupabaseClient;
+  userId: string;
+  code: string;
+  accept: boolean;
+  now: Date;
+}): Promise<SiteLinkOutcome> {
+  const { db, userId, code, now } = input;
+  const found = await db.from(CODES).select('code, user_id, wa_id, number_ok_at, expires_at, used_at').eq('code', code).maybeSingle();
+  if (found.error) throw new Error(found.error.code ?? 'lookup failed');
+  const row = (found.data as (CodeRow & { number_ok_at: string | null }) | null) ?? null;
+  if (!row || row.user_id !== userId || !row.wa_id || !row.number_ok_at || !usable(row, row.wa_id, now)) return 'invalid';
+  if (!input.accept) {
+    await db.from(CODES).update({ used_at: now.toISOString() }).eq('code', code);
+    return 'declined';
+  }
+  const { data, error } = await db.rpc('whatsapp_link_number', { p_wa_id: row.wa_id, p_code: code });
+  if (error) throw new Error(error.code ?? 'rpc failed');
+  const result = (data ?? {}) as { ok?: boolean; result?: string; error?: string };
+  if (result.ok && (result.result === 'linked' || result.result === 'merged' || result.result === 'already')) return result.result;
+  if (result.error === 'OTHER_ACCOUNT') return 'refused';
+  if (result.error === 'HAS_SCANS') return 'has_scans';
+  return 'invalid';
+}
+
+/** Codes of this account whose number tapped ✅ and wait for « Confirmer » on the site. */
+export async function pendingLinks(db: SupabaseClient, userId: string, now: Date): Promise<Array<{ code: string; waId: string }>> {
+  const { data, error } = await db
+    .from(CODES)
+    .select('code, wa_id, number_ok_at, expires_at, used_at')
+    .eq('user_id', userId)
+    .is('used_at', null)
+    .not('number_ok_at', 'is', null)
+    .gt('expires_at', now.toISOString());
+  if (error) throw new Error(error.code ?? 'lookup failed');
+  return ((data as Array<{ code: string; wa_id: string | null; number_ok_at: string | null; expires_at: string; used_at: string | null }> | null) ?? [])
+    .filter((r) => r.wa_id && r.number_ok_at && !r.used_at && new Date(r.expires_at).getTime() > now.getTime())
+    .map((r) => ({ code: r.code, waId: r.wa_id as string }));
 }
