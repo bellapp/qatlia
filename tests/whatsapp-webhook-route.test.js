@@ -99,11 +99,26 @@ function resetState() {
     balance: () => 20,
     noCreditsCount: 0,
     loginCalls: [],
+    linkAsks: [],
+    linkAnswers: [],
+    linkAskResult: 'asked',
   });
 }
 resetState();
 
 // The login link (spec 2026-12-19-whatsapp-connexion): the real one is tested in whatsapp-login-link.test.js.
+// Linking a site account (spec §3): the real one is tested in whatsapp-link-account.test.js.
+stubModule('@/lib/whatsapp/link-account', {
+  parseLinkRequest: (text) => (/^ربط ([A-Z2-9]{6})$/.exec((text ?? '').trim()) ?? [])[1] ?? null,
+  askLinkConfirmation: async (input) => {
+    state.linkAsks.push(input);
+    return state.linkAskResult;
+  },
+  answerLinkConfirmation: async (input) => {
+    state.linkAnswers.push(input);
+    return 'linked';
+  },
+});
 stubModule('@/lib/whatsapp/login-link', {
   isLoginRequest: (text) => ['login', 'دخول'].includes((text ?? '').trim()),
   sendLoginLink: async (input) => {
@@ -3352,6 +3367,35 @@ test('the advisor link inside the « recharge » text counts as sent', async () 
 });
 
 // The login link (spec 2026-12-19-whatsapp-connexion): nobody types a word, they tap.
+// Linking a site account and this number (spec 2026-12-19-whatsapp-connexion §3).
+test('« ربط CODE » asks ✅ / ❌, and the taps answer it', async () => {
+  accountState();
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.lk1', WA_ID, 'ربط ABC234')])));
+    assert.equal(state.linkAsks.length, 1);
+    assert.equal(state.linkAsks[0].code, 'ABC234');
+    assert.equal(state.linkAsks[0].waId, WA_ID);
+    assert.equal(await state.linkAsks[0].deliverChoice('🔗 ?', [{ id: 'link_yes', title: '✅ واخا' }]), true);
+    assert.equal(state.outbound.at(-1).kind, 'link_confirm');
+    await POST(signedPost(messagesPayload([buttonTap('wamid.lk2', WA_ID, 'link_yes')])));
+    await POST(signedPost(messagesPayload([buttonTap('wamid.lk3', WA_ID, 'link_no')])));
+  });
+  assert.deepEqual(state.linkAnswers.map((a) => a.yes), [true, false]);
+  assert.equal(state.assistantCalls.length, 0);
+});
+
+test('linking before migration 033, or account mode off: the usual path', async () => {
+  accountState();
+  state.linkAskResult = 'unavailable';
+  await postWithFetch(textMessage('wamid.lk4', WA_ID, 'ربط ABC234'));
+  assert.equal(state.assistantCalls.length, 1, 'not 033: the assistant answers');
+
+  accountState();
+  state.accounts = false;
+  await postWithFetch(textMessage('wamid.lk5', WA_ID, 'ربط ABC234'));
+  assert.equal(state.linkAsks.length, 0);
+});
+
 test('a tap on « 🔑 » sends the login link at once', async () => {
   accountState();
   await withEnv(CONFIGURED, async () => {
