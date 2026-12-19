@@ -75,6 +75,22 @@ export async function linkedAccount(db: SupabaseClient, waId: string): Promise<s
   return typeof userId === 'string' ? userId : null;
 }
 
+/**
+ * The account linked to this number and whether the link was confirmed from
+ * the number (« ربط CODE » + ✅, migration 033); null without a link. Before
+ * 033 there is no `confirmed` column: not confirmed. Throws on another error.
+ */
+export async function linkedAccountRow(db: SupabaseClient, waId: string): Promise<{ userId: string; confirmed: boolean } | null> {
+  const { data, error } = await db.from(TABLE).select('user_id, confirmed').eq('wa_id', waId).maybeSingle();
+  if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+    const userId = await linkedAccount(db, waId);
+    return userId ? { userId, confirmed: false } : null;
+  }
+  if (error) throw new Error(`[whatsapp] account lookup failed (${describe(error)})`);
+  const row = data as { user_id?: unknown; confirmed?: unknown } | null;
+  return typeof row?.user_id === 'string' ? { userId: row.user_id, confirmed: row.confirmed === true } : null;
+}
+
 async function existingUser(db: SupabaseClient, waId: string): Promise<string | null> {
   const { data, error } = await db.rpc('whatsapp_existing_user', { p_wa_id: waId });
   if (error) throw new Error(`[whatsapp] existing account lookup failed (${describe(error)})`);

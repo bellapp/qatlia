@@ -1137,6 +1137,27 @@ export const fr = {
     /** Shown only for a ledger row saved without its own description. */
     txDebit: 'Analyse photo IA',
     txCredit: 'Achat de crédits',
+    /** The ways into the account: WhatsApp numbers and Google (src/components/AccountLogins.tsx). */
+    logins: {
+      title: 'Connexion',
+      hint: 'Les moyens d’ouvrir votre compte. Reliez votre WhatsApp pour retrouver ici les plans reçus sur WhatsApp.',
+      whatsapp: 'WhatsApp',
+      google: 'Google',
+      linkWhatsapp: 'Relier mon WhatsApp',
+      remove: 'Retirer',
+      addGoogle: 'Ajouter Google',
+      googleTaken: 'Ce compte Google a déjà un compte QatliA. Connectez-vous avec Google, puis reliez votre WhatsApp depuis votre compte.',
+      lastLogin: 'C’est votre dernier moyen de connexion : il ne peut pas être retiré.',
+      error: 'Une erreur est survenue. Réessayez.',
+      /** A number tapped ✅ under « ربط CODE »: the account owner confirms here. */
+      pending: 'Le numéro {number} veut se relier à votre compte.',
+      confirm: 'Confirmer',
+      decline: 'Refuser',
+      linked: 'Numéro relié à votre compte.',
+      merged: 'Comptes réunis : les projets de ce numéro sont maintenant dans votre compte.',
+      otherAccount: 'Ce numéro est relié à un autre compte. Écrivez à notre conseiller pour qu’il vous aide.',
+      hasScans: 'Ce numéro a des photos de fiches dans son compte : notre conseiller fait la réunion à la main. Écrivez-lui.',
+    },
     googleNote: 'Si vous vous connectez uniquement via Google, un mot de passe n’est pas obligatoire.',
     newPassword: 'Nouveau mot de passe',
     confirmPassword: 'Confirmer',

@@ -95,8 +95,11 @@ const PACK_LINES_AR = Object.values(CREDIT_PACKS)
  * routed exactly like typing it; a drawing's list has its own ids (drawing-answer.ts).
  */
 export interface MenuButton {
-  /** `login`: asks for the login link (LOGIN_BUTTON_ID, src/lib/whatsapp/login-link.ts). */
-  id: '1' | '2' | '3' | 'list_ok' | 'list_edit' | 'login';
+  /**
+   * `login`: asks for the login link (LOGIN_BUTTON_ID, src/lib/whatsapp/login-link.ts).
+   * `link_yes` / `link_no`: answer « link this number to that account? » (link-account.ts).
+   */
+  id: '1' | '2' | '3' | 'list_ok' | 'list_edit' | 'login' | 'link_yes' | 'link_no';
   title: string;
 }
 
@@ -173,6 +176,58 @@ export function loginOfferButton(lang: Lang): MenuButton {
 export function accountMenu(buttons: readonly MenuButton[]): MenuButton[] {
   return buttons.map((button) => (button.id === '1' ? { id: LOGIN_BUTTON_ID, title: '🔑 Compte · حسابي' } : button));
 }
+
+/**
+ * Linking a site account and this number (spec 2026-12-19-whatsapp-connexion
+ * §3, src/lib/whatsapp/link-account.ts): « ربط CODE », then ✅ / ❌.
+ */
+export const LINK_COPY: {
+  confirm: (lang: Lang, masked: string) => string;
+  confirmMerge: (lang: Lang, masked: string, projects: number) => string;
+  yes: Record<Lang, string>;
+  no: Record<Lang, string>;
+  linked: Record<Lang, string>;
+  merged: Record<Lang, string>;
+  already: Record<Lang, string>;
+  invalid: Record<Lang, string>;
+  cancelled: Record<Lang, string>;
+  /** The number's ✅ is its half: the signed-in account confirms on the site. */
+  onSite: Record<Lang, string>;
+  otherAccount: Record<Lang, string>;
+  failed: Record<Lang, string>;
+} = {
+  confirm: (lang, masked) =>
+    lang === 'ar' ? `🔗 غادي نربط هاد الرقم مع الحساب ${masked}. واخا؟` : `🔗 Je relie ce numéro au compte ${masked}. D’accord ?`,
+  confirmMerge: (lang, masked, projects) =>
+    lang === 'ar'
+      ? `🔗 هاد الرقم عندو حساب فيه ${projects} مشروع. غادي نجمعهم فالحساب ${masked}. واخا؟`
+      : `🔗 Ce numéro a déjà un compte avec ${projects} projet(s). Je les réunis dans le compte ${masked}. D’accord ?`,
+  yes: { ar: '✅ واخا', fr: '✅ Oui' },
+  no: { ar: '❌ لا', fr: '❌ Non' },
+  linked: { ar: '✅ تربط الرقم مع الحساب ديالك.', fr: '✅ Ce numéro est relié à votre compte.' },
+  merged: {
+    ar: '✅ تجمعو الحسابات. لقيتي المشاريع ديالك فالحساب ديالك.',
+    fr: '✅ Comptes réunis : vos projets sont dans votre compte.',
+  },
+  already: { ar: 'هاد الرقم مربوط ديجا مع هاد الحساب 👍', fr: 'Ce numéro est déjà relié à ce compte 👍' },
+  invalid: {
+    ar: 'هاد الكود ما بقاش صالح. طلب واحد جديد من الحساب ديالك فالموقع.',
+    fr: 'Ce code n’est plus valable. Demandez-en un nouveau depuis votre compte sur le site.',
+  },
+  cancelled: { ar: 'واخا، ما ربطت والو.', fr: 'D’accord, rien n’a été relié.' },
+  onSite: {
+    ar: '✅ مزيان. رجع لصفحة الحساب فالموقع وورك على « تأكيد » باش يتربط الرقم.',
+    fr: '✅ Merci. Revenez sur la page de votre compte et appuyez sur « Confirmer » pour relier ce numéro.',
+  },
+  otherAccount: {
+    ar: `هاد الرقم مربوط بحساب آخر. كتب للمستشار ديالنا باش نعاونوك:\n👉 ${SUPPORT_URL}`,
+    fr: `Ce numéro est relié à un autre compte. Écrivez à notre conseiller pour qu’il vous aide :\n👉 ${SUPPORT_URL}`,
+  },
+  failed: {
+    ar: 'ما قدرتش نربط الرقم فهاد الوقت 🙏 عاود من بعد شوية.',
+    fr: 'Je n’ai pas pu relier ce numéro 🙏 Réessayez dans un moment.',
+  },
+};
 
 /**
  * The greeting opens on the one thing to do right here: send the photo of the

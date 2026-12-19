@@ -86,6 +86,24 @@ test("never a link to an account the bot did not make for this number", async ()
   assert.equal(LOGIN_COPY.siteAccount.fr, 'Votre compte a été ouvert sur le site avec Google ou un e-mail : connectez-vous avec eux sur la page de connexion.');
 });
 
+// PR B (spec §3): a number linked with « ربط CODE » + ✅ is confirmed, and its
+// login link opens the site account it joined, Google or e-mail.
+test('a confirmed link opens the site account the number joined', async () => {
+  reset();
+  const fake = linkedFake('bellout@gmail.com');
+  fake.state.tables.whatsapp_accounts = [{ user_id: 'u1', confirmed: true }];
+  assert.equal(await run(fake, 'fr'), 'sent');
+  assert.deepEqual(fake.state.rpcCalls.find((c) => c.name === 'auth.generateLink').args, { type: 'magiclink', email: 'bellout@gmail.com' });
+  assert.equal(state.linkButtons.length, 1);
+});
+
+test('a link not confirmed (an account found through a /w/ code) still gets the site text', async () => {
+  reset();
+  const fake = linkedFake('client@gmail.com');
+  fake.state.tables.whatsapp_accounts = [{ user_id: 'u1', confirmed: false }];
+  assert.equal(await run(fake, 'fr'), 'site_account');
+});
+
 test('a link for the account of this number, sent as a button', async () => {
   reset();
   const fake = linkedFake();

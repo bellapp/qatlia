@@ -12,7 +12,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import { LOGIN_BUTTON_ID, LOGIN_COPY, type Lang } from '@/lib/whatsapp/copy';
-import { accountEmail, ensureWhatsappAccount } from '@/lib/whatsapp/account';
+import { accountEmail, ensureWhatsappAccount, linkedAccountRow } from '@/lib/whatsapp/account';
 import { deliver } from '@/lib/whatsapp/deliver';
 import { sendLinkButton } from '@/lib/whatsapp/send';
 import { SEND_FAILED_KIND, countBotMessages, recordOutbound } from '@/lib/whatsapp/store';
@@ -63,7 +63,8 @@ async function loginToken(db: SupabaseClient, waId: string, profileName: string 
   const found = await db.auth.admin.getUserById(userId);
   const email = found.data?.user?.email;
   if (found.error || !email) throw new Error('account without an email');
-  if (email.toLowerCase() !== accountEmail(waId)) return 'site_account';
+  // A site account the number joined with « ربط CODE » + ✅ (migration 033) opens too.
+  if (email.toLowerCase() !== accountEmail(waId) && (await linkedAccountRow(db, waId))?.confirmed !== true) return 'site_account';
   const link = await db.auth.admin.generateLink({ type: 'magiclink', email });
   const token = link.data?.properties?.hashed_token;
   if (link.error || !token) throw new Error('no login token');

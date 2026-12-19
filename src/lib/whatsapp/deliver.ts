@@ -30,7 +30,9 @@ export type DeliverKind =
   | PhotoMessageKind
   | 'drawing_proposal'
   // The button under an account's plan that asks for the login link (plan-answer.ts offerLogin).
-  | 'login_offer';
+  | 'login_offer'
+  // « Link this number to that account? » with ✅ / ❌ (link-account.ts).
+  | 'link_confirm';
 
 export function describeError(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error';

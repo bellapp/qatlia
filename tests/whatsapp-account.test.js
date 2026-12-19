@@ -48,6 +48,23 @@ test('another error keeps account mode on, and is not kept', async () => {
   assert.equal(fake.state.fromCalls.length, 2);
 });
 
+// Migration 033: a link says whether the number confirmed it (« ربط CODE » + ✅).
+test('linkedAccountRow: the account and whether the link was confirmed', async () => {
+  const { linkedAccountRow } = account;
+  const fake = createFakeSupabase();
+  fake.state.tables.whatsapp_accounts = [{ user_id: 'u1', confirmed: true }];
+  assert.deepEqual(await linkedAccountRow(fake.client, WA), { userId: 'u1', confirmed: true });
+  fake.state.tables.whatsapp_accounts = [];
+  assert.equal(await linkedAccountRow(fake.client, WA), null);
+
+  // Before 033 the column is missing: not confirmed.
+  const before = createFakeSupabase();
+  before.state.tables.whatsapp_accounts = [{ user_id: 'u1' }];
+  before.state.tableErrors.whatsapp_accounts = (call) =>
+    call.ops.some(([op, args]) => op === 'select' && String(args[0]).includes('confirmed')) ? { code: '42703', message: 'column does not exist' } : null;
+  assert.deepEqual(await linkedAccountRow(before.client, WA), { userId: 'u1', confirmed: false });
+});
+
 test('a number already linked keeps its account', async () => {
   const fake = createFakeSupabase();
   fake.state.tables.whatsapp_accounts = [{ user_id: 'u-linked' }];

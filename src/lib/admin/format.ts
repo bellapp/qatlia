@@ -88,6 +88,7 @@ export const KIND_LABELS: Record<LedgerKind, string> = {
   bonus_reversal: 'Bonus repris',
   scan: 'Analyse photo',
   optimization: 'Optimisation',
+  whatsapp_merge: 'Repris du compte WhatsApp',
   other: 'Autre',
 };
 

@@ -30,6 +30,7 @@ import {
   type MenuButton,
 } from '@/lib/whatsapp/copy';
 import { isLoginRequest, sendLoginLink } from '@/lib/whatsapp/login-link';
+import { answerLinkConfirmation, askLinkConfirmation, parseLinkRequest } from '@/lib/whatsapp/link-account';
 import {
   HANDOFF_HOURS,
   bilingualMenuFor,
@@ -453,6 +454,33 @@ async function handleInbound(
     await sendLoginLink({ db, config, waId, profileName: event.profileName ?? null, lang, now });
     if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
     return;
+  }
+
+  // « ربط CODE » from a site account's page, then ✅ / ❌ (spec 2026-12-19-
+  // whatsapp-connexion §3): explicit acts, answered even while the advisor talks.
+  if (accounts && event.kind === 'text') {
+    const linkCode = parseLinkRequest(event.text);
+    if (linkCode) {
+      const asked = await askLinkConfirmation({
+        db,
+        waId,
+        code: linkCode,
+        lang,
+        now,
+        deliver: (text, kind) => deliver(db, config, waId, text, kind),
+        deliverChoice: (text, buttons) => deliver(db, config, waId, text, 'link_confirm', buttons),
+      });
+      // Before migration 033: the usual answer.
+      if (asked !== 'unavailable') {
+        if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
+        return;
+      }
+    }
+    const tapped = event.text?.trim();
+    if (tapped === 'link_yes' || tapped === 'link_no') {
+      await answerLinkConfirmation({ db, waId, yes: tapped === 'link_yes', lang, now, deliver: (text, kind) => deliver(db, config, waId, text, kind) });
+      return;
+    }
   }
 
   const assistantRepliesLast24h = await countAssistantReplies(db, waId, new Date(now.getTime() - DAY_MS));

@@ -138,6 +138,7 @@ Un succès : un artisan qui n'a fait que WhatsApp appuie sur « 🔑 افتح ا
 **Ce qui protège la liaison :**
 - Le code vient d'une session ouverte sur le compte Google, et la confirmation vient du numéro lui-même.
 - Quelqu'un qui pousse une autre personne à envoyer son code ne peut pas récupérer ses données sans que le bot lui montre l'adresse du compte et qu'elle appuie sur ✅.
+- **Ajouté après la relecture finale (19/12) : les deux propriétaires confirment.** Le ✅ du numéro ne fait que marquer le code. La liaison se fait quand le compte connecté appuie sur « Confirmer » sur `/account`, qui affiche « Le numéro +212 6•• ••• 077 veut se relier à votre compte ». Un code vu par quelqu'un d'autre (capture d'écran, message pas envoyé) ne suffit donc plus à faire entrer son numéro dans le compte. Le code est tiré au hasard de façon cryptographique.
 
 ### 4. Ce que dit le bot et ce que dit l'assistant
 

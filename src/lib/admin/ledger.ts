@@ -23,6 +23,8 @@ export const LEDGER_KEY_PREFIXES = {
   purchaseRefund: 'purchase_refund:',
   referralReversal: 'referral_reversal:',
   welcomeReversal: 'welcome_reversal:',
+  // The bought credits of a WhatsApp account merged into this one (migration 033).
+  merge: 'merge:',
 } as const;
 
 export type LedgerKind =
@@ -37,6 +39,7 @@ export type LedgerKind =
   | 'bonus_reversal'
   | 'scan'
   | 'optimization'
+  | 'whatsapp_merge'
   | 'other';
 
 export const PAYMENT_KINDS: readonly LedgerKind[] = ['manual_payment', 'card_creem', 'card_stripe'];
@@ -62,6 +65,7 @@ export function classifyLedgerEntry(row: LedgerRow): LedgerKind {
   if (key.startsWith(LEDGER_KEY_PREFIXES.referral)) return 'referral_bonus';
   if (key.startsWith(LEDGER_KEY_PREFIXES.welcome)) return 'welcome_bonus';
   if (key.startsWith(LEDGER_KEY_PREFIXES.purchaseRefund)) return 'purchase_refund';
+  if (key.startsWith(LEDGER_KEY_PREFIXES.merge)) return 'whatsapp_merge';
   if (key.startsWith(LEDGER_KEY_PREFIXES.referralReversal) || key.startsWith(LEDGER_KEY_PREFIXES.welcomeReversal)) return 'bonus_reversal';
   if (row.reason === 'refund' || key.startsWith(LEDGER_KEY_PREFIXES.refund)) return 'refund';
   if (key.startsWith(LEDGER_KEY_PREFIXES.admin) || row.type === 'adjustment') return 'admin_adjustment';
