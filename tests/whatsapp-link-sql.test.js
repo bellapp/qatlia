@@ -59,16 +59,41 @@ test('a merge moves every table of the bot account, credits by option C, and blo
   ]) {
     assert.match(fn, new RegExp(`UPDATE public\\.${table}\\b|public\\.${table}\\b`, 'i'), table);
   }
-  // Only what was bought follows (option C, owner 19/12): purchases but refunds, and the admin's adjustments.
+  // Only what was bought follows (option C, owner 19/12): purchases but refunds
+  // and refunded purchases, and the admin's positive adjustments only.
   assert.match(fn, /type = 'purchase' AND COALESCE\(reason, ''\) <> 'refund'/i);
-  assert.match(fn, /type = 'adjustment'/i);
+  assert.match(fn, /stripe_payment_id LIKE 'purchase_refund:%'/i);
+  assert.match(fn, /type = 'adjustment' AND stripe_payment_id LIKE 'admin:%' AND amount > 0/i);
   assert.match(fn, /LEAST\(/i);
   assert.match(fn, /'whatsapp_merge'/i);
-  // The bot account is kept, marked, blocked, and its sessions end.
+  // The bot account is kept, marked, blocked, its address freed, its sessions and codes ended.
   assert.match(fn, /merged_into/i);
-  assert.match(fn, /banned_until = 'infinity'/i);
+  assert.match(fn, /banned_until = now\(\) \+ interval '100 years'/i);
+  assert.doesNotMatch(fn, /'infinity'/i);
   assert.match(fn, /DELETE FROM auth\.sessions WHERE user_id = /i);
+  assert.match(fn, /UPDATE auth\.identities/i);
+  assert.match(fn, /@merged\.qatlia\.ma/i);
+  // Its sheet images stay under its own folder: such an account goes to the advisor.
+  assert.match(fn, /storage\.objects/i);
+  assert.ok(fn.includes('HAS_SCANS'));
   // Refused when the number's account is not a bot account (a real email, or Google).
   assert.match(fn, /@whatsapp\.qatlia\.ma/i);
   assert.match(fn, /auth\.identities/i);
+});
+
+// Final review, 19/12: both owners agree. The number's ✅ only marks the code;
+// the signed-in site account confirms, and only then this function links.
+test('the number’s ✅ is recorded on the code; the function needs it, and a live owner', () => {
+  const create = find(/^CREATE TABLE IF NOT EXISTS public\.whatsapp_link_codes \(/i);
+  assert.match(create, /\bnumber_ok_at\s+TIMESTAMPTZ\b/i);
+  assert.ok(find(/^ALTER TABLE public\.whatsapp_link_codes ADD COLUMN IF NOT EXISTS number_ok_at TIMESTAMPTZ$/i));
+  const fn = find(/^CREATE OR REPLACE FUNCTION public\.whatsapp_link_number/i);
+  assert.match(fn, /number_ok_at IS NULL/i);
+  assert.match(fn, /\? 'merged_into' OR banned_until > now\(\)/i);
+});
+
+test('an account merged away is never found again for a number', () => {
+  const fn = find(/^CREATE OR REPLACE FUNCTION public\.whatsapp_existing_user\(p_wa_id TEXT\)/i);
+  assert.ok(fn);
+  assert.match(fn, /NOT \(COALESCE\(u\.raw_user_meta_data, '\{\}'::jsonb\) \? 'merged_into'\)/i);
 });
