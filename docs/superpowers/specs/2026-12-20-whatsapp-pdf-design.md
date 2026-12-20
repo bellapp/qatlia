@@ -58,6 +58,8 @@ Les artisans bloquent pour imprimer leur plan (propriétaire, 20/12/2026). Aujou
    - Si le document ne part pas, le bot envoie le lien du plan en texte : l'artisan a toujours quelque chose.
 6. Pas de crédit pris : la fiche est déjà payée, et les exports sont gratuits.
 
+> Note du plan (20/12) : au lieu de la route `plan.pdf` du point 2, le fichier fabriqué par le webhook est rangé dans un bucket public `whatsapp-pdfs`, et c'est ce fichier qui est envoyé. C'est le même modèle que l'image du plan, que WhatsApp abandonnait quand elle était fabriquée à la volée. Voir le « Ruling » du plan.
+
 ## Décisions prises après la relecture du constructeur (mes choix, à corriger si besoin)
 
 - **Un plan refait garde son bouton.** Quand le plan est refait sur un autre panneau tapé (`panel-change.ts`), il change de code et l'ancien code ne marche plus. Le bouton porte donc l'**identifiant de la lecture** (`pdf:<readId>`) et non son code. À l'appui, le bot retrouve la lecture de ce numéro et prend son code **actuel** : le PDF est celui du plan tel qu'il est maintenant. Les plans refaits ne renvoient pas de « 📂 » ; le bouton du premier plan suffit. Le texte d'expiration ne parle pas de « 24 h » : il dit seulement que ce plan n'est plus là et propose « 🔑 ».
