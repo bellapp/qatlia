@@ -26,10 +26,12 @@ import {
   LOGIN_BUTTON_ID,
   accountMenu,
   panelNoted,
+  pdfTapReadId,
   type Lang,
   type MenuButton,
 } from '@/lib/whatsapp/copy';
 import { isLoginRequest, sendLoginLink } from '@/lib/whatsapp/login-link';
+import { sendPlanPdf } from '@/lib/whatsapp/plan-pdf';
 import { answerLinkConfirmation, askLinkConfirmation, parseLinkRequest } from '@/lib/whatsapp/link-account';
 import {
   HANDOFF_HOURS,
@@ -443,6 +445,16 @@ async function handleInbound(
       if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
       return;
     }
+  }
+
+  // A tap on « 📄 » under a plan (`pdf:<readId>`, spec 2026-12-20-whatsapp-pdf):
+  // that read's plan to print, at once, even while the advisor talks (a button
+  // is never a word of the talk), no assistant.
+  const pdfReadId = accounts && event.kind === 'text' ? pdfTapReadId(event.text) : null;
+  if (pdfReadId) {
+    await sendPlanPdf({ db, config, waId, readId: pdfReadId, lang, now });
+    if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
+    return;
   }
 
   // A tap on « 🔑 » (under a plan, in the menu) or « دخول » alone: the login
