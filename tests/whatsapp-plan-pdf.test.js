@@ -163,6 +163,19 @@ test('a list too long to plan, a PDF that cannot be built or stored, or a refuse
   errors.mock.restore();
 });
 
+// Final review, 20/12: the plan and the payload were built outside any try; a
+// throw there left the artisan with nothing.
+test('a plan that throws while being made again: the link, never silence', async () => {
+  const errors = test.mock.method(console, 'error', () => {});
+  // A draft whose pieces make the optimizer throw (a getter that fails when read).
+  const broken = { name: '', width: 56, quantity: 1 };
+  Object.defineProperty(broken, 'height', { enumerable: true, get() { throw new Error('bad piece'); } });
+  reset({ read: { code: 'newcode123', draft: { pieces: [broken], sheet: SHEET } } });
+  assert.equal(await run('fr'), 'link');
+  assert.deepEqual(state.texts, [{ to: WA, body: PDF_COPY.fallback('fr', photoLink('newcode123')) }]);
+  errors.mock.restore();
+});
+
 test('pdfTapReadId reads the uuid after pdf:, nothing else', () => {
   assert.equal(PDF_BUTTON_PREFIX, 'pdf:');
   assert.equal(pdfTapReadId(`pdf:${READ_ID}`), READ_ID);

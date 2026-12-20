@@ -57,27 +57,29 @@ export async function sendPlanPdf(input: {
     return 'link';
   };
 
-  // The plan the bot drew for this read; a list too long for it is planned on the site.
-  const plan = previewPlanFor(read.draft);
-  if (!plan) return fallback('list too long');
-
-  const sheet = atelierSheet(read.draft);
-  // No costing: the bot's PDF shows no price (botPlan hides it anyway).
-  const { costingInput: _costing, ...result } = plan;
-  void _costing;
-  const data = ExportSchema.safeParse({
-    projectName: 'QatliA',
-    material: '',
-    displayUnit: 'cm',
-    locale: lang,
-    currency: 'MAD',
-    sheet: { width: sheet.width, height: sheet.height, kerf: sheet.kerf, margin: sheet.margin },
-    result,
-  });
-  if (!data.success) return fallback('plan not exportable');
-
+  // The plan made again, checked and drawn: anything that throws on the way
+  // gives the link (never silence, final review 20/12).
   let bytes: ArrayBuffer;
   try {
+    // The plan the bot drew for this read; a list too long for it is planned on the site.
+    const plan = previewPlanFor(read.draft);
+    if (!plan) return fallback('list too long');
+
+    const sheet = atelierSheet(read.draft);
+    // No costing: the bot's PDF shows no price (botPlan hides it anyway).
+    const { costingInput: _costing, ...result } = plan;
+    void _costing;
+    const data = ExportSchema.safeParse({
+      projectName: 'QatliA',
+      material: '',
+      displayUnit: 'cm',
+      locale: lang,
+      currency: 'MAD',
+      sheet: { width: sheet.width, height: sheet.height, kerf: sheet.kerf, margin: sheet.margin },
+      result,
+    });
+    if (!data.success) return fallback('plan not exportable');
+
     ({ bytes } = await buildCutPlanPdf(data.data, null, { botPlan: true }));
   } catch (error) {
     return fallback(`not built: ${describeError(error)}`);
