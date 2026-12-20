@@ -64,6 +64,8 @@ const fr = {
   },
   recap: {
     title: 'Récapitulatif Données & Chiffrage MAD',
+    /** The WhatsApp bot's plan (no price): src/lib/exports/cut-plan-pdf.ts, botPlan. */
+    titleNoCost: 'Récapitulatif',
     technicalHeader: 'Données techniques',
     financialHeader: 'Chiffrage Financier (MAD)',
     sheetsUsedLabel: 'Nombre de panneaux utilisés',
@@ -159,6 +161,7 @@ const en: PdfCatalog = {
   },
   recap: {
     title: 'Data Summary & MAD Costing',
+    titleNoCost: 'Summary',
     technicalHeader: 'Technical data',
     financialHeader: 'Financial costing (MAD)',
     sheetsUsedLabel: 'Number of panels used',
@@ -251,6 +254,7 @@ const ar: PdfCatalog = {
   },
   recap: {
     title: 'ملخص المعطيات والتكلفة بالدرهم',
+    titleNoCost: 'ملخص',
     technicalHeader: 'المعطيات التقنية',
     financialHeader: 'التكلفة المالية (MAD)',
     sheetsUsedLabel: 'عدد الألواح المستعملة',
