@@ -406,6 +406,14 @@ export async function handlePhoto(input: {
     await deliver(text, 'photo_already');
     return 'handled';
   }
+  // Too many failed reads today (mohammed, 20/12/2026: told to retake it on the
+  // site, then nothing for the photo 2 minutes later): the measurements typed
+  // here, once for photos sent together, again for a photo sent later.
+  if (reservation.status === 'too_many_failures') {
+    const text = PHOTO_COPY.typeMeasurements[lang];
+    if (await claimBurstAnswer(db, event.waId, await photoBurst(db, event.waId, now), text)) await deliverSafely(deliver, text);
+    return 'handled';
+  }
   if (reservation.status !== 'reserved') return 'hint';
 
   const readId = reservation.id;

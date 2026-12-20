@@ -15,6 +15,8 @@ const WA = '212600000001';
 const NOW = new Date('2026-11-19T12:00:00Z');
 const MIN = 60 * 1000;
 const TABLE = 'whatsapp_photo_reads';
+/** Account mode (spec 2026-12-19-whatsapp-comptes), see below. */
+const ACCOUNT = { account: { profileName: 'Smal' } };
 
 const has = (call, op, ...args) => call.ops.some(([o, a]) => o === op && args.every((arg, i) => JSON.stringify(a[i]) === JSON.stringify(arg)));
 
@@ -94,21 +96,57 @@ test('3 failures in 24 hours : too_many_failures, nothing inserted', async () =>
 
 // The owner, 05/12/2026: a drawing is answered « type your pieces here ». A
 // carpenter with 3 drawings of his caissons must not then find his typed list
-// refused as « too many failures ».
-test('a typed list is not blocked by the drawings and furniture photos of the day', async () => {
-  const fake = createFakeSupabase();
-  seed(fake);
-  await reservePhotoRead(fake.client, WA, NOW, 300, { typed: true });
-  const failuresCall = fake.state.fromCalls.find((c) => has(c, 'eq', 'status', 'failed'));
-  assert.ok(has(failuresCall, 'is', 'summary->details->>notAList', null));
+// refused as « too many failures ». A typed list calls no model: the failed
+// photos of the day never stop it (20/12/2026: the photos refused are told to
+// type their measurements).
+test('a typed list is never blocked by the failed photos of the day', async () => {
+  for (const options of [{ typed: true }, { ...ACCOUNT, typed: true }]) {
+    const fake = createFakeSupabase();
+    (options.account ? seedAccount : seed)(fake, { failures: ids(3) });
+    assert.equal((await reservePhotoRead(fake.client, WA, NOW, 300, options)).status, 'reserved');
+  }
 });
 
-test('a photo still counts every failure of the day', async () => {
-  const fake = createFakeSupabase();
-  seed(fake);
-  await reservePhotoRead(fake.client, WA, NOW, 300);
-  const failuresCall = fake.state.fromCalls.find((c) => has(c, 'eq', 'status', 'failed'));
-  assert.ok(!failuresCall.ops.some(([op]) => op === 'is'));
+// mohammed, 20/12/2026: three drawings of his dressing at 15:20, answered
+// « type the pieces »; at 20:41 the photo of his real sheet was never read
+// (« too many failures »), and the one at 20:43 got no answer at all.
+test('drawings and furniture photos answered « type the pieces » never shut the photo read', async () => {
+  const day = [
+    { id: 'x0', notAList: 'drawing' },
+    { id: 'x1', notAList: 'drawing' },
+    { id: 'x2', notAList: 'furniture' },
+    { id: 'x3', notAList: null },
+  ];
+  for (const options of [{}, ACCOUNT]) {
+    const fake = createFakeSupabase();
+    (options.account ? seedAccount : seed)(fake, { failures: day });
+    assert.equal((await reservePhotoRead(fake.client, WA, NOW, 300, options)).status, 'reserved');
+    const failuresCall = fake.state.fromCalls.find((c) => has(c, 'eq', 'status', 'failed'));
+    assert.ok(has(failuresCall, 'select', 'id, notAList:summary->details->>notAList'), 'reads why each read failed');
+    assert.ok(has(failuresCall, 'limit', store.MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY));
+  }
+});
+
+test('3 sheets unreadable or other images still shut the photo read for the day', async () => {
+  const other = [{ id: 'x0', notAList: 'other' }, { id: 'x1', notAList: null }, { id: 'x2', notAList: 'other' }];
+  for (const options of [{}, ACCOUNT]) {
+    const fake = createFakeSupabase();
+    (options.account ? seedAccount : seed)(fake, { failures: other });
+    assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 300, options), { status: 'too_many_failures' });
+  }
+});
+
+// Each drawing still costs a read and a look at the picture: a ceiling stays.
+test('8 failed reads of any kind in 24 hours shut the photo read', async () => {
+  assert.equal(store.MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY, 8);
+  const drawings = Array.from({ length: 8 }, (_, i) => ({ id: `x${i}`, notAList: 'drawing' }));
+  for (const options of [{}, ACCOUNT]) {
+    const fake = createFakeSupabase();
+    (options.account ? seedAccount : seed)(fake, { failures: drawings });
+    assert.deepEqual(await reservePhotoRead(fake.client, WA, NOW, 300, options), { status: 'too_many_failures' });
+    (options.account ? seedAccount : seed)(fake, { failures: drawings.slice(1) });
+    assert.equal((await reservePhotoRead(fake.client, WA, NOW, 300, options)).status, 'reserved');
+  }
 });
 
 test('the day has reached the cap : daily_cap', async () => {
@@ -505,7 +543,7 @@ test('latestDrawingProposal: the newest failed read of the day, when it holds a 
 
 // Account mode (spec 2026-12-19-whatsapp-comptes): a number with an account
 // sends as many sheets as its credits pay for. No « already », no « busy ».
-const ACCOUNT = { account: { profileName: 'Smal' } };
+// ACCOUNT is declared at the top: the tests of the failures cap use it too.
 
 /** The reads table as in seed, plus the account, its balance and its typed lists left. */
 function seedAccount(fake, { credits = 20, listsLeft = null, accountError = null, ...reads } = {}) {

@@ -24,6 +24,15 @@ import { accountBalance, ensureWhatsappAccount, type WhatsappAccount } from '@/l
 export const PHOTO_READ_TTL_HOURS = 24;
 export const STALE_READING_MS = 2 * 60 * 1000;
 export const MAX_FAILED_READS_PER_DAY = 3;
+/**
+ * A drawing or a photo of the furniture, answered « type the pieces », is no
+ * bad photo: it does not count in MAX_FAILED_READS_PER_DAY (mohammed,
+ * 20/12/2026: three drawings at 15:20, his real sheet at 20:41 never read).
+ * Each one still called the models twice: this many failures of any kind shut it.
+ */
+export const MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY = 8;
+/** What a drawing or a photo of the furniture leaves in details.notAList (photo.ts). */
+const ANSWERED_NOT_A_LIST = new Set(['drawing', 'furniture']);
 
 const TABLE = 'whatsapp_photo_reads';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -140,6 +149,20 @@ async function typedListsLeft(db: SupabaseClient, userId: string): Promise<numbe
   return typeof left === 'number' ? left : 0;
 }
 
+/** The failed reads of the day, with why each one failed. */
+const FAILURE_COLUMNS = 'id, notAList:summary->details->>notAList';
+
+/**
+ * The photo read shut for the day: 3 sheets unreadable (or other images), or
+ * MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY failures of any kind. A typed list
+ * calls no model and is never stopped here (the callers skip it).
+ */
+function tooManyFailures(rows: unknown): boolean {
+  const failures = Array.isArray(rows) ? (rows as { notAList?: unknown }[]) : [];
+  const bad = failures.filter((row) => !(typeof row.notAList === 'string' && ANSWERED_NOT_A_LIST.has(row.notAList)));
+  return bad.length >= MAX_FAILED_READS_PER_DAY || failures.length >= MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY;
+}
+
 /**
  * Account mode: as many reads as the credits pay for, side by side (032 drops
  * the « one read per number » index). The caps of the day stay; a sheet sent
@@ -164,20 +187,21 @@ async function reserveForAccount(
   check(stale.error, 'stale reads');
 
   const since = new Date(now.getTime() - DAY_MS).toISOString();
-  let failuresQuery = db
-    .from(TABLE)
-    .select('id')
-    .eq('wa_id', waId)
-    .eq('status', 'failed')
-    .gte('created_at', since)
-    .is('summary->details->>sameSheet', null)
-    // Refused at the charge (an album at balance 1, plan-answer.ts): no failure,
-    // else the number stays shut a day after recharging.
-    .is('summary->details->>noCredits', null);
-  if (options.typed) failuresQuery = failuresQuery.is('summary->details->>notAList', null);
-  const failures = await failuresQuery.limit(MAX_FAILED_READS_PER_DAY);
-  check(failures.error, 'failures');
-  if ((failures.data ?? []).length >= MAX_FAILED_READS_PER_DAY) return { status: 'too_many_failures' };
+  if (!options.typed) {
+    const failures = await db
+      .from(TABLE)
+      .select(FAILURE_COLUMNS)
+      .eq('wa_id', waId)
+      .eq('status', 'failed')
+      .gte('created_at', since)
+      .is('summary->details->>sameSheet', null)
+      // Refused at the charge (an album at balance 1, plan-answer.ts): no failure,
+      // else the number stays shut a day after recharging.
+      .is('summary->details->>noCredits', null)
+      .limit(MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY);
+    check(failures.error, 'failures');
+    if (tooManyFailures(failures.data)) return { status: 'too_many_failures' };
+  }
 
   const today = await db.from(TABLE).select('id').gte('created_at', since).limit(dailyCap);
   check(today.error, 'daily count');
@@ -221,11 +245,17 @@ async function reserve(db: SupabaseClient, waId: string, now: Date, dailyCap: nu
   }
 
   const since = new Date(now.getTime() - DAY_MS).toISOString();
-  let failuresQuery = db.from(TABLE).select('id').eq('wa_id', waId).eq('status', 'failed').gte('created_at', since);
-  if (options.typed) failuresQuery = failuresQuery.is('summary->details->>notAList', null);
-  const failures = await failuresQuery.limit(MAX_FAILED_READS_PER_DAY);
-  check(failures.error, 'failures');
-  if ((failures.data ?? []).length >= MAX_FAILED_READS_PER_DAY) return { status: 'too_many_failures' };
+  if (!options.typed) {
+    const failures = await db
+      .from(TABLE)
+      .select(FAILURE_COLUMNS)
+      .eq('wa_id', waId)
+      .eq('status', 'failed')
+      .gte('created_at', since)
+      .limit(MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY);
+    check(failures.error, 'failures');
+    if (tooManyFailures(failures.data)) return { status: 'too_many_failures' };
+  }
 
   const today = await db.from(TABLE).select('id').gte('created_at', since).limit(dailyCap);
   check(today.error, 'daily count');

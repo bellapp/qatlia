@@ -358,7 +358,27 @@ test('a number told already today gets a short line for the atelier, not the sam
   }
 });
 
-for (const status of ['too_many_failures', 'daily_cap', 'unavailable']) {
+// mohammed, 20/12/2026: the photo of his sheet got « open this link and take
+// the photo again there », the assistant then « send it here », and the photo
+// he sent 2 minutes later got nothing. The photo read shut for the day: type
+// the measurements here, and every photo gets that answer.
+test('too many failed reads today : type the measurements here, never the site, never silence', async () => {
+  for (const lang of ['ar', 'fr']) {
+    reset();
+    state.reservation = { status: 'too_many_failures' };
+    assert.equal(await run({}, lang), 'handled');
+    assert.equal(state.mediaCalls.length, 0);
+    assert.deepEqual(state.delivered, [{ text: PHOTO_COPY.typeMeasurements[lang], kind: 'photo_failed' }]);
+    assert.ok(!PHOTO_COPY.typeMeasurements[lang].includes(ATELIER_LINK));
+  }
+  assert.match(PHOTO_COPY.typeMeasurements.ar, /كتب ليا القياسات هنا/);
+  assert.match(PHOTO_COPY.typeMeasurements.ar, /180x60x2/);
+  assert.doesNotMatch(PHOTO_COPY.typeMeasurements.ar, /عاود|سكان|ورقة|دابا/);
+  assert.match(PHOTO_COPY.typeMeasurements.fr, /180x60x2/);
+  assert.doesNotMatch(PHOTO_COPY.typeMeasurements.fr, /reprenez|renvoyez|feuille/i);
+});
+
+for (const status of ['daily_cap', 'unavailable']) {
   test(`reservation ${status} : hint, no download`, async () => {
     reset();
     state.reservation = { status };
