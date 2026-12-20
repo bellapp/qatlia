@@ -642,6 +642,11 @@ export const PHOTO_COPY: {
   notAList: Record<NotAListKind, Record<Lang, string>>;
   /** Another image instead of a list: the caption of the example sheet sent in answer. */
   otherExample: Record<Lang, string>;
+  /**
+   * The photo read shut for the day (too many failed reads): the measurements
+   * typed here still get the plan. Never the site, never « take it again ».
+   */
+  typeMeasurements: Record<Lang, string>;
   /** The read stopped on our side (out of time, download, provider) and starts again: never "send it again". */
   retrying: Record<Lang, string>;
   /** The read and its read again failed: the pieces typed here get the plan; never « send the photo again ». */
@@ -752,6 +757,11 @@ ${PIECES_HOW_TO.ar}`,
       fr: `Cette image n'est pas une liste de pièces 🙂 Envoyez-moi la photo de la feuille où vous avez noté les mesures : longueur × largeur × nombre.`,
       ar: `هادي ماشي لائحة البياسات 🙂 صيفط ليا تصويرة الورقة اللي كاتب فيها القياسات: الطول × العرض × العدد.`,
     },
+  },
+  // mohammed, 20/12/2026: told « open this link and take the photo again there ».
+  typeMeasurements: {
+    fr: `📝 Pour avoir votre plan de coupe, écrivez-moi les mesures ici en un seul message : longueur x largeur x nombre (par ex. 180x60x2).`,
+    ar: `📝 باش نخرج ليك مخطط التقطيع، كتب ليا القياسات هنا فميساج واحد: الطولxالعرضxالعدد (مثلا 180x60x2).`,
   },
   otherExample: {
     fr: `Cette image n'est pas une liste de pièces 🙂 Envoyez-moi la photo de la feuille où vous avez noté les mesures (longueur × largeur × nombre), comme celle-ci.`,

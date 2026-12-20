@@ -171,6 +171,19 @@ test('no other photo found (this one not stored yet): it answers', async () => {
   assert.deepEqual(kinds(), ['photo_reading', 'photo_failed']);
 });
 
+// The photo read shut for the day (too many failures): « type the measurements
+// here » once for an album, and again for a photo sent minutes later
+// (mohammed, 20/12/2026: his photo 2 minutes after the first got nothing).
+test('too many failed reads: one « type the measurements » for an album, one more for a later photo', async () => {
+  reset();
+  state.reservation = { status: 'too_many_failures' };
+  assert.deepEqual(await album(), ['handled', 'handled', 'handled']);
+  assert.deepEqual(state.delivered, [{ text: PHOTO_COPY.typeMeasurements.ar, kind: 'photo_failed' }]);
+  state.firstPhoto = 'w4';
+  await photo(4);
+  assert.deepEqual(kinds(), ['photo_failed', 'photo_failed']);
+});
+
 // « je la relis » went out for this photo: its own answer always follows.
 test('a read again always sends its answer, even one already sent for the photos sent together', async () => {
   reset();
