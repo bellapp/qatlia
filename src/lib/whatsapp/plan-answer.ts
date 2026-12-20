@@ -18,6 +18,7 @@ import {
 } from '@/lib/whatsapp/photo-store';
 import { accountBalance, type WhatsappAccount } from '@/lib/whatsapp/account';
 import { createWhatsappProject } from '@/lib/whatsapp/project';
+import { lastBotWamid } from '@/lib/whatsapp/store';
 import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import { coverPlanList, pieceKeys } from '@/lib/billing/plan-list';
 import type { ReadPiece, ReadSheet } from '@/lib/vision/read-cut-list';
@@ -71,6 +72,20 @@ async function sameSheetAgain(db: SupabaseClient, waId: string, now: Date, piece
   } catch (error) {
     console.error('[whatsapp] same sheet lookup failed', describe(error));
     return null;
+  }
+}
+
+/**
+ * Whether a plan went out to this number since `since` (a photo_result row: a
+ * failed send is stored as send_failed). Unknown counts as no: the plan again
+ * rather than nothing.
+ */
+async function planWentOut(db: SupabaseClient, waId: string, since: Date): Promise<boolean> {
+  try {
+    return (await lastBotWamid(db, waId, 'photo_result', since)) !== null;
+  } catch (error) {
+    console.error('[whatsapp] sent plan lookup failed', describe(error));
+    return false;
   }
 }
 
@@ -185,7 +200,7 @@ export async function planAndAnswer<Failed>(input: {
       const same = await sameSheetAgain(db, input.waId, now, pieces);
       if (same) {
         await failPhotoRead(db, readId, { reason: 'same sheet', ms: 0, details: { sameSheet: same.code } });
-        if (now.getTime() - same.createdAt.getTime() < SAME_SHEET_QUIET_MS) {
+        if (now.getTime() - same.createdAt.getTime() < SAME_SHEET_QUIET_MS && (await planWentOut(db, input.waId, same.createdAt))) {
           console.log('[whatsapp] same sheet as the plan just sent: not sent again');
           return 'handled';
         }

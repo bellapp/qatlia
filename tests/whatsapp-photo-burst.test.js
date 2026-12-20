@@ -20,6 +20,7 @@ function reset() {
     firstPhoto: 'w1',
     firstPhotoCalls: [],
     kinds: {},
+    answeredAt: null,
   });
 }
 reset();
@@ -54,6 +55,7 @@ stubModule('@/lib/whatsapp/store', {
     return true;
   },
   panelTextsSince: async () => [],
+  lastPhotoAnswerAt: async () => state.answeredAt,
   firstPhotoSince: async (db, waId, since) => {
     state.firstPhotoCalls.push({ waId, since });
     if (state.firstPhoto instanceof Error) throw state.firstPhoto;
@@ -103,6 +105,32 @@ test('the photos sent together are those since PHOTO_BURST_MS before this one', 
   await photo(1);
   assert.equal(PHOTO_BURST_MS, 20_000);
   assert.deepEqual(state.firstPhotoCalls[0], { waId: WA, since: new Date(NOW.getTime() - PHOTO_BURST_MS) });
+});
+
+// A photo sent after the bot answered the one before (the person did what it
+// asked, 15 s later) is not sent with it: only photos since that answer count.
+test('the photos sent together start after the last answer to a photo, when it is more recent', async () => {
+  reset();
+  state.answeredAt = new Date(NOW.getTime() - 5_000);
+  await photo(2);
+  assert.deepEqual(state.firstPhotoCalls[0].since, new Date(NOW.getTime() - 5_000 + 1));
+});
+
+test('an answer older than PHOTO_BURST_MS does not move the start', async () => {
+  reset();
+  state.answeredAt = new Date(NOW.getTime() - 60_000);
+  await photo(2);
+  assert.deepEqual(state.firstPhotoCalls[0].since, new Date(NOW.getTime() - PHOTO_BURST_MS));
+});
+
+test('a photo sent after the answer to the one before gets « كنقرا » and its answer, even the same text', async () => {
+  reset();
+  // Photo 1, read and answered.
+  await photo(1);
+  // Photo 2, 15 s later: the lookup since the answer finds photo 2 itself.
+  state.firstPhoto = 'w2';
+  await photo(2);
+  assert.deepEqual(kinds(), ['photo_reading', 'photo_failed', 'photo_reading', 'photo_failed']);
 });
 
 test('photos sent together with different answers each get theirs, after one « كنقرا »', async () => {
@@ -169,4 +197,21 @@ test('firstPhotoSince: the oldest photo or document of the number since then, by
 
   fake.state.tables.whatsapp_messages = [];
   assert.equal(await firstPhotoSince(fake.client, WA, since), null);
+});
+
+test('lastPhotoAnswerAt: when the bot last answered a photo of the number since then', async () => {
+  const { lastPhotoAnswerAt } = loadTsModule('src/lib/whatsapp/store.ts');
+  const fake = createFakeSupabase();
+  fake.state.tables.whatsapp_messages = [{ created_at: '2026-12-19T22:58:10.000Z' }];
+  const since = new Date('2026-12-19T22:57:55Z');
+  assert.deepEqual(await lastPhotoAnswerAt(fake.client, WA, since), new Date('2026-12-19T22:58:10.000Z'));
+  const [call] = fake.state.fromCalls;
+  const op = (name) => call.ops.filter(([o]) => o === name).map(([, args]) => args);
+  assert.deepEqual(op('eq'), [['wa_id', WA], ['direction', 'bot']]);
+  assert.deepEqual(op('in'), [['kind', ['photo_result', 'photo_failed', 'photo_already', 'drawing_proposal', 'no_credits']]]);
+  assert.deepEqual(op('gte'), [['created_at', since.toISOString()]]);
+  assert.deepEqual(op('order'), [['id', { ascending: false }]]);
+
+  fake.state.tables.whatsapp_messages = [];
+  assert.equal(await lastPhotoAnswerAt(fake.client, WA, since), null);
 });

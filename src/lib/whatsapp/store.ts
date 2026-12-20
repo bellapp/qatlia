@@ -348,6 +348,26 @@ export async function firstPhotoSince(db: SupabaseClient, waId: string, since: D
   return row?.wamid ?? null;
 }
 
+/**
+ * When the bot last answered a photo of this contact (its plan, a failed read,
+ * a drawing's list, an empty balance) since `since`; null when it did not. A
+ * photo sent after that answer is not one of those sent together before it.
+ */
+export async function lastPhotoAnswerAt(db: SupabaseClient, waId: string, since: Date): Promise<Date | null> {
+  const { data, error } = await db
+    .from(MESSAGES)
+    .select('created_at')
+    .eq('wa_id', waId)
+    .eq('direction', 'bot')
+    .in('kind', ['photo_result', 'photo_failed', 'photo_already', 'drawing_proposal', 'no_credits'])
+    .gte('created_at', since.toISOString())
+    .order('id', { ascending: false })
+    .limit(1);
+  if (error) raise(error, 'last photo answer');
+  const row = ((data ?? []) as Array<{ created_at: string | null }>)[0];
+  return row?.created_at ? new Date(row.created_at) : null;
+}
+
 /** The bot's « panneau noté » (copy.ts panelNoted): the photo's plan reads the panel back from it. */
 export const PANEL_NOTED_KIND = 'panel_noted';
 

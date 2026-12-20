@@ -164,6 +164,8 @@ test('the same sheet as a plan begun moments ago: nothing sent, no crédit, the 
     summary: { pieceCount: 3, lineCount: 2, sheetsUsed: 1, wastePercent: 80, sheet: { height: 278, width: 208 }, unplaced: 0 },
   };
   const { fake, input, sent, cards } = setup({ previous });
+  // That plan went out (a photo_result row since it began).
+  fake.state.tables.whatsapp_messages = [{ wamid: 'wamid.plan' }];
   const offers = recordOffers(input);
   assert.equal(await planAndAnswer(input), 'handled');
   assert.deepEqual(sent, []);
@@ -172,6 +174,26 @@ test('the same sheet as a plan begun moments ago: nothing sent, no crédit, the 
   assert.equal(fake.state.rpcCalls.filter((c) => c.name !== 'auth.getUserById').length, 0);
   const [failed] = failedRows(fake);
   assert.equal(failed.summary.details.sameSheet, 'oldcode234');
+});
+
+// Its picture and its text both failed to go out: the person never saw it.
+test('the same sheet as a plan begun moments ago that never went out: that plan again', async () => {
+  const previous = {
+    id: 'r0',
+    code: 'oldcode234',
+    expires_at: new Date(NOW.getTime() + 60_000).toISOString(),
+    created_at: new Date(NOW.getTime() - 18_000).toISOString(),
+    pieces: [PIECES[1], PIECES[0]],
+    sheet: null,
+    summary: { pieceCount: 3, lineCount: 2, sheetsUsed: 1, wastePercent: 80, sheet: { height: 278, width: 208 }, unplaced: 0 },
+  };
+  const { fake, input, cards } = setup({ previous });
+  fake.state.tables.whatsapp_messages = [];
+  await planAndAnswer(input);
+  assert.equal(cards.length, 1);
+  const lookup = fake.state.fromCalls.find((c) => c.table === 'whatsapp_messages');
+  assert.ok(lookup.ops.some(([op, args]) => op === 'eq' && args[0] === 'kind' && args[1] === 'photo_result'));
+  assert.ok(lookup.ops.some(([op, args]) => op === 'gte' && args[0] === 'created_at' && args[1] === previous.created_at));
 });
 
 test('the same sheet as a plan begun just over SAME_SHEET_QUIET_MS ago: that plan again', async () => {

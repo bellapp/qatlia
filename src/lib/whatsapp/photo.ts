@@ -44,7 +44,7 @@ import { PROPOSAL_MAX_CHARS, piecesFromCarcasses, proposalText, usableCarcasses 
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { MAX_BOT_PIECES, planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
 import type { PlanCard } from '@/lib/whatsapp/send';
-import { countBotMessages, firstPhotoSince, panelTextsSince, recordOutbound } from '@/lib/whatsapp/store';
+import { countBotMessages, firstPhotoSince, lastPhotoAnswerAt, panelTextsSince, recordOutbound } from '@/lib/whatsapp/store';
 import { panelSizeInMessage } from '@/lib/whatsapp/panel-change';
 import { panelSizeAlone } from '@/lib/whatsapp/router';
 import { mightBePanel, type AskPanel } from '@/lib/whatsapp/panel-size';
@@ -120,12 +120,17 @@ function fingerprint(text: string): string {
 }
 
 /**
- * The first photo of those sent together with this one (PHOTO_BURST_MS before
- * it); null when unknown: the lookup failed, or none is stored yet.
+ * The first photo of those sent together with this one: since PHOTO_BURST_MS
+ * before it, and after the bot's last answer to a photo (a photo sent once
+ * that answer came, as it asked, is a new one); null when unknown: the lookup
+ * failed, or none is stored yet.
  */
 async function photoBurst(db: SupabaseClient, waId: string, now: Date): Promise<string | null> {
   try {
-    return await firstPhotoSince(db, waId, new Date(now.getTime() - PHOTO_BURST_MS));
+    const window = new Date(now.getTime() - PHOTO_BURST_MS);
+    const answered = await lastPhotoAnswerAt(db, waId, window);
+    const since = answered && answered.getTime() >= window.getTime() ? new Date(answered.getTime() + 1) : window;
+    return await firstPhotoSince(db, waId, since);
   } catch (error) {
     console.error('[whatsapp] photos sent together: lookup failed', describe(error));
     return null;
