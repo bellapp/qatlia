@@ -137,6 +137,24 @@ test('the assistant knows the edge-banding marks of the example sheet', () => {
   assert.ok(prompt.includes('□ = 4 côtés'));
 });
 
+// Kamal Sabri, 20/12/2026: « السطر الأخير اليد ما معنى » got « داك الرمز كيعني غير
+// تشوف لتحت وتختار ». The prompt described the old example (a chants column on the
+// right); the one sent since 12/12 marks chants as strokes under the sizes and
+// has an اليد column ticked ✓ on the J-handle fronts (example-sheet.ts).
+test('the assistant knows the marks of the example sheet sent today, the اليد column first', () => {
+  const prompt = buildSystemPrompt('redirect');
+  assert.ok(prompt.includes('depuis le 12/12'));
+  assert.ok(prompt.includes('colonne « اليد »'));
+  assert.ok(prompt.includes('poignée intégrée'));
+  assert.ok(prompt.includes('« ✓ فخانة اليد = هاد البياسة فيها اليد مدمجة (J) »'));
+  assert.ok(prompt.includes('un trait sous une mesure'));
+  assert.ok(prompt.includes('deux traits'));
+  assert.ok(prompt.includes('« حافة »'));
+  // The plan sent here is on a plain panel: the J layout is the site's.
+  assert.ok(prompt.includes('panneau ordinaire'));
+  assert.ok(!prompt.includes('La fiche d\'exemple envoyée avec l\'accueil a une colonne à droite pour les chants'));
+});
+
 // Abdlhadi Sbai, 06/12/2026: asked about السينتة, got « الحساب ديال السينتة كيتقرا فالورشة »
 // with no yes. The plan picture has drawn the chants since 25/11/2026 (plan-image.ts).
 test('the assistant says yes to the chants, and knows the plan picture shows them', () => {
