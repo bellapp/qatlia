@@ -221,6 +221,6 @@ test('the PDF and DXF exports rebuild the plan from its data, never from the scr
   for (const [name, body] of [['dxf', dxf], ['pdf', pdf]]) {
     assert.doesNotMatch(body, /querySelector|cut-plan-svg|located/, name);
   }
-  const route = fs.readFileSync(path.join(ROOT, 'src/app/api/export-pdf/route.ts'), 'utf8');
+  const route = fs.readFileSync(path.join(ROOT, 'src/lib/exports/cut-plan-pdf.ts'), 'utf8');
   assert.doesNotMatch(route, /locate/i);
 });

@@ -60,7 +60,7 @@ test('atelier draws the sheet bands with planProfileWidth', () => {
   assert.match(strip.slice(0, 400), /width=\{HANDLE_STRIP_CM\}/);
   assert.match(SOURCE, /import \{[^}]*\bHANDLE_STRIP_CM\b[^}]*\} from '@\/lib\/cutting\/handle-panel'/);
   assert.equal(loadTsModule('src/lib/cutting/handle-panel.ts').HANDLE_STRIP_CM, 1.2);
-  const pdfRoute = fs.readFileSync(path.resolve(__dirname, '..', 'src/app/api/export-pdf/route.ts'), 'utf8');
+  const pdfRoute = fs.readFileSync(path.resolve(__dirname, '..', 'src/lib/exports/cut-plan-pdf.ts'), 'utf8');
   assert.match(pdfRoute, /import \{[^}]*\bHANDLE_STRIP_CM\b[^}]*\} from '@\/lib\/cutting\/handle-panel'/);
   assert.doesNotMatch(pdfRoute, /const HANDLE_STRIP_CM/);
   // The legend and the import follow.

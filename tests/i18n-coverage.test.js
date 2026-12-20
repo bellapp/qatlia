@@ -10,7 +10,8 @@ const { scanSource } = require('./helpers/i18n-scanner');
 // Every real string an artisan reads has to come from src/i18n (the
 // app-wide catalog) or src/lib/exports/pdf-catalog.ts (the PDF-only
 // catalog) -- both of which are allowed translation *sources* and are
-// deliberately not scanned here. src/app/api/export-pdf/route.ts is scanned
+// deliberately not scanned here. src/app/api/export-pdf/route.ts (and the
+// drawing it calls, src/lib/exports/cut-plan-pdf.ts) is scanned
 // (in 'ts' mode -- it has no JSX) and must come back with zero findings: it
 // should only ever reference `cat.*` catalog labels, never a literal one.
 
@@ -88,7 +89,8 @@ test('customer-facing .ts files under src/components, src/lib and src/hooks carr
 });
 
 test('/api/export-pdf/route.ts references only catalog labels, never a literal French string', () => {
-  const findings = scanFile('src/app/api/export-pdf/route.ts', 'ts');
+  // The drawing moved to cut-plan-pdf.ts (20/12/2026): both files are scanned.
+  const findings = ['src/app/api/export-pdf/route.ts', 'src/lib/exports/cut-plan-pdf.ts'].flatMap((file) => scanFile(file, 'ts'));
   assert.deepEqual(findings, [], `found hardcoded French text in the PDF route:\n${formatFindings(findings)}`);
 });
 

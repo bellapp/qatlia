@@ -199,7 +199,8 @@ test('the ICE is claimed for the quote only: the cut-plan PDF does not print it'
   assert.match(ice('fr'), /ICE et IF en plus sur le devis/);
   assert.match(ice('en'), /\(ICE, IF\) on the quotation too/);
   assert.match(ice('ar'), /\(ICE و IF\) على عرض السعر أيضًا/);
-  assert.doesNotMatch(read('src/app/api/export-pdf/route.ts'), /\bice\b/i);
+  // The PDF's drawing lives in cut-plan-pdf.ts since 20/12/2026.
+  assert.doesNotMatch(read('src/lib/exports/cut-plan-pdf.ts'), /\bice\b/i);
 });
 
 test('the quote line names the three ways to price labour (PR #205)', () => {

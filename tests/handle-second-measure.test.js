@@ -270,7 +270,8 @@ test('ordinary panel: the client sheet gives the very plan it gave before this c
 // --- Screen and PDF ----------------------------------------------------
 
 const PAGE = fs.readFileSync(path.join(ROOT, 'src/app/(site)/atelier/page.tsx'), 'utf8');
-const PDF_ROUTE = fs.readFileSync(path.join(ROOT, 'src/app/api/export-pdf/route.ts'), 'utf8');
+// The PDF's drawing lives in cut-plan-pdf.ts since 20/12/2026.
+const PDF_ROUTE = fs.readFileSync(path.join(ROOT, 'src/lib/exports/cut-plan-pdf.ts'), 'utf8');
 
 test('screen: the chants and the handle strip are drawn from the placed piece', () => {
   // The chants through edgeLines (the PDF and the WhatsApp picture too), the

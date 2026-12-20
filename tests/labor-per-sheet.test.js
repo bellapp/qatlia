@@ -85,5 +85,5 @@ test('the option, the price detail and the PDF name the mode in every language',
   }
   assert.match(read('src/components/OptionsPanel.tsx'), /<option value="per_sheet">\{t\(LABOR_PRICING_MODE_KEYS\.per_sheet\)\}<\/option>/);
   assert.match(read('src/app/(site)/atelier/page.tsx'), /'atelier\.cost\.detail\.laborPerSheet'/);
-  assert.match(read('src/app/api/export-pdf/route.ts'), /cat\.detail\.laborPerSheet/);
+  assert.match(read('src/lib/exports/cut-plan-pdf.ts'), /cat\.detail\.laborPerSheet/);
 });
