@@ -72,6 +72,9 @@ const SITE_VIA_FR = `en photo ou tapées, passez par le site : ça marche comme 
  */
 export const CREDITS_LINK = 'https://qatlia.ma/wa/credits';
 
+/** The Android app on Google Play, live since 15/12/2026 (mobile/android, com.qatlia.app). */
+export const PLAY_STORE_LINK = 'https://play.google.com/store/apps/details?id=com.qatlia.app';
+
 const SUPPORT_URL = supportWhatsAppUrl();
 
 /**
@@ -425,9 +428,11 @@ ${MENU_AGAIN_AR}
     ar: `📸 راني كنقرا الورقة ديالك: المخطط ديالها غادي يوصلك هنا.`,
   },
 
+  // « pour commencer », not « at sign-up »: since 19/12/2026 the first sheet
+  // sent here makes the account, and on the site the sign-up gives them too.
   pricing: {
     fr: `💰 Tarifs
-🎁 ${SIGNUP_FREE_CREDITS} crédits gratuits à l'inscription.
+🎁 ${SIGNUP_FREE_CREDITS} crédits gratuits pour commencer.
 ${VISION_CREDIT_COST} crédit = 1 fiche lue + son plan de coupe.
 
 Packs, sans abonnement :
@@ -435,7 +440,7 @@ ${PACK_LINES_FR}
 
 👉 ${SITE_LINKS.fr}`,
     ar: `💰 الأثمنة
-🎁 ${SIGNUP_FREE_CREDITS} رصيد مجانا ملي كتسجل.
+🎁 ${SIGNUP_FREE_CREDITS} رصيد مجانا باش تبدا.
 ${VISION_CREDIT_COST} رصيد = 1 ديبتاج: ورقة وحدة كتقرا + مخطط التقطيع ديالها.
 
 الباقات، بلا اشتراك:

@@ -714,7 +714,7 @@ test('account mode: asked to open the account, the model says login', async () =
   const note = f.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
   assert.match(note, /"login" à true/);
   assert.match(note, /imprimer son plan/);
-  assert.match(note, /Ne lui fais rien taper/);
+  assert.match(note, /Ne lui demande jamais de taper un mot/);
   assert.match(note, /\{"reply": "\.\.\.", "handoff": true\|false, "login": true\|false\}/);
   assert.doesNotMatch(note, /pas encore accessible/);
   // Spec §4 (final review, 19/12): the FAITS line « créer un compte gratuit » to print does not hold here.
