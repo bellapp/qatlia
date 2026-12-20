@@ -254,12 +254,11 @@ test('incomplete measures typed here are asked again here, not sent to the works
 // Owner, 05/12/2026: Said Maaro and Oumnia Dekor were told « d'ici deux
 // semaines »; the Play Store review gives no date.
 // Relecture du 08/12/2026, owner's go: abdellah and Abd Kbir Najar were told
-// « تطبيق أندرويد جاي قريب », a promise. No app is announced until it is on
-// the Play Store: the site, which works on the phone.
-test('asked about an app, the assistant gives the site, which works on the phone, and announces no Android app', () => {
+// « تطبيق أندرويد جاي قريب », a promise. Since 15/12/2026 the app is on Google
+// Play (tests/whatsapp-relecture-2012.test.js); nothing still to come is announced.
+test('asked about an app, the assistant also gives the site, which works on the phone, and announces nothing to come', () => {
   const prompt = buildSystemPrompt('redirect');
   assert.doesNotMatch(prompt, /arrive bientôt|semaine/);
-  assert.ok(prompt.includes("N'annonce jamais d'application Android"));
   // Named only as words not to say.
   assert.ok(prompt.includes('ni « bientôt », ni « قريب »'));
   assert.ok(prompt.includes('marche très bien sur téléphone'));
