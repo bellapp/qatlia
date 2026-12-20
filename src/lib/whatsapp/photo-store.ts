@@ -16,6 +16,7 @@ import { randomInt } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ReadPiece, ReadSheet } from '@/lib/vision/read-cut-list';
 import { removePlanPictures } from '@/lib/whatsapp/plan-picture-store';
+import { removePlanPdfs } from '@/lib/whatsapp/plan-pdf-store';
 import { edgeLengthM } from '@/lib/whatsapp/edge-length';
 import { accountBalance, ensureWhatsappAccount, type WhatsappAccount } from '@/lib/whatsapp/account';
 
@@ -110,9 +111,10 @@ async function purgeExpired(db: SupabaseClient, now: Date): Promise<void> {
     .select('code');
   if (error && isMissingTable(error)) throw new PhotoTableMissing();
   if (error) console.error('[whatsapp] photo purge failed', error.code ?? 'no code');
-  // Their stored plan pictures go with them (src/lib/whatsapp/plan-picture-store.ts).
+  // Their stored plan pictures and PDFs go with them (plan-picture-store.ts, plan-pdf-store.ts).
   const codes = ((data ?? []) as Array<{ code: string | null }>).map((row) => row.code).filter((code): code is string => !!code);
   await removePlanPictures(db, codes);
+  await removePlanPdfs(db, codes);
 }
 
 export interface ReserveOptions {
@@ -342,6 +344,43 @@ export async function openPhotoDraft(
   }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The read a 📄 button names (src/lib/whatsapp/plan-pdf.ts), only if it is
+ * this number's: its current code (a plan made again on another panel has a
+ * new one) and what its plan needs. 'expired' once its 24 hours are over or
+ * its pieces purged; null when there is no such read for this number. Read
+ * only: the purge stays openPhotoDraft's and purgeExpired's.
+ */
+export async function readForPdf(
+  db: SupabaseClient,
+  waId: string,
+  readId: string,
+  now: Date,
+): Promise<{ code: string; draft: PhotoDraft } | 'expired' | null> {
+  if (!UUID.test(readId)) return null;
+  try {
+    const found = await db
+      .from(TABLE)
+      .select('id, code, pieces, summary, expires_at')
+      .eq('id', readId)
+      .eq('wa_id', waId)
+      .eq('status', 'ok')
+      .maybeSingle();
+    check(found.error, 'pdf read');
+    const row = found.data as { code: string | null; pieces: ReadPiece[] | null; summary: { sheet?: ReadSheet } | null; expires_at: string | null } | null;
+    if (!row) return null;
+    const sheet = row.summary?.sheet;
+    const expired = !row.expires_at || Date.parse(row.expires_at) <= now.getTime();
+    if (expired || !row.code || !Array.isArray(row.pieces) || !sheet) return 'expired';
+    return { code: row.code, draft: { pieces: row.pieces, sheet } };
+  } catch (error) {
+    if (error instanceof PhotoTableMissing) return null;
+    throw error;
+  }
+}
+
 /** The edge banding of a read's pieces (src/lib/whatsapp/edge-length.ts), where the reads are. */
 export { edgeLengthM };
 
@@ -494,6 +533,7 @@ export async function replanPhotoRead(
   check(error, 'replan');
   if ((data ?? []).length === 0) return false;
   await removePlanPictures(db, [change.previousCode]);
+  await removePlanPdfs(db, [change.previousCode]);
   return true;
 }
 
@@ -535,7 +575,10 @@ export async function replacePhotoRead(
     .select('id');
   check(error, 'replace');
   if ((data ?? []).length === 0) return false;
-  if (change.previousCode) await removePlanPictures(db, [change.previousCode]);
+  if (change.previousCode) {
+    await removePlanPictures(db, [change.previousCode]);
+    await removePlanPdfs(db, [change.previousCode]);
+  }
   return true;
 }
 

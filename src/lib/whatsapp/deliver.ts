@@ -32,7 +32,9 @@ export type DeliverKind =
   // The button under an account's plan that asks for the login link (plan-answer.ts offerLogin).
   | 'login_offer'
   // « Link this number to that account? » with ✅ / ❌ (link-account.ts).
-  | 'link_confirm';
+  | 'link_confirm'
+  // The plan to print, sent as a document (plan-pdf.ts).
+  | 'plan_pdf';
 
 export function describeError(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error';

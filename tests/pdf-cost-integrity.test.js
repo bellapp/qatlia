@@ -236,7 +236,8 @@ test('without costingInput, the PDF reports cost unavailable — it never falls 
 // ─── Source contract: the route must recompute, never destructure verbatim ─
 
 test('route source never destructures result.costBreakdown directly, and recomputes via computeCostBreakdown(result.costingInput)', () => {
-  const source = fs.readFileSync(path.resolve('src/app/api/export-pdf/route.ts'), 'utf8');
+  // The PDF's drawing lives in cut-plan-pdf.ts since 20/12/2026.
+  const source = fs.readFileSync(path.resolve('src/lib/exports/cut-plan-pdf.ts'), 'utf8');
 
   assert.doesNotMatch(
     source,

@@ -90,7 +90,7 @@ test('the quote says it too, before it is made', () => {
 });
 
 test('a side without a colour is written "Chant" alone in the price detail', () => {
-  for (const file of ['src/app/(site)/atelier/page.tsx', 'src/app/api/export-pdf/route.ts']) {
+  for (const file of ['src/app/(site)/atelier/page.tsx', 'src/lib/exports/cut-plan-pdf.ts']) {
     assert.match(read(file), /edge\.edgeId && edge\.edgeId !== 'none' \?/, file);
   }
   // It may be billed now: the choice no longer reads "none".

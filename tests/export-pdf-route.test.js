@@ -170,7 +170,10 @@ test('ExportSchema accepts every locale the app-wide i18n catalog supports, and 
 test('PDF route source contains no sheet.width/isMm magnitude heuristic', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const source = fs.readFileSync(path.resolve('src/app/api/export-pdf/route.ts'), 'utf8');
+  // The drawing moved to src/lib/exports/cut-plan-pdf.ts (20/12/2026): both files are checked.
+  const source = ['src/app/api/export-pdf/route.ts', 'src/lib/exports/cut-plan-pdf.ts']
+    .map((file) => fs.readFileSync(path.resolve(file), 'utf8'))
+    .join('\n');
 
   assert.doesNotMatch(source, /isMm/i, 'no magnitude-based mm/cm guessing may remain');
   assert.doesNotMatch(source, /sheet\.width\s*>\s*500/, 'no `sheet.width > 500` heuristic may remain');

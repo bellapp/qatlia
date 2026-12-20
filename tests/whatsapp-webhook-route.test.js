@@ -108,6 +108,8 @@ function resetState() {
     // The bot wrote to the number lately (botSpokeSince): no unless a test says.
     botSpoke: () => false,
     botSpokeCalls: [],
+    // Taps on 📄 (sendPlanPdf): the real one is tested in whatsapp-plan-pdf.test.js.
+    pdfCalls: [],
   });
 }
 resetState();
@@ -129,6 +131,13 @@ stubModule('@/lib/whatsapp/login-link', {
   isLoginRequest: (text) => ['login', 'دخول'].includes((text ?? '').trim()),
   sendLoginLink: async (input) => {
     state.loginCalls.push(input);
+    return 'sent';
+  },
+});
+stubModule('@/lib/whatsapp/plan-pdf', {
+  PLAN_PDF_KIND: 'plan_pdf',
+  sendPlanPdf: async (input) => {
+    state.pdfCalls.push(input);
     return 'sent';
   },
 });
@@ -3511,6 +3520,38 @@ test('a tap on « 🔑 » sends the login link at once', async () => {
   assert.equal(state.loginCalls[0].lang, 'ar');
   assert.equal(state.assistantCalls.length, 0);
   assert.equal(state.sent.length, 0);
+});
+
+// The plan to print (spec 2026-12-20-whatsapp-pdf): a tap on « 📄 » comes back
+// as `pdf:<readId>` and sends that read's plan, like « 🔑 », even while the
+// advisor talks: it is a button, never a word of the talk.
+const PDF_READ_ID = '0fe7a3a6-28fe-4603-a77f-6f0508fb1eda';
+
+test("a tap on 📄 sends that read's plan, even while the advisor talks, with no assistant", async () => {
+  for (const withHuman of [false, true]) {
+    accountState();
+    if (withHuman) state.contacts.get(WA_ID).handoffUntil = new Date(Date.now() + 60 * 60 * 1000);
+    await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
+      await POST(signedPost(messagesPayload([buttonTap(`wamid.pdf${withHuman}`, WA_ID, `pdf:${PDF_READ_ID}`)])));
+    });
+    assert.equal(state.pdfCalls.length, 1, `withHuman ${withHuman}`);
+    assert.equal(state.pdfCalls[0].waId, WA_ID);
+    assert.equal(state.pdfCalls[0].readId, PDF_READ_ID);
+    assert.equal(state.pdfCalls[0].lang, 'ar');
+    assert.equal(state.assistantCalls.length, 0);
+    assert.equal(state.sent.length, 0);
+    assert.equal(state.loginCalls.length, 0);
+  }
+});
+
+test('outside account mode a pdf: text is not taken as a tap', async () => {
+  accountState();
+  state.accounts = false;
+  await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
+    await POST(signedPost(messagesPayload([buttonTap('wamid.pdf9', WA_ID, `pdf:${PDF_READ_ID}`)])));
+  });
+  assert.equal(state.pdfCalls.length, 0);
+  assert.equal(state.assistantCalls.length, 1, 'the usual answer');
 });
 
 // Final review, 19/12: while the advisor talks with the person, a typed

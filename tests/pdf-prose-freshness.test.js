@@ -24,7 +24,7 @@ const path = require('node:path');
 const STALE_IDENTIFIERS = ['arabicSafeText', 'toVisualOrder'];
 const HISTORICAL_MARKER = /\b(?:old|used to|no longer|former(?:ly)?|historical|removed|gone|had to)\b/i;
 
-const TARGET_FILES = ['src/app/api/export-pdf/route.ts', 'tests/pdf-artifact.test.js'];
+const TARGET_FILES = ['src/app/api/export-pdf/route.ts', 'src/lib/exports/cut-plan-pdf.ts', 'tests/pdf-artifact.test.js'];
 
 // A "paragraph" is a maximal run of non-blank lines -- good enough to group
 // a stale identifier with whatever historical-context marker sits in the

@@ -403,7 +403,11 @@ test('replanPhotoRead: a new code, panel and summary on the same read, its expir
   assert.ok(has(call, 'eq', 'id', 'r0'));
   // Only if the read still has the code the plan was made from: two panels typed at once change it once.
   assert.ok(has(call, 'eq', 'code', 'abcdefghjk'));
-  assert.deepEqual(removed, [{ bucket: 'whatsapp-plans', paths: ['abcdefghjk.jpg'] }]);
+  // Its plan to print too (plan-pdf-store.ts, 20/12/2026).
+  assert.deepEqual(removed, [
+    { bucket: 'whatsapp-plans', paths: ['abcdefghjk.jpg'] },
+    { bucket: 'whatsapp-pdfs', paths: ['abcdefghjk.pdf'] },
+  ]);
 
   // The read changed meanwhile: nothing updated, nothing removed.
   const other = createFakeSupabase();
@@ -451,7 +455,7 @@ test('servedRead: the number\'s read whatever its age; replacePhotoRead: another
     created_at: NOW.toISOString(),
     expires_at: new Date(NOW.getTime() + 24 * 60 * 60 * 1000).toISOString(),
   });
-  assert.deepEqual(removed, ['abcdefghjk.jpg']);
+  assert.deepEqual(removed, ['abcdefghjk.jpg', 'abcdefghjk.pdf']);
 
   const none = createFakeSupabase();
   none.state.tables[TABLE] = [];
@@ -471,7 +475,10 @@ test('the purge of expired reads removes their stored plan pictures', async () =
     return [];
   };
   await reservePhotoRead(fake.client, WA, NOW, 300);
-  assert.deepEqual(removed, [{ bucket: 'whatsapp-plans', paths: ['abcdefghjk.jpg'] }]);
+  assert.deepEqual(removed, [
+    { bucket: 'whatsapp-plans', paths: ['abcdefghjk.jpg'] },
+    { bucket: 'whatsapp-pdfs', paths: ['abcdefghjk.pdf'] },
+  ]);
 });
 
 // 11/12/2026: the piece list proposed from a drawing waits 24 h for its « ✅ »

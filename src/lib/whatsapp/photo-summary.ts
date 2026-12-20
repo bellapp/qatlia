@@ -352,7 +352,8 @@ export function atelierPieces(draft: PhotoDraft): Piece[] {
   });
 }
 
-function atelierSheet(draft: PhotoDraft): Sheet {
+/** The panel a draft is planned on, as the atelier holds it (the plan to print takes it too, plan-pdf.ts). */
+export function atelierSheet(draft: PhotoDraft): Sheet {
   return { ...DEFAULT_STOCK_SHEET, height: draft.sheet.height, width: draft.sheet.width };
 }
 

@@ -620,7 +620,8 @@ test('binpacking.ts no longer contains the invented edge-banding perimeter fallb
 });
 
 test('export-pdf route no longer contains the capped waste formula or unexplained perimeter/efficiency multipliers', () => {
-  const source = fs.readFileSync(path.resolve('src/app/api/export-pdf/route.ts'), 'utf8');
+  // The PDF's drawing lives in cut-plan-pdf.ts since 20/12/2026.
+  const source = fs.readFileSync(path.resolve('src/lib/exports/cut-plan-pdf.ts'), 'utf8');
   assert.doesNotMatch(source, /nonReusableWasteRate\s*=\s*Math\.min/, 'the capped non-reusable-waste formula must be removed');
   assert.doesNotMatch(source, /\*\s*0\.65/, 'the unexplained 0.65 perimeter/efficiency multiplier must be removed');
   assert.doesNotMatch(source, /estimatedSavingsMad/, 'the fabricated savings estimate must be removed');
