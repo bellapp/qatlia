@@ -49,9 +49,17 @@ export interface TemplateMessage {
   params: readonly string[];
 }
 
+/** A file by public link (the cut plan to print, src/lib/whatsapp/plan-pdf.ts): the name it is saved under, and its caption. */
+export interface PlanDocument {
+  link: string;
+  filename: string;
+  caption: string;
+}
+
 type Message =
   | { body: string; buttons?: readonly MenuButton[] }
   | { image: { link: string; caption: string } }
+  | { document: PlanDocument }
   | { card: PlanCard }
   | { template: TemplateMessage }
   | { body: string; link: { text: string; url: string } };
@@ -82,6 +90,11 @@ export function isBusinessScopedId(id: string): boolean {
 function content(message: Message, previewKey: 'preview_url' | 'previewUrl'): Record<string, unknown> {
   // An image by link: both APIs take the same shape.
   if ('image' in message) return { type: 'image', image: { link: message.image.link, caption: message.image.caption } };
+  // A document by link: the same shape at Meta and at YCloud.
+  if ('document' in message) {
+    const { link, filename, caption } = message.document;
+    return { type: 'document', document: { link, filename, caption } };
+  }
   if ('template' in message) {
     const { template } = message;
     return {
@@ -299,6 +312,16 @@ export async function sendImage(
   fetchImpl: typeof fetch = fetch,
 ): Promise<string | null> {
   return send(config, to, { image: { link, caption } }, fetchImpl);
+}
+
+/** Sends the file at the public `document.link` as a WhatsApp document. Returns the message id, or `null` on any failure. */
+export async function sendDocument(
+  config: WhatsAppConfig,
+  to: string,
+  document: PlanDocument,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+  return send(config, to, { document }, fetchImpl);
 }
 
 /** Sends an approved template. Returns the message id, or `null` on any failure (a template not approved yet included). */
