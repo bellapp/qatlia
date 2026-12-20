@@ -9,7 +9,7 @@ const { createFakeSupabase } = require('./helpers/fake-supabase');
 // its plan again, for nothing.
 
 const { planAndAnswer } = loadTsModule('src/lib/whatsapp/plan-answer.ts');
-const { ACCOUNT_COPY, LOGIN_COPY, loginOfferButton } = loadTsModule('src/lib/whatsapp/copy.ts');
+const { ACCOUNT_COPY, LOGIN_COPY, loginOfferButton, pdfButton } = loadTsModule('src/lib/whatsapp/copy.ts');
 
 const WA = '212600000001';
 const NOW = new Date('2026-12-19T09:51:30Z');
@@ -262,8 +262,18 @@ test("an account's plan is followed by the button to open the account", async ()
     return true;
   };
   assert.equal(await planAndAnswer(input), 'handled');
-  assert.deepEqual(offers, [{ text: LOGIN_COPY.offer.ar, buttons: [loginOfferButton('ar')] }]);
+  // With the 📄 button of this read (spec 2026-12-20-whatsapp-pdf).
+  assert.deepEqual(offers, [{ text: LOGIN_COPY.offer.ar, buttons: [loginOfferButton('ar'), pdfButton('ar', 'r1')] }]);
   assert.ok(fake.state.fromCalls.some((c) => c.table === 'projects'), 'the project is there when the account opens');
+});
+
+test('a list over BOT_PLAN_MAX_PIECES gets the 🔑 button only', async () => {
+  const { BOT_PLAN_MAX_PIECES } = loadTsModule('src/lib/whatsapp/photo-summary.ts');
+  const { input } = setup();
+  input.read = { pieces: [{ name: '', height: 30, width: 20, quantity: BOT_PLAN_MAX_PIECES + 1 }], sheet: null };
+  const offers = recordOffers(input);
+  assert.equal(await planAndAnswer(input), 'handled');
+  assert.deepEqual(offers, [{ text: LOGIN_COPY.offer.ar, buttons: [loginOfferButton('ar')] }]);
 });
 
 test('the same sheet again gets the button too', async () => {
@@ -278,7 +288,8 @@ test('the same sheet again gets the button too', async () => {
   input.lang = 'fr';
   const offers = recordOffers(input);
   await planAndAnswer(input);
-  assert.deepEqual(offers, [{ text: LOGIN_COPY.offer.fr, buttons: [loginOfferButton('fr')] }]);
+  // The 📄 names the read whose plan is sent again.
+  assert.deepEqual(offers, [{ text: LOGIN_COPY.offer.fr, buttons: [loginOfferButton('fr'), pdfButton('fr', 'r0')] }]);
 });
 
 test('no button without an account, after a refused charge, or when offerLogin is absent', async () => {

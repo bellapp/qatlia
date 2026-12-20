@@ -7,7 +7,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ACCOUNT_COPY, LOGIN_COPY, PHOTO_COPY, loginOfferButton, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
+import { ACCOUNT_COPY, LOGIN_COPY, PHOTO_COPY, loginOfferButton, pdfButton, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
 import {
   completePhotoRead,
   failPhotoRead,
@@ -165,11 +165,14 @@ export async function planAndAnswer<Failed>(input: {
 }): Promise<Failed | 'handled'> {
   const { db, readId, read, lang, now, deliver, deliverImage, fail } = input;
   const account = input.account && input.waId ? input.account : null;
-  // After the plan (and its project): never in the way of the answer.
-  const offerLogin = async (): Promise<void> => {
+  // After the plan (and its project): never in the way of the answer. With
+  // 📄, the plan to print of the read just answered (`pdf:<readId>`), when the
+  // bot planned it (spec 2026-12-20-whatsapp-pdf): a list too long for it has none.
+  const offerLogin = async (pdf: { readId: string; planned: boolean }): Promise<void> => {
     if (!account || !input.offerLogin) return;
+    const buttons = pdf.planned ? [loginOfferButton(lang), pdfButton(lang, pdf.readId)] : [loginOfferButton(lang)];
     try {
-      await input.offerLogin(LOGIN_COPY.offer[lang], [loginOfferButton(lang)]);
+      await input.offerLogin(LOGIN_COPY.offer[lang], buttons);
     } catch (error) {
       console.error('[whatsapp] could not offer the login link', describe(error));
     }
@@ -177,6 +180,7 @@ export async function planAndAnswer<Failed>(input: {
 
   let result: PlanMessages;
   let saved: { pieces: ReadPiece[]; sheet: ReadSheet; code: string } | null = null;
+  let planned = false;
   try {
     // The reader's numbers are not trusted blindly: no line without a usable
     // size, no panel outside a plausible range, no plan too big for the budget.
@@ -189,7 +193,7 @@ export async function planAndAnswer<Failed>(input: {
 
     // Over BOT_PLAN_MAX_PIECES the plan would not fit in the webhook's time:
     // the list is stored and linked, and the atelier plans it after sign-up.
-    const planned = pieceCount <= BOT_PLAN_MAX_PIECES;
+    planned = pieceCount <= BOT_PLAN_MAX_PIECES;
     const planSummary = planned ? summarizeCutList(pieces, sheet) : listSummary(pieces, sheet);
     if (planned && planSummary.sheetsUsed === 0) return await fail('nothing fits the panel');
     const summary: PhotoSummary = input.typed ? { ...planSummary, typed: true } : planSummary;
@@ -207,7 +211,7 @@ export async function planAndAnswer<Failed>(input: {
         const samePlanned = same.pieces.reduce((sum, p) => sum + p.quantity, 0) <= BOT_PLAN_MAX_PIECES;
         const lines = accountLines(lang, account, await balanceOrNull(db, account.userId));
         await sendPlan(withAccountLines(planMessages(lang, same.summary, same.pieces, same.code, samePlanned), lines), deliver, deliverImage);
-        await offerLogin();
+        await offerLogin({ readId: same.id, planned: samePlanned });
         return 'handled';
       }
       // Only a plan is charged: a list too big for the bot is planned in the atelier.
@@ -235,7 +239,7 @@ export async function planAndAnswer<Failed>(input: {
   await sendPlan(result, deliver, deliverImage);
   // The account's history in the app; never in the way of the answer.
   if (account && saved) await createWhatsappProject(db, { userId: account.userId, readId, now, ...saved });
-  await offerLogin();
+  await offerLogin({ readId, planned });
   return 'handled';
 }
 
