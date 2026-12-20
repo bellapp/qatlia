@@ -101,8 +101,9 @@ export interface MenuButton {
   /**
    * `login`: asks for the login link (LOGIN_BUTTON_ID, src/lib/whatsapp/login-link.ts).
    * `link_yes` / `link_no`: answer « link this number to that account? » (link-account.ts).
+   * `pdf:<readId>`: sends that read's plan to print (PDF_BUTTON_PREFIX, src/lib/whatsapp/plan-pdf.ts).
    */
-  id: '1' | '2' | '3' | 'list_ok' | 'list_edit' | 'login' | 'link_yes' | 'link_no';
+  id: '1' | '2' | '3' | 'list_ok' | 'list_edit' | 'login' | 'link_yes' | 'link_no' | `pdf:${string}`;
   title: string;
 }
 
@@ -170,6 +171,41 @@ export const LOGIN_COPY = {
 /** The button under each plan of an account. */
 export function loginOfferButton(lang: Lang): MenuButton {
   return { id: LOGIN_BUTTON_ID, title: lang === 'ar' ? '🔑 افتح الحساب ديالي' : '🔑 Ouvrir mon compte' };
+}
+
+/**
+ * The plan to print (spec 2026-12-20-whatsapp-pdf): the 📄 button under each
+ * plan of an account names its read, `pdf:<readId>`, not its code (a plan made
+ * again on another panel gets a new code). Never « PDF » in darija.
+ */
+export const PDF_BUTTON_PREFIX = 'pdf:';
+
+export const PDF_COPY = {
+  /** The document's caption. */
+  caption: {
+    ar: '📄 ها هي ورقة المخطط ديالك: طبعها ولا صيفطها للي كيقطع ليك.',
+    fr: '📄 Voici votre plan à imprimer : imprimez-le ou envoyez-le à celui qui coupe.',
+  },
+  /** The read expired, or is not this number's: the account still has the project (with loginOfferButton). */
+  gone: {
+    ar: 'هاد المخطط ما بقاش هنا. كتلقاه فالحساب ديالك، فالمشاريع:',
+    fr: "Ce plan n'est plus disponible ici. Vous le trouvez dans votre compte, dans vos projets :",
+  },
+  /** The document could not go: the plan's own link, so the artisan always gets something. */
+  fallback(lang: Lang, link: string): string {
+    return lang === 'ar' ? `ها هو المخطط ديالك، حلو وطبعو من تما 👇\n${link}` : `Voici votre plan, ouvrez-le pour l'imprimer 👇\n${link}`;
+  },
+} as const;
+
+export function pdfButton(lang: Lang, readId: string): MenuButton {
+  return { id: `${PDF_BUTTON_PREFIX}${readId}`, title: lang === 'ar' ? '📄 ورقة المخطط' : '📄 Plan à imprimer' };
+}
+
+const PDF_TAP = /^pdf:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/** The read id a 📄 tap names (the tap comes back as the button's id), or null for any other text. */
+export function pdfTapReadId(text: string | null): string | null {
+  return PDF_TAP.exec((text ?? '').trim())?.[1] ?? null;
 }
 
 /**

@@ -168,7 +168,8 @@ export async function buildCutPlanPdf(
     // present (e.g. a legacy 1D plan, which never had pricing wired up),
     // the cost is reported unavailable rather than falling back to whatever
     // totals the client happened to submit.
-    const costBreakdown = result.costingInput ? computeCostBreakdown(result.costingInput) : undefined;
+    // The bot's plan shows no price, whatever the plan carries.
+    const costBreakdown = !botPlan && result.costingInput ? computeCostBreakdown(result.costingInput) : undefined;
 
     interface SheetPattern {
       patternId: string;

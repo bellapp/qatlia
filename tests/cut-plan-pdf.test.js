@@ -119,6 +119,39 @@ for (const locale of ['fr', 'ar']) {
   });
 }
 
+test('the bot plan shows no price even when the plan carries a costing', async () => {
+  const { buildCutPlanPdf } = loadTsModule('src/lib/exports/cut-plan-pdf.ts');
+  const { pdfCatalogFor } = loadTsModule('src/lib/exports/pdf-catalog.ts');
+  const cat = pdfCatalogFor('fr', 'MAD');
+  const body = baseBody('fr', { projectName: 'QatliA', material: '' });
+  const { bytes } = await buildCutPlanPdf(parse(body), null, { botPlan: true });
+  const text = (await allPageTexts(Buffer.from(bytes))).join(' | ');
+  assert.ok(!text.includes('MAD'), text);
+  assert.ok(!text.includes(cat.detail.title), 'no cost detail page');
+});
+
+// The bot's own plan (previewPlanFor of a read), as plan-pdf.ts hands it over:
+// accepted by the schema, and drawn whole, with one drawing per sheet.
+test('a plan the bot drew becomes a PDF, in Arabic', async () => {
+  const { buildCutPlanPdf } = loadTsModule('src/lib/exports/cut-plan-pdf.ts');
+  const { previewPlanFor, atelierSheet } = loadTsModule('src/lib/whatsapp/photo-summary.ts');
+  const draft = {
+    pieces: [
+      { name: '', height: 200, width: 60, quantity: 2, edges: { left: true, right: false, top: false, bottom: false } },
+      { name: 'باب', height: 72, width: 56, quantity: 4 },
+      { name: '', height: 96, width: 10, quantity: 2 },
+    ],
+    sheet: { height: 278, width: 208 },
+  };
+  const { costingInput: _c, ...result } = previewPlanFor(draft);
+  void _c;
+  const sheet = atelierSheet(draft);
+  const data = parse({ projectName: 'QatliA', material: '', locale: 'ar', currency: 'MAD', displayUnit: 'cm', sheet: { width: sheet.width, height: sheet.height, kerf: sheet.kerf, margin: sheet.margin }, result });
+  const { bytes } = await buildCutPlanPdf(data, null, { botPlan: true });
+  const doc = await loadPdf(Buffer.from(bytes));
+  assert.ok(doc.numPages >= 3, `cover, piece sheet and at least one drawing: ${doc.numPages}`);
+});
+
 test('the bot plan in Arabic embeds the Arabic font', async () => {
   const { buildCutPlanPdf } = loadTsModule('src/lib/exports/cut-plan-pdf.ts');
   const { pdfCatalogFor } = loadTsModule('src/lib/exports/pdf-catalog.ts');
