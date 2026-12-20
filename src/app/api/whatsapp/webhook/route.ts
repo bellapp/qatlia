@@ -50,6 +50,7 @@ import { withSiteReferral } from '@/lib/whatsapp/site-contact';
 import { assistantBudgetMs, hearVoice } from '@/lib/whatsapp/voice';
 import { waitForPhotoRead } from '@/lib/whatsapp/read-wait';
 import { acknowledgesOnly, isBareGreeting } from '@/lib/whatsapp/acknowledgement';
+import { botJustSpoke, menuTapRepeated } from '@/lib/whatsapp/repeats';
 import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } from '@/lib/whatsapp/assistant';
 import { followUpRead } from '@/lib/whatsapp/follow-up';
 import { accountBalance, accountsEnabled, linkedAccount } from '@/lib/whatsapp/account';
@@ -70,13 +71,11 @@ import { ACK_NUDGE_KIND, ADVISOR_LINK_KIND, deliver, deliverPicture, describeErr
 import {
   SEND_FAILED_KIND,
   WhatsAppTablesMissingError,
-  botSpokeSince,
   claimGreeting,
   claimInbound,
   countAssistantReplies,
   countBotMessages,
   countInboundMessages,
-  firstInboundWithBody,
   inboundAfter,
   recentHistory,
   recordOutbound,
@@ -101,43 +100,6 @@ const IMAGE_HINT_COOLDOWN_MINUTES = 10;
  * minutes to « بسم الله » (23/11/2026). An explicit ask (button 3) always gets it.
  */
 const ADVISOR_LINK_WINDOW_HOURS = 24;
-
-/**
- * A menu choice the number already made this recently is answered once, by
- * its first tap (Dar Moudeco, 20/12/2026: « Tarifs » tapped twice 3 s apart,
- * the prices twice).
- */
-export const MENU_REPEAT_MS = 15_000;
-
-/**
- * A bare greeting (« Slm », « سلام ») after the bot wrote this recently gets no
- * answer: the greeting already answered it (Abd, Drisse, 19-20/12/2026: the
- * ad's message, « Slm » 3 s later, then « وعليكم السلام خويا! » on its own).
- */
-export const GREETED_REPLY_MS = 2 * 60 * 1000;
-
-/** Another tap of this menu choice came first, in MENU_REPEAT_MS: it answers. A failing check answers. */
-async function menuTapRepeated(db: SupabaseClient, event: InboundEvent, now: Date): Promise<boolean> {
-  const text = event.text?.trim();
-  if (!text) return false;
-  try {
-    const first = await firstInboundWithBody(db, event.waId, text, new Date(now.getTime() - MENU_REPEAT_MS));
-    return first !== null && first !== event.wamid;
-  } catch (error) {
-    console.error('[whatsapp] repeated menu tap check failed', describeError(error));
-    return false;
-  }
-}
-
-/** The bot wrote to this number in GREETED_REPLY_MS before `now`. A failing check says no: the assistant answers. */
-async function botJustSpoke(db: SupabaseClient, waId: string, now: Date): Promise<boolean> {
-  try {
-    return await botSpokeSince(db, waId, new Date(now.getTime() - GREETED_REPLY_MS));
-  } catch (error) {
-    console.error('[whatsapp] recent bot message check failed', describeError(error));
-    return false;
-  }
-}
 
 const ok = () => new Response('ok', { status: 200 });
 

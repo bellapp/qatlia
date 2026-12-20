@@ -494,6 +494,14 @@ async function quietly(fn) {
 
 const handoffUpdates = () => state.updates.filter((u) => u.patch.handoffUntil !== undefined);
 
+// PR #268, 20/12/2026: an exported constant in the route failed the Vercel
+// build (« "MENU_REPEAT_MS" is not a valid Route export field »); tsc alone passes.
+test('the route exports only fields Next.js allows in a route file', () => {
+  const allowed = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'dynamic', 'dynamicParams', 'revalidate', 'fetchCache', 'runtime', 'preferredRegion', 'maxDuration', 'generateStaticParams']);
+  const route = loadTsModule('src/app/api/whatsapp/webhook/route.ts');
+  for (const name of Object.keys(route)) assert.ok(allowed.has(name), `${name} is not a route field`);
+});
+
 test('the route declares dynamic rendering and a 60 s budget', () => {
   assert.equal(dynamic, 'force-dynamic');
   assert.equal(maxDuration, 60);
@@ -1443,7 +1451,7 @@ test('the first tap, or the same choice long after: answered', async () => {
 });
 
 test('the same menu choice is looked for since MENU_REPEAT_MS before the tap', async () => {
-  const { MENU_REPEAT_MS } = loadTsModule('src/app/api/whatsapp/webhook/route.ts');
+  const { MENU_REPEAT_MS } = loadTsModule('src/lib/whatsapp/repeats.ts');
   assert.equal(MENU_REPEAT_MS, 15_000);
   resetState();
   state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
@@ -1485,7 +1493,7 @@ test('a bare greeting when the bot has been quiet, or a greeting with a question
 });
 
 test('the bot is asked whether it wrote in the GREETED_REPLY_MS before the greeting', async () => {
-  const { GREETED_REPLY_MS } = loadTsModule('src/app/api/whatsapp/webhook/route.ts');
+  const { GREETED_REPLY_MS } = loadTsModule('src/lib/whatsapp/repeats.ts');
   assert.equal(GREETED_REPLY_MS, 2 * 60_000);
   resetState();
   greetedAr();
