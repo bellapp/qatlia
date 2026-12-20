@@ -18,6 +18,7 @@ import {
 } from '@/lib/whatsapp/photo-store';
 import { accountBalance, type WhatsappAccount } from '@/lib/whatsapp/account';
 import { createWhatsappProject } from '@/lib/whatsapp/project';
+import { lastBotWamid } from '@/lib/whatsapp/store';
 import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import { coverPlanList, pieceKeys } from '@/lib/billing/plan-list';
 import type { ReadPiece, ReadSheet } from '@/lib/vision/read-cut-list';
@@ -46,6 +47,13 @@ export type PhotoMessageKind = 'photo_reading' | 'photo_result' | 'photo_already
  */
 export const MAX_BOT_PIECES = 900;
 
+/**
+ * The same sheet as a plan begun this recently: that plan is just above, and
+ * nothing is sent again (bxjxhjff, 20/12/2026: his list typed, then said in a
+ * voice note; two identical plans 18 s apart). Later, the plan is sent again.
+ */
+export const SAME_SHEET_QUIET_MS = 3 * 60 * 1000;
+
 const describe = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error');
 
 /** A list's identity for « the same sheet sent again »: its lines, in any order; the names left out. */
@@ -64,6 +72,20 @@ async function sameSheetAgain(db: SupabaseClient, waId: string, now: Date, piece
   } catch (error) {
     console.error('[whatsapp] same sheet lookup failed', describe(error));
     return null;
+  }
+}
+
+/**
+ * Whether a plan went out to this number since `since` (a photo_result row: a
+ * failed send is stored as send_failed). Unknown counts as no: the plan again
+ * rather than nothing.
+ */
+async function planWentOut(db: SupabaseClient, waId: string, since: Date): Promise<boolean> {
+  try {
+    return (await lastBotWamid(db, waId, 'photo_result', since)) !== null;
+  } catch (error) {
+    console.error('[whatsapp] sent plan lookup failed', describe(error));
+    return false;
   }
 }
 
@@ -178,6 +200,10 @@ export async function planAndAnswer<Failed>(input: {
       const same = await sameSheetAgain(db, input.waId, now, pieces);
       if (same) {
         await failPhotoRead(db, readId, { reason: 'same sheet', ms: 0, details: { sameSheet: same.code } });
+        if (now.getTime() - same.createdAt.getTime() < SAME_SHEET_QUIET_MS && (await planWentOut(db, input.waId, same.createdAt))) {
+          console.log('[whatsapp] same sheet as the plan just sent: not sent again');
+          return 'handled';
+        }
         const samePlanned = same.pieces.reduce((sum, p) => sum + p.quantity, 0) <= BOT_PLAN_MAX_PIECES;
         const lines = accountLines(lang, account, await balanceOrNull(db, account.userId));
         await sendPlan(withAccountLines(planMessages(lang, same.summary, same.pieces, same.code, samePlanned), lines), deliver, deliverImage);

@@ -129,7 +129,8 @@ test('the same sheet as the last plan: that plan again, no crédit, no new proje
     id: 'r0',
     code: 'oldcode234',
     expires_at: new Date(NOW.getTime() + 60_000).toISOString(),
-    created_at: NOW.toISOString(),
+    // An hour ago: sent again later, the plan is sent again.
+    created_at: new Date(NOW.getTime() - 60 * 60_000).toISOString(),
     // Another order: the same sheet.
     pieces: [PIECES[1], PIECES[0]],
     sheet: null,
@@ -145,6 +146,70 @@ test('the same sheet as the last plan: that plan again, no crédit, no new proje
   assert.equal(cards[0].url.endsWith('/oldcode234'), true);
   assert.ok(cards[0].body.endsWith(ACCOUNT_COPY.balance('ar', 19)));
   assert.ok(!fake.state.fromCalls.some((c) => c.table === 'projects'));
+});
+
+// bxjxhjff, 20/12/2026: « 260*60*6 / 230*60*4 » typed, then the same list said
+// in a voice note; two identical plans 18 s apart. The plan of that same list,
+// begun under SAME_SHEET_QUIET_MS ago, is just above: nothing is sent again.
+test('the same sheet as a plan begun moments ago: nothing sent, no crédit, the read freed', async () => {
+  const { SAME_SHEET_QUIET_MS } = loadTsModule('src/lib/whatsapp/plan-answer.ts');
+  assert.equal(SAME_SHEET_QUIET_MS, 3 * 60_000);
+  const previous = {
+    id: 'r0',
+    code: 'oldcode234',
+    expires_at: new Date(NOW.getTime() + 60_000).toISOString(),
+    created_at: new Date(NOW.getTime() - 18_000).toISOString(),
+    pieces: [PIECES[1], PIECES[0]],
+    sheet: null,
+    summary: { pieceCount: 3, lineCount: 2, sheetsUsed: 1, wastePercent: 80, sheet: { height: 278, width: 208 }, unplaced: 0 },
+  };
+  const { fake, input, sent, cards } = setup({ previous });
+  // That plan went out (a photo_result row since it began).
+  fake.state.tables.whatsapp_messages = [{ wamid: 'wamid.plan' }];
+  const offers = recordOffers(input);
+  assert.equal(await planAndAnswer(input), 'handled');
+  assert.deepEqual(sent, []);
+  assert.equal(cards.length, 0);
+  assert.equal(offers.length, 0);
+  assert.equal(fake.state.rpcCalls.filter((c) => c.name !== 'auth.getUserById').length, 0);
+  const [failed] = failedRows(fake);
+  assert.equal(failed.summary.details.sameSheet, 'oldcode234');
+});
+
+// Its picture and its text both failed to go out: the person never saw it.
+test('the same sheet as a plan begun moments ago that never went out: that plan again', async () => {
+  const previous = {
+    id: 'r0',
+    code: 'oldcode234',
+    expires_at: new Date(NOW.getTime() + 60_000).toISOString(),
+    created_at: new Date(NOW.getTime() - 18_000).toISOString(),
+    pieces: [PIECES[1], PIECES[0]],
+    sheet: null,
+    summary: { pieceCount: 3, lineCount: 2, sheetsUsed: 1, wastePercent: 80, sheet: { height: 278, width: 208 }, unplaced: 0 },
+  };
+  const { fake, input, cards } = setup({ previous });
+  fake.state.tables.whatsapp_messages = [];
+  await planAndAnswer(input);
+  assert.equal(cards.length, 1);
+  const lookup = fake.state.fromCalls.find((c) => c.table === 'whatsapp_messages');
+  assert.ok(lookup.ops.some(([op, args]) => op === 'eq' && args[0] === 'kind' && args[1] === 'photo_result'));
+  assert.ok(lookup.ops.some(([op, args]) => op === 'gte' && args[0] === 'created_at' && args[1] === previous.created_at));
+});
+
+test('the same sheet as a plan begun just over SAME_SHEET_QUIET_MS ago: that plan again', async () => {
+  const previous = {
+    id: 'r0',
+    code: 'oldcode234',
+    expires_at: new Date(NOW.getTime() + 60_000).toISOString(),
+    created_at: new Date(NOW.getTime() - 3 * 60_000 - 1_000).toISOString(),
+    pieces: [PIECES[1], PIECES[0]],
+    sheet: null,
+    summary: { pieceCount: 3, lineCount: 2, sheetsUsed: 1, wastePercent: 80, sheet: { height: 278, width: 208 }, unplaced: 0 },
+  };
+  const { input, cards } = setup({ previous });
+  await planAndAnswer(input);
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].url.endsWith('/oldcode234'), true);
 });
 
 test('a sheet that differs by one quantity is another sheet', async () => {
