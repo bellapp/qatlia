@@ -102,6 +102,12 @@ function resetState() {
     linkAsks: [],
     linkAnswers: [],
     linkAskResult: 'asked',
+    // The first inbound row with this text lately (firstInboundWithBody): none unless a test says.
+    firstSame: () => null,
+    firstSameCalls: [],
+    // The bot wrote to the number lately (botSpokeSince): no unless a test says.
+    botSpoke: () => false,
+    botSpokeCalls: [],
   });
 }
 resetState();
@@ -218,6 +224,14 @@ stubModule('@/lib/whatsapp/store', {
     assert.equal(db, DB);
     if (state.setBodyError) throw state.setBodyError;
     state.inboundBodies.push({ wamid, body });
+  },
+  firstInboundWithBody: async (db, waId, body, since) => {
+    state.firstSameCalls.push({ waId, body, since });
+    return state.firstSame(waId, body);
+  },
+  botSpokeSince: async (db, waId, since) => {
+    state.botSpokeCalls.push({ waId, since });
+    return state.botSpoke(waId, since);
   },
 });
 stubModule('@/lib/whatsapp/voice', {
@@ -479,6 +493,14 @@ async function quietly(fn) {
 }
 
 const handoffUpdates = () => state.updates.filter((u) => u.patch.handoffUntil !== undefined);
+
+// PR #268, 20/12/2026: an exported constant in the route failed the Vercel
+// build (« "MENU_REPEAT_MS" is not a valid Route export field »); tsc alone passes.
+test('the route exports only fields Next.js allows in a route file', () => {
+  const allowed = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'dynamic', 'dynamicParams', 'revalidate', 'fetchCache', 'runtime', 'preferredRegion', 'maxDuration', 'generateStaticParams']);
+  const route = loadTsModule('src/app/api/whatsapp/webhook/route.ts');
+  for (const name of Object.keys(route)) assert.ok(allowed.has(name), `${name} is not a route field`);
+});
 
 test('the route declares dynamic rendering and a 60 s budget', () => {
   assert.equal(dynamic, 'force-dynamic');
@@ -1398,6 +1420,89 @@ test('tapping a menu button answers like the typed digit, in the contact languag
     assert.equal(state.claims[0].body, '1');
     assert.equal(state.assistantCalls.length, 0);
   });
+});
+
+// Dar Moudeco, 20/12/2026: « Tarifs » tapped twice 3 s apart, the prices twice.
+// The same menu choice from this number in MENU_REPEAT_MS: the first tap
+// answers, the others say nothing.
+test('a menu button tapped twice in a row: one answer, from the first tap', async () => {
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  state.firstSame = () => 'wamid.tap1';
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([buttonTap('wamid.tap2', WA_ID, '2')])));
+    assert.deepEqual(state.sent, []);
+    assert.equal(state.firstSameCalls[0].body, '2');
+    assert.equal(state.firstSameCalls[0].waId, WA_ID);
+  });
+});
+
+test('the first tap, or the same choice long after: answered', async () => {
+  for (const first of ['wamid.tap1', null]) {
+    resetState();
+    state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+    state.firstSame = () => first;
+    await withEnv(CONFIGURED, async () => {
+      await POST(signedPost(messagesPayload([buttonTap('wamid.tap1', WA_ID, '2')])));
+      assert.equal(state.sent.length, 1, String(first));
+      assert.ok(state.sent[0].body.startsWith(COPY.pricing.ar));
+    });
+  }
+});
+
+test('the same menu choice is looked for since MENU_REPEAT_MS before the tap', async () => {
+  const { MENU_REPEAT_MS } = loadTsModule('src/lib/whatsapp/repeats.ts');
+  assert.equal(MENU_REPEAT_MS, 15_000);
+  resetState();
+  state.contacts.set(WA_ID, { waId: WA_ID, lang: 'ar', greetedAt: new Date(), handoffUntil: null });
+  const before = Date.now();
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([buttonTap('wamid.tap1', WA_ID, '2')])));
+  });
+  const since = state.firstSameCalls[0].since.getTime();
+  assert.ok(since <= Date.now() - MENU_REPEAT_MS + 1000 && since >= before - MENU_REPEAT_MS - 5000, String(since));
+});
+
+// Abd, 20/12/2026: the ad's message, then « Slm » 3 s later; the greeting, then
+// « وعليكم السلام خويا! » on its own. A bare greeting right after the bot wrote
+// gets nothing: the greeting already answered it.
+test('a bare « Slm » while the bot just wrote: no assistant, nothing sent', async () => {
+  for (const text of ['Slm', 'سلام', 'السلام عليكم', 'Bonjour 👋']) {
+    resetState();
+    greetedAr();
+    state.botSpoke = () => true;
+    await withEnv(CONFIGURED, async () => {
+      await POST(signedPost(messagesPayload([textMessage(`wamid.slm.${text}`, WA_ID, text)])));
+      assert.equal(state.assistantCalls.length, 0, text);
+      assert.deepEqual(state.sent, [], text);
+    });
+  }
+});
+
+test('a bare greeting when the bot has been quiet, or a greeting with a question: the assistant answers', async () => {
+  for (const [text, spoke] of [['سلام', false], ['سلام، شحال الثمن ديال الكريدي؟', true], ['Slm, vous êtes où ?', true]]) {
+    resetState();
+    greetedAr();
+    state.botSpoke = () => spoke;
+    state.assistantResult = () => ({ reply: 'مرحبا خويا', handoff: false });
+    await withEnv(CONFIGURED, async () => {
+      await quietly(() => POST(signedPost(messagesPayload([textMessage('wamid.slm2', WA_ID, text)]))));
+      assert.ok(state.sent.length > 0, text);
+    });
+  }
+});
+
+test('the bot is asked whether it wrote in the GREETED_REPLY_MS before the greeting', async () => {
+  const { GREETED_REPLY_MS } = loadTsModule('src/lib/whatsapp/repeats.ts');
+  assert.equal(GREETED_REPLY_MS, 2 * 60_000);
+  resetState();
+  greetedAr();
+  const before = Date.now();
+  await withEnv(CONFIGURED, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.slm3', WA_ID, 'Slm')])));
+  });
+  const since = state.botSpokeCalls[0].since.getTime();
+  assert.ok(since <= Date.now() - GREETED_REPLY_MS + 1000 && since >= before - GREETED_REPLY_MS - 5000, String(since));
 });
 
 // --- the prices end on the free try (24/11/2026) -------------------------------

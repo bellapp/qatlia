@@ -49,7 +49,8 @@ import {
 import { withSiteReferral } from '@/lib/whatsapp/site-contact';
 import { assistantBudgetMs, hearVoice } from '@/lib/whatsapp/voice';
 import { waitForPhotoRead } from '@/lib/whatsapp/read-wait';
-import { acknowledgesOnly } from '@/lib/whatsapp/acknowledgement';
+import { acknowledgesOnly, isBareGreeting } from '@/lib/whatsapp/acknowledgement';
+import { botJustSpoke, menuTapRepeated } from '@/lib/whatsapp/repeats';
 import { HISTORY_MESSAGES, askAssistant, type HistoryItem, type PhotoReadNote } from '@/lib/whatsapp/assistant';
 import { followUpRead } from '@/lib/whatsapp/follow-up';
 import { accountBalance, accountsEnabled, linkedAccount } from '@/lib/whatsapp/account';
@@ -538,6 +539,9 @@ async function handleInbound(
     accounts,
   };
 
+  // A menu button tapped twice in a row: the first tap answers (MENU_REPEAT_MS).
+  if (decision.action === 'send' && menuChoice(event.text) !== null && (await menuTapRepeated(db, event, now))) return;
+
   // Démo tapped while this number's photo is being read: its plan is on the
   // way, the photo explanation would ask for it again (Mohsine, 28/11/2026).
   if (decision.action === 'send' && menuChoice(event.text) === 1 && (await readRunningNow(db, waId, now))) {
@@ -876,6 +880,9 @@ async function answerWithAssistant(
     }
     return;
   }
+
+  // « Slm » right after the bot wrote (the greeting, most often): nothing to add (GREETED_REPLY_MS).
+  if (isBareGreeting(input.message) && (await botJustSpoke(db, waId, now))) return;
 
   // A panel size typed while a photo is read: its plan takes it (photo.ts),
   // the prospect is told so (عمر, 08/12/2026: his panel went unanswered, the

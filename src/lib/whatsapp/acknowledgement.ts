@@ -84,6 +84,64 @@ export function isBareAcknowledgement(text: string): boolean {
   return words.length > 0 && words.every((word) => ACK_WORDS.has(word));
 }
 
+/** Words that only greet, in French, English, darija in either script (« Slm », « السلام عليكم »). */
+const GREETING_WORDS: ReadonlySet<string> = new Set([
+  'slm',
+  'salam',
+  'slam',
+  'salamo',
+  'salamou',
+  'salamu',
+  'alikom',
+  'alaykom',
+  'alaykoum',
+  'alikoum',
+  'aleykoum',
+  'alaikum',
+  'alaykum',
+  'salut',
+  'slt',
+  'bonjour',
+  'bjr',
+  'bonsoir',
+  'hello',
+  'hi',
+  'coucou',
+  'cc',
+  'سلام',
+  'السلام',
+  'سلامو',
+  'السلامو',
+  'عليكم',
+  'ورحمة',
+  'الله',
+  'وبركاته',
+  'مرحبا',
+  'اهلا',
+  'أهلا',
+  'صباح',
+  'مساء',
+  'الخير',
+  'النور',
+]);
+
+/**
+ * « Slm », « السلام عليكم 🙏 »: a greeting and nothing else. A question mark
+ * is never one; neither is a word that is not a greeting (« سلام شكرالك »).
+ */
+export function isBareGreeting(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed === '' || /[?؟]/.test(trimmed) || !WORD_CHAR.test(trimmed)) return false;
+  const words = trimmed
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(MARKS, '')
+    .replace(/['’]/g, '')
+    .split(NOT_WORD_CHARS)
+    .filter(Boolean);
+  return words.length > 0 && words.every((word) => GREETING_WORDS.has(word));
+}
+
 /** The last message sent to the person (by the bot or the owner) ends on a question. */
 function lastMessageAsked(history: HistoryItem[]): boolean {
   for (let i = history.length - 1; i >= 0; i--) {
