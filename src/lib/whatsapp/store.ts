@@ -328,6 +328,26 @@ export async function countInboundMessages(db: SupabaseClient, waId: string, kin
   return count ?? 0;
 }
 
+/**
+ * The wamid of the first photo (or document) this contact sent since `since`,
+ * by insertion order; null when none is stored. Photos sent together share it
+ * (src/lib/whatsapp/photo.ts, one « كنقرا » for them).
+ */
+export async function firstPhotoSince(db: SupabaseClient, waId: string, since: Date): Promise<string | null> {
+  const { data, error } = await db
+    .from(MESSAGES)
+    .select('wamid')
+    .eq('wa_id', waId)
+    .eq('direction', 'user')
+    .in('kind', ['image', 'document'])
+    .gte('created_at', since.toISOString())
+    .order('id', { ascending: true })
+    .limit(1);
+  if (error) raise(error, 'first photo since');
+  const row = ((data ?? []) as Array<{ wamid: string | null }>)[0];
+  return row?.wamid ?? null;
+}
+
 /** The bot's « panneau noté » (copy.ts panelNoted): the photo's plan reads the panel back from it. */
 export const PANEL_NOTED_KIND = 'panel_noted';
 

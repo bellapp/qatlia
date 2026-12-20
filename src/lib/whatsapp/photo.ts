@@ -44,7 +44,7 @@ import { PROPOSAL_MAX_CHARS, piecesFromCarcasses, proposalText, usableCarcasses 
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { MAX_BOT_PIECES, planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
 import type { PlanCard } from '@/lib/whatsapp/send';
-import { countBotMessages, panelTextsSince, recordOutbound } from '@/lib/whatsapp/store';
+import { countBotMessages, firstPhotoSince, panelTextsSince, recordOutbound } from '@/lib/whatsapp/store';
 import { panelSizeInMessage } from '@/lib/whatsapp/panel-change';
 import { panelSizeAlone } from '@/lib/whatsapp/router';
 import { mightBePanel, type AskPanel } from '@/lib/whatsapp/panel-size';
@@ -100,7 +100,59 @@ const ALREADY_AGAIN_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** A panel typed alone this long before the photo, or given since, is the one planned on (typedPanel). */
 const TYPED_PANEL_WINDOW_MS = 30 * 60 * 1000;
 
+/**
+ * Photos of a number that came this close to each other were sent together (an
+ * album, or one after the other). Each is read in its own request (account
+ * mode: each on its own reservation), so each would say « كنقرا » and give its
+ * answer (pladuor Abdellatif, 19/12/2026: an album of 3 drawings, 3 « كنقرا »
+ * and 3 identical long texts). They share one « كنقرا », and the same answer
+ * text goes once (claimBurstAnswer).
+ */
+export const PHOTO_BURST_MS = 20_000;
+
 const describe = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error');
+
+/** A short fingerprint of a text, for a claim's wamid. */
+function fingerprint(text: string): string {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i += 1) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
+  return hash.toString(36);
+}
+
+/**
+ * The first photo of those sent together with this one (PHOTO_BURST_MS before
+ * it); null when unknown: the lookup failed, or none is stored yet.
+ */
+async function photoBurst(db: SupabaseClient, waId: string, now: Date): Promise<string | null> {
+  try {
+    return await firstPhotoSince(db, waId, new Date(now.getTime() - PHOTO_BURST_MS));
+  } catch (error) {
+    console.error('[whatsapp] photos sent together: lookup failed', describe(error));
+    return null;
+  }
+}
+
+/**
+ * True for the one request that sends this text for the photos sent together
+ * (`burst`, photoBurst): the claim's wamid is unique per burst and text. Always
+ * true when the burst is unknown, or the claim cannot be written: an answer
+ * twice rather than none.
+ */
+async function claimBurstAnswer(db: SupabaseClient, waId: string, burst: string | null, text: string): Promise<boolean> {
+  if (!burst) return true;
+  try {
+    return await recordOutbound(db, {
+      waId,
+      wamid: `claim:photo_burst:${burst}:${fingerprint(text)}`,
+      direction: 'bot',
+      kind: 'photo_burst_claim',
+      body: null,
+    });
+  } catch (error) {
+    console.error('[whatsapp] photos sent together: claim failed', describe(error));
+    return true;
+  }
+}
 
 /**
  * One "already read" message per number and ALREADY_COOLDOWN_MS: true for the
@@ -355,6 +407,14 @@ export async function handlePhoto(input: {
   // The read again: "je lis" (then "je la relis") went out with the first read.
   let announced = retry;
   let failed = false;
+  // Photos sent together share « كنقرا » and each answer text (PHOTO_BURST_MS).
+  // A read again is not: « je la relis » went out for this photo, its answer follows.
+  let burst: Promise<string | null> | null = null;
+  const mine = (text: string): Promise<boolean> => {
+    if (retry) return Promise.resolve(true);
+    burst ??= photoBurst(db, event.waId, now);
+    return burst.then((key) => claimBurstAnswer(db, event.waId, key, text));
+  };
   // Frees the number. Once "je lis" went out the prospect gets the failed-read
   // text (never the hint, whose cooldown could leave "je lis" unanswered).
   // Why the read failed, for the owner (photo-store.ts failPhotoRead): the
@@ -382,6 +442,8 @@ export async function handlePhoto(input: {
         console.error('[whatsapp] could not send the example sheet', describe(error));
       }
     }
+    // The same text already went to a photo sent with this one.
+    if (!(await mine(text))) return 'handled';
     await deliverSafely(deliver, text);
     return 'handled';
   };
@@ -405,7 +467,8 @@ export async function handlePhoto(input: {
     } catch (error) {
       console.error('[whatsapp] could not start the read again', describe(error));
     }
-    await deliverSafely(deliver, restarted ? PHOTO_COPY.retrying[lang] : PHOTO_COPY.ourFault[lang]);
+    const text = restarted ? PHOTO_COPY.retrying[lang] : PHOTO_COPY.ourFault[lang];
+    if (await mine(text)) await deliverSafely(deliver, text);
     return 'handled';
   };
 
@@ -415,7 +478,8 @@ export async function handlePhoto(input: {
   let read: { pieces: ReadPiece[]; sheet: ReadSheet | null };
   try {
     if (!retry) {
-      await deliver(PHOTO_COPY.reading[lang], 'photo_reading');
+      // One « كنقرا » for photos sent together: the others are announced by it.
+      if (await mine(PHOTO_COPY.reading[lang])) await deliver(PHOTO_COPY.reading[lang], 'photo_reading');
       announced = true;
     }
 
@@ -454,6 +518,8 @@ export async function handlePhoto(input: {
         const text = proposalText(usable, proposal, lang);
         // Kept only once it went out: a list the person never saw is never planned (drawing-answer.ts).
         if (proposal.length > 0 && deliverChoice && text.length <= PROPOSAL_MAX_CHARS) {
+          // The same list already went to a photo sent with this one: nothing more.
+          if (!(await mine(text))) return await fail(`read unreadable, ${kind}, same pieces as a photo sent with it`, text, async () => true);
           const sent = await deliverChoice(text, DRAWING_BUTTONS[lang]).catch((error: unknown) => {
             console.error('[whatsapp] could not send the drawing list', describe(error));
             return false;
@@ -466,7 +532,11 @@ export async function handlePhoto(input: {
           );
         }
         // Another image: the example sheet shows what a list looks like.
-        const example = kind === 'other' && deliverExample ? () => deliverExample(PHOTO_COPY.otherExample[lang]) : undefined;
+        // Sent once for photos sent together; true when another photo's went out.
+        const example =
+          kind === 'other' && deliverExample
+            ? async () => !(await mine(PHOTO_COPY.otherExample[lang])) || deliverExample(PHOTO_COPY.otherExample[lang])
+            : undefined;
         return await fail(`read unreadable, ${kind}`, PHOTO_COPY.notAList[kind][lang], example);
       }
     }

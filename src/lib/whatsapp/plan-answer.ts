@@ -46,6 +46,13 @@ export type PhotoMessageKind = 'photo_reading' | 'photo_result' | 'photo_already
  */
 export const MAX_BOT_PIECES = 900;
 
+/**
+ * The same sheet as a plan begun this recently: that plan is just above, and
+ * nothing is sent again (bxjxhjff, 20/12/2026: his list typed, then said in a
+ * voice note; two identical plans 18 s apart). Later, the plan is sent again.
+ */
+export const SAME_SHEET_QUIET_MS = 3 * 60 * 1000;
+
 const describe = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error');
 
 /** A list's identity for « the same sheet sent again »: its lines, in any order; the names left out. */
@@ -178,6 +185,10 @@ export async function planAndAnswer<Failed>(input: {
       const same = await sameSheetAgain(db, input.waId, now, pieces);
       if (same) {
         await failPhotoRead(db, readId, { reason: 'same sheet', ms: 0, details: { sameSheet: same.code } });
+        if (now.getTime() - same.createdAt.getTime() < SAME_SHEET_QUIET_MS) {
+          console.log('[whatsapp] same sheet as the plan just sent: not sent again');
+          return 'handled';
+        }
         const samePlanned = same.pieces.reduce((sum, p) => sum + p.quantity, 0) <= BOT_PLAN_MAX_PIECES;
         const lines = accountLines(lang, account, await balanceOrNull(db, account.userId));
         await sendPlan(withAccountLines(planMessages(lang, same.summary, same.pieces, same.code, samePlanned), lines), deliver, deliverImage);
