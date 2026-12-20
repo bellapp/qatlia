@@ -88,3 +88,49 @@ test('only the last message sent to the person counts, not an earlier question',
 test('anything more than an acknowledgement is always answered', () => {
   assert.equal(acknowledgesOnly([{ direction: 'bot', body: PLAN_CARD }], 'ok et le prix ?'), false);
 });
+
+// Abd and Drisse, 19-20/12/2026: « Slm » / « سلام » right after the ad's message,
+// answered on its own after the greeting.
+test('a greeting alone is a bare greeting', () => {
+  const { isBareGreeting } = loadTsModule('src/lib/whatsapp/acknowledgement.ts');
+  for (const text of [
+    'Slm',
+    'slm 👋',
+    'Salam',
+    'salam alikom',
+    'Salam alaykoum',
+    'Bonjour',
+    'bonjour 🙏',
+    'Bonsoir',
+    'Salut',
+    'Hello',
+    'سلام',
+    'السلام عليكم',
+    'السلام عليكم ورحمة الله',
+    'سلام عليكم 🙏',
+    'مرحبا',
+    'اهلا',
+    'أهلا',
+    'صباح الخير',
+    'مساء الخير',
+  ]) {
+    assert.equal(isBareGreeting(text), true, text);
+  }
+});
+
+test('a greeting with anything else, or no greeting, is not a bare greeting', () => {
+  const { isBareGreeting } = loadTsModule('src/lib/whatsapp/acknowledgement.ts');
+  for (const text of [
+    '',
+    '👍',
+    'Ok',
+    'سلام شكرالك',
+    'Salam, prix ?',
+    'سلام؟',
+    'Bonjour ! Puis-je en savoir plus à ce sujet ?',
+    'السلام عليكم بغيت نعرف الثمن',
+    'Slm 180x60x2',
+  ]) {
+    assert.equal(isBareGreeting(text), false, text);
+  }
+});

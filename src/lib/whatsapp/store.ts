@@ -368,6 +368,41 @@ export async function lastPhotoAnswerAt(db: SupabaseClient, waId: string, since:
   return row?.created_at ? new Date(row.created_at) : null;
 }
 
+/**
+ * The wamid of the first message this contact sent with exactly this text
+ * since `since`, by insertion order; null when none is stored. A menu button
+ * tapped twice: the first tap answers (route.ts).
+ */
+export async function firstInboundWithBody(db: SupabaseClient, waId: string, body: string, since: Date): Promise<string | null> {
+  const { data, error } = await db
+    .from(MESSAGES)
+    .select('wamid')
+    .eq('wa_id', waId)
+    .eq('direction', 'user')
+    .eq('body', body)
+    .gte('created_at', since.toISOString())
+    .order('id', { ascending: true })
+    .limit(1);
+  if (error) raise(error, 'first inbound with body');
+  const row = ((data ?? []) as Array<{ wamid: string | null }>)[0];
+  return row?.wamid ?? null;
+}
+
+/** Whether the bot sent this contact a message since `since` (a claim, which has no text, or a failed send is none). */
+export async function botSpokeSince(db: SupabaseClient, waId: string, since: Date): Promise<boolean> {
+  const { data, error } = await db
+    .from(MESSAGES)
+    .select('id')
+    .eq('wa_id', waId)
+    .eq('direction', 'bot')
+    .not('body', 'is', null)
+    .neq('kind', SEND_FAILED_KIND)
+    .gte('created_at', since.toISOString())
+    .limit(1);
+  if (error) raise(error, 'bot spoke since');
+  return Array.isArray(data) && data.length > 0;
+}
+
 /** The bot's « panneau noté » (copy.ts panelNoted): the photo's plan reads the panel back from it. */
 export const PANEL_NOTED_KIND = 'panel_noted';
 
