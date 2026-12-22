@@ -122,7 +122,7 @@ test('drawings and furniture photos answered « type the pieces » never shut th
     (options.account ? seedAccount : seed)(fake, { failures: day });
     assert.equal((await reservePhotoRead(fake.client, WA, NOW, 300, options)).status, 'reserved');
     const failuresCall = fake.state.fromCalls.find((c) => has(c, 'eq', 'status', 'failed'));
-    assert.ok(has(failuresCall, 'select', 'id, notAList:summary->details->>notAList'), 'reads why each read failed');
+    assert.ok(has(failuresCall, 'select', 'id, created_at, notAList:summary->details->>notAList'), 'reads when and why each read failed');
     assert.ok(has(failuresCall, 'limit', store.MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY));
   }
 });

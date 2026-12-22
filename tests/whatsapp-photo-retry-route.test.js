@@ -10,7 +10,7 @@ const { stubModule } = require('./helpers/stub-module');
 const APP_SECRET = 'wa_app_secret_9f3k';
 const state = {};
 function reset() {
-  Object.assign(state, { photoCalls: [], delivered: [], pictures: [], outcome: 'handled', clientArgs: null, accounts: false });
+  Object.assign(state, { photoCalls: [], queueCalls: [], examples: [], delivered: [], pictures: [], outcome: 'handled', clientArgs: null, accounts: false });
 }
 reset();
 
@@ -29,6 +29,20 @@ stubModule('@/lib/whatsapp/photo', {
   handlePhoto: async (input) => {
     state.photoCalls.push(input);
     return state.outcome;
+  },
+});
+stubModule('@/lib/whatsapp/photo-queue', {
+  readQueuedPhoto: async (input) => {
+    state.queueCalls.push(input);
+    // The turn is taken by another photo, then the wait ends.
+    await input.read(false);
+    return input.read(true);
+  },
+});
+stubModule('@/lib/whatsapp/deliver-example', {
+  deliverExample: async (db, config, waId, caption, kind) => {
+    state.examples.push({ waId, caption, kind });
+    return true;
   },
 });
 stubModule('@/lib/whatsapp/deliver', {
@@ -163,6 +177,46 @@ test('the read again offers the login link under its plan too', async () => {
     const buttons = [{ id: 'login', title: '🔑 افتح الحساب ديالي' }];
     assert.equal(await state.photoCalls[0].offerLogin('📂 نص', buttons), true);
     assert.deepEqual(state.delivered.map((d) => [d.waId, d.body, d.kind]), [['212614119121', '📂 نص', 'login_offer']]);
+  });
+});
+
+// Many photos sent at once (22/12/2026): this one waits here for its turn,
+// then gets its first read, answered like the webhook's.
+test('a photo waiting for its turn: a first read, not a read again', async () => {
+  reset();
+  state.accounts = true;
+  await withEnv(async () => {
+    const at = Date.now();
+    await POST(post(JSON.stringify(job({ at, photoAt: at - 1000, together: { first: 'wamid.A1', since: at - 21_000 } }))));
+    assert.equal(state.queueCalls.length, 1);
+    assert.equal(state.queueCalls[0].waId, '212614119121');
+    assert.equal(state.queueCalls[0].since.getTime(), at - 21_000);
+    const [inTurn, afterTheWait] = state.photoCalls;
+    assert.deepEqual([inTurn.unlimited, afterTheWait.unlimited], [false, true]);
+    assert.equal(inTurn.retry, undefined);
+    assert.equal(inTurn.accounts, true);
+    assert.deepEqual(inTurn.queued, { first: 'wamid.A1', since: new Date(at - 21_000) });
+    assert.equal(inTurn.photosSince.getTime(), at - 1000);
+    assert.equal(await inTurn.deliverExample('مثال'), true);
+    assert.deepEqual(state.examples, [{ waId: '212614119121', caption: 'مثال', kind: 'photo_failed' }]);
+    await inTurn.deliverChoice('لائحة', [{ id: 'list_ok', title: '✅' }]);
+    assert.equal(state.delivered[0].kind, 'drawing_proposal');
+
+    // Stopped on our side: read again in one more request, as a plain read again.
+    const posted = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      posted.push({ url: String(url), body: JSON.parse(init.body) });
+      return new Response('ok', { status: 200 });
+    };
+    try {
+      assert.equal(await inTurn.scheduleRetry(), true);
+    } finally {
+      globalThis.fetch = original;
+    }
+    assert.equal(posted[0].url, 'https://qatlia.example/api/whatsapp/photo-retry');
+    assert.equal(posted[0].body.together, undefined);
+    assert.equal(posted[0].body.mediaId, 'media-1');
   });
 });
 

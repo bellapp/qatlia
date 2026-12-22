@@ -33,6 +33,12 @@ export const MAX_FAILED_READS_PER_DAY = 3;
 export const MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY = 8;
 /** What a drawing or a photo of the furniture leaves in details.notAList (photo.ts). */
 const ANSWERED_NOT_A_LIST = new Set(['drawing', 'furniture']);
+/**
+ * Account mode: how many photos of a number are read at the same time, and how
+ * many of those sent together may show no sheet before the others are left
+ * unread (photoTurn; 22/12/2026, several photos of a mirror).
+ */
+export const PHOTOS_AT_ONCE = 3;
 
 const TABLE = 'whatsapp_photo_reads';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -67,6 +73,10 @@ export type Reservation =
   /** `typed`: the read was measurements typed here, never a sheet (PHOTO_COPY.already). */
   | { status: 'already'; code: string | null; typed?: true }
   | { status: 'busy' }
+  /** Account mode: PHOTOS_AT_ONCE photos of this number are being read; this one waits for its turn (photo-queue.ts). */
+  | { status: 'queued' }
+  /** Account mode: the photos sent with this one showed no sheet, and were answered; it is not read. */
+  | { status: 'no_sheet_in_burst' }
   | { status: 'too_many_failures' }
   | { status: 'daily_cap' }
   | { status: 'unavailable' };
@@ -139,6 +149,65 @@ export interface ReserveOptions {
    * `profileName`: the WhatsApp name, for an account made here.
    */
   account?: { profileName: string | null };
+  /**
+   * Account mode, a photo: since when the photos sent with it count
+   * (photo.ts photoBurst). It then waits for its turn (photoTurn). Absent: the
+   * photo is read whatever is running (a read again, a wait that ended).
+   */
+  burstSince?: Date;
+}
+
+/** `read`: now; `wait`: others first; `stop`: the photos sent with it showed no sheet. */
+export type PhotoTurn = 'read' | 'wait' | 'stop';
+
+interface TurnRow {
+  id: string;
+  status: string;
+  created_at: string;
+  summary: { failure?: unknown; details?: { notAList?: unknown; proposal?: unknown; sameSheet?: unknown; noCredits?: unknown } | null } | null;
+}
+
+/** A sheet, or a drawing whose pieces were proposed: the photos sent with it are worth reading. */
+function showedASheet(row: TurnRow): boolean {
+  if (row.status === 'ok') return true;
+  const details = row.summary?.details;
+  if (details?.proposal || details?.sameSheet || details?.noCredits) return true;
+  return /^(too many pieces|nothing fits)/.test(String(row.summary?.failure ?? ''));
+}
+
+/** Looked at, and no sheet on it. A read stopped on our side says nothing of the photo. */
+function showedNoSheet(row: TurnRow): boolean {
+  if (row.status !== 'failed' || showedASheet(row)) return false;
+  return typeof row.summary?.details?.notAList === 'string' || /^(read unreadable|example sheet)/.test(String(row.summary?.failure ?? ''));
+}
+
+/**
+ * PHOTOS_AT_ONCE photos at a time. While none sent together showed a sheet,
+ * those being read and those that showed none share that number: the next ones
+ * wait to know, and stop once that many showed none. `ownId`: the reading row
+ * just inserted. Requests side by side all see a free turn before inserting,
+ * so each checks its rank after (the oldest rows keep their turn).
+ */
+export async function photoTurn(db: SupabaseClient, waId: string, burstSince: Date, now: Date, ownId?: string): Promise<PhotoTurn> {
+  const fresh = now.getTime() - STALE_READING_MS;
+  const found = await db
+    .from(TABLE)
+    .select('id, status, created_at, summary')
+    .eq('wa_id', waId)
+    .gte('created_at', new Date(Math.min(fresh, burstSince.getTime())).toISOString());
+  check(found.error, 'photo turn');
+  const rows = (found.data ?? []) as TurnRow[];
+  const together = rows.filter((row) => Date.parse(row.created_at) >= burstSince.getTime());
+  const sheet = together.some(showedASheet);
+  const without = together.filter(showedNoSheet).length;
+  if (!sheet && without >= PHOTOS_AT_ONCE) return 'stop';
+
+  const turns = sheet ? PHOTOS_AT_ONCE : PHOTOS_AT_ONCE - without;
+  const running = rows
+    .filter((row) => row.status === 'reading' && Date.parse(row.created_at) > fresh)
+    .sort((a, b) => (a.created_at === b.created_at ? (a.id < b.id ? -1 : 1) : a.created_at < b.created_at ? -1 : 1));
+  const rank = ownId === undefined ? running.length : running.findIndex((row) => row.id === ownId);
+  return rank < turns ? 'read' : 'wait';
 }
 
 /** The typed lists an earlier credit left (migration 031); 0 when unknown. */
@@ -149,17 +218,23 @@ async function typedListsLeft(db: SupabaseClient, userId: string): Promise<numbe
   return typeof left === 'number' ? left : 0;
 }
 
-/** The failed reads of the day, with why each one failed. */
-const FAILURE_COLUMNS = 'id, notAList:summary->details->>notAList';
+/** The failed reads of the day, with when and why each one failed. */
+const FAILURE_COLUMNS = 'id, created_at, notAList:summary->details->>notAList';
 
 /**
  * The photo read shut for the day: 3 sheets unreadable (or other images), or
  * MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY failures of any kind. A typed list
  * calls no model and is never stopped here (the callers skip it).
+ * `burstSince`: the failures of the photos sent with this one are photoTurn's
+ * to judge (a sheet among 3 other images: the rest is read); they count here
+ * in the second limit only.
  */
-function tooManyFailures(rows: unknown): boolean {
-  const failures = Array.isArray(rows) ? (rows as { notAList?: unknown }[]) : [];
-  const bad = failures.filter((row) => !(typeof row.notAList === 'string' && ANSWERED_NOT_A_LIST.has(row.notAList)));
+function tooManyFailures(rows: unknown, burstSince?: Date): boolean {
+  const failures = Array.isArray(rows) ? (rows as { notAList?: unknown; created_at?: unknown }[]) : [];
+  const sentTogether = (at: unknown) => burstSince !== undefined && typeof at === 'string' && Date.parse(at) >= burstSince.getTime();
+  const bad = failures.filter(
+    (row) => !sentTogether(row.created_at) && !(typeof row.notAList === 'string' && ANSWERED_NOT_A_LIST.has(row.notAList)),
+  );
   return bad.length >= MAX_FAILED_READS_PER_DAY || failures.length >= MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY;
 }
 
@@ -186,6 +261,15 @@ async function reserveForAccount(
     .lt('created_at', new Date(now.getTime() - STALE_READING_MS).toISOString());
   check(stale.error, 'stale reads');
 
+  // First of all: photos left unread because those sent with them showed no
+  // sheet get no other answer (« type your measurements ») than theirs.
+  const burstSince = options.typed ? undefined : options.burstSince;
+  if (burstSince) {
+    const turn = await photoTurn(db, waId, burstSince, now);
+    if (turn === 'stop') return { status: 'no_sheet_in_burst' };
+    if (turn === 'wait') return { status: 'queued' };
+  }
+
   const since = new Date(now.getTime() - DAY_MS).toISOString();
   if (!options.typed) {
     const failures = await db
@@ -200,7 +284,7 @@ async function reserveForAccount(
       .is('summary->details->>noCredits', null)
       .limit(MAX_FAILED_READS_WITH_DRAWINGS_PER_DAY);
     check(failures.error, 'failures');
-    if (tooManyFailures(failures.data)) return { status: 'too_many_failures' };
+    if (tooManyFailures(failures.data, burstSince)) return { status: 'too_many_failures' };
   }
 
   const today = await db.from(TABLE).select('id').gte('created_at', since).limit(dailyCap);
@@ -221,6 +305,16 @@ async function reserveForAccount(
   check(inserted.error, 'reserve');
   const id = (inserted.data as { id?: unknown } | null)?.id;
   if (typeof id !== 'string') throw new Error('[whatsapp] photo store reserve returned no id');
+
+  if (burstSince) {
+    const turn = await photoTurn(db, waId, burstSince, now, id);
+    if (turn !== 'read') {
+      // Deleted, never failed: a photo not read counts in no limit of the day.
+      const given = await db.from(TABLE).delete().eq('id', id).eq('status', 'reading');
+      if (!given.error) return { status: turn === 'stop' ? 'no_sheet_in_burst' : 'queued' };
+      console.error('[whatsapp] photo turn not given back, the photo is read', given.error.code ?? 'no code');
+    }
+  }
   return { status: 'reserved', id, account };
 }
 

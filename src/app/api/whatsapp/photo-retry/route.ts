@@ -6,6 +6,9 @@
  * from here: a second failure ends there. The same for a photo sent soon after
  * the plan, merged into it (src/lib/whatsapp/follow-up.ts).
  *
+ * Also where a photo waits for its turn when many are sent at once
+ * (`together`, src/lib/whatsapp/photo-queue.ts), then gets its first read.
+ *
  * Nothing sensitive (secret, body, phone numbers) is logged.
  */
 
@@ -13,10 +16,14 @@ import { createClient } from '@supabase/supabase-js';
 import { accountsEnabled } from '@/lib/whatsapp/account';
 import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig } from '@/lib/whatsapp/config';
-import { deliver, deliverPicture, describeError } from '@/lib/whatsapp/deliver';
-import { handlePhoto } from '@/lib/whatsapp/photo';
+import type { MenuButton } from '@/lib/whatsapp/copy';
+import { deliver, deliverPicture, describeError, type DeliverKind } from '@/lib/whatsapp/deliver';
+import { deliverExample } from '@/lib/whatsapp/deliver-example';
+import { handlePhoto, type PhotoMessageKind } from '@/lib/whatsapp/photo';
 import { panelAsker } from '@/lib/whatsapp/panel-model';
-import { RETRY_HEADER, readRetryJob } from '@/lib/whatsapp/photo-retry';
+import { readQueuedPhoto } from '@/lib/whatsapp/photo-queue';
+import { RETRY_HEADER, readRetryJob, startPhotoRetry } from '@/lib/whatsapp/photo-retry';
+import type { PlanCard } from '@/lib/whatsapp/send';
 
 export const dynamic = 'force-dynamic';
 /**
@@ -45,40 +52,75 @@ export async function POST(request: Request): Promise<Response> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const now = new Date();
-  const { waId } = job;
+  const { waId, together } = job;
+  // `now` is when the read begins: after its wait, for a photo that had one.
+  const photo = (accounts: boolean, now: Date) => ({
+    db,
+    config,
+    accounts,
+    event: {
+      type: 'inbound' as const,
+      wamid: job.wamid,
+      waId,
+      profileName: null,
+      kind: 'image' as const,
+      text: null,
+      referral: null,
+      mediaId: job.mediaId,
+    },
+    lang: job.lang,
+    now,
+    // When the photo came, before this request began: a panel typed around it,
+    // and the photos marked during its first read, count from then.
+    ...(job.photoAt !== undefined ? { photosSince: new Date(job.photoAt) } : {}),
+    deliver: (text: string, kind: DeliverKind) => deliver(db, config, waId, text, kind),
+    // The button under an account's plan that asks for the login link (plan-answer.ts).
+    offerLogin: (text: string, buttons: readonly MenuButton[]) => deliver(db, config, waId, text, 'login_offer', buttons),
+    deliverImage: (link: string, _caption: string, kind: PhotoMessageKind, card: PlanCard) => deliverPicture(db, config, waId, link, kind, now, card),
+    askPanel: panelAsker(config),
+  });
   try {
     // Account mode (migration 032): charged to the account like the first read.
     // No plan slot nor hurry there; a job from before the switch drops them.
     const accounts = await accountsEnabled(db);
-    await handlePhoto({
-      db,
-      config,
-      accounts,
-      event: {
-        type: 'inbound',
-        wamid: job.wamid,
+
+    // A photo waiting for its turn: its first read, answered as the webhook
+    // answers one, and started again in one more request if it stops on our side.
+    if (together) {
+      const since = new Date(together.since);
+      const origin = new URL(request.url).origin;
+      await readQueuedPhoto({
+        db,
         waId,
-        profileName: null,
-        kind: 'image',
-        text: null,
-        referral: null,
-        mediaId: job.mediaId,
-      },
-      lang: job.lang,
-      now,
+        since,
+        read: (unlimited) =>
+          handlePhoto({
+            ...photo(accounts, new Date()),
+            queued: { first: together.first, since },
+            unlimited,
+            deliverExample: (caption) => deliverExample(db, config, waId, caption, 'photo_failed'),
+            deliverChoice: (text, buttons) => deliver(db, config, waId, text, 'drawing_proposal', buttons),
+            scheduleRetry: () =>
+              startPhotoRetry(origin, config.appSecret, {
+                waId,
+                wamid: job.wamid,
+                mediaId: job.mediaId,
+                lang: job.lang,
+                at: Date.now(),
+                ...(job.photoAt !== undefined ? { photoAt: job.photoAt } : {}),
+              }),
+          }),
+      });
+      return new Response('ok', { status: 200 });
+    }
+
+    await handlePhoto({
+      ...photo(accounts, new Date()),
       retry: true,
-      // The photos sent with this one were marked during the first read, before this one began.
-      ...(job.photoAt !== undefined ? { photosSince: new Date(job.photoAt) } : {}),
       // A photo sent after the plan: it keeps the slot it took (src/lib/whatsapp/follow-up.ts).
       ...(!accounts && job.followUp !== undefined ? { followUpSlot: job.followUp } : {}),
       // One more sheet for someone in a hurry: the try it took (src/lib/whatsapp/urgent.ts).
       ...(!accounts && job.urgent !== undefined ? { urgentSlot: job.urgent } : {}),
-      deliver: (text, kind) => deliver(db, config, waId, text, kind),
-      // The button under an account's plan that asks for the login link (plan-answer.ts).
-      offerLogin: (text, buttons) => deliver(db, config, waId, text, 'login_offer', buttons),
-      deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
-      askPanel: panelAsker(config),
     });
   } catch (error) {
     console.error('[whatsapp] photo read again failed', describeError(error));

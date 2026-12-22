@@ -18,7 +18,6 @@ import { verifySignature } from '@/lib/whatsapp/signature';
 import { parseWebhook, type EchoEvent, type InboundEvent } from '@/lib/whatsapp/payload';
 import {
   COPY,
-  EXAMPLE_FICHE_URL,
   PRICING_TRY,
   carriesAdvisorLink,
   inBothLangs,
@@ -67,12 +66,11 @@ import { panelAsker } from '@/lib/whatsapp/panel-model';
 import { latestPhotoRead, latestReadId, photoReadRunning } from '@/lib/whatsapp/photo-store';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { PHOTO_COPY } from '@/lib/whatsapp/copy';
-import { sendImage } from '@/lib/whatsapp/send';
-import { handlePhoto } from '@/lib/whatsapp/photo';
+import { handlePhoto, type PhotoBurst } from '@/lib/whatsapp/photo';
 import { startPhotoRetry } from '@/lib/whatsapp/photo-retry';
 import { ACK_NUDGE_KIND, ADVISOR_LINK_KIND, deliver, deliverPicture, describeError } from '@/lib/whatsapp/deliver';
+import { deliverExample } from '@/lib/whatsapp/deliver-example';
 import {
-  SEND_FAILED_KIND,
   WhatsAppTablesMissingError,
   claimGreeting,
   claimInbound,
@@ -209,28 +207,6 @@ function handoffDeadline(now: Date): Date {
   return new Date(now.getTime() + HANDOFF_HOURS * HOUR_MS);
 }
 
-/**
- * The example cut list, after the greeting or in answer to another image than
- * a list (kind 'photo_failed'). Best effort: a failure is only logged, never
- * thrown; true when it went out.
- */
-async function deliverExample(
-  db: SupabaseClient,
-  config: WhatsAppConfig,
-  waId: string,
-  caption: string,
-  kind: 'example' | 'photo_failed' = 'example',
-): Promise<boolean> {
-  try {
-    const wamid = await sendImage(config, waId, EXAMPLE_FICHE_URL, caption);
-    await recordOutbound(db, { waId, wamid, direction: 'bot', kind: wamid === null ? SEND_FAILED_KIND : kind, body: caption });
-    return wamid !== null;
-  } catch (error) {
-    console.error('[whatsapp] could not send the example cut list', describeError(error));
-    return false;
-  }
-}
-
 /** A message the business sent from the phone itself: log it, and in coexistence mode let the human lead. */
 async function handleEcho(db: SupabaseClient, config: WhatsAppConfig, event: EchoEvent): Promise<void> {
   const now = new Date();
@@ -300,6 +276,17 @@ async function handlePhotoMessage(
               at: Date.now(),
               photoAt: now.getTime(),
               ...(followUp !== undefined ? (urgent ? { urgent: followUp } : { followUp }) : {}),
+            }),
+          // Its turn has not come (many photos at once): it waits in a request of its own (photo-queue.ts).
+          scheduleQueue: (together: PhotoBurst) =>
+            startPhotoRetry(origin, config.appSecret, {
+              waId,
+              wamid: event.wamid,
+              mediaId,
+              lang,
+              at: Date.now(),
+              photoAt: now.getTime(),
+              together: { first: together.first, since: together.since.getTime() },
             }),
         }
       : {}),
