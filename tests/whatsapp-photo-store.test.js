@@ -349,6 +349,22 @@ test('latestPhotoRead gives the edge banding of the read in metres, quantities c
   assert.deepEqual(await latestPhotoRead(fake.client, WA, NOW), { pieceCount: 8, code: 'abcdefghjk' });
 });
 
+// « Pdf » typed (الرزاق, 21/12/2026): the read whose plan is sent, expired or
+// not (sendPlanPdf says so when it is).
+test('latestReadId: the id of the last read sheet of a number, null when none', async () => {
+  const { latestReadId } = store;
+  const fake = createFakeSupabase();
+  fake.state.tables[TABLE] = [{ id: 'r7' }];
+  assert.equal(await latestReadId(fake.client, WA), 'r7');
+  const call = fake.state.fromCalls[0];
+  assert.ok(has(call, 'eq', 'wa_id', WA));
+  assert.ok(has(call, 'eq', 'status', 'ok'));
+  assert.ok(has(call, 'order', 'created_at', { ascending: false }));
+
+  fake.state.tables[TABLE] = [];
+  assert.equal(await latestReadId(fake.client, WA), null);
+});
+
 // 23/11/2026: a voice note sent while the photo was being read was answered
 // « take your sheet in photo », one second after the plan went out. The
 // webhook asks whether a read of this number is running before answering.

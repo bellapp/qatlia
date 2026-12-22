@@ -32,12 +32,23 @@ const LONG_MAX = 310;
 const SHORT_MIN = 120;
 const SHORT_MAX = 215;
 
-/** A whole panel's size from two sides in cm, in any order, the longer first; null for anything else. */
+/**
+ * Half a panel cut along its length: 280 × 105, 278 × 104, 275 × 102.5
+ * (brahim, 21/12/2026, « 105 280 »: taken for a piece to cut). Kept narrow:
+ * « 250x100 » is a piece.
+ */
+const HALF_LONG_MIN = 275;
+const HALF_LONG_MAX = 285;
+const HALF_SHORT_MIN = 102;
+const HALF_SHORT_MAX = 106;
+
+/** A whole or half panel's size from two sides in cm, in any order, the longer first; null for anything else. */
 export function panelInRange(a: number, b: number): ReadSheet | null {
   const height = Math.max(a, b);
   const width = Math.min(a, b);
-  if (height < LONG_MIN || height > LONG_MAX || width < SHORT_MIN || width > SHORT_MAX) return null;
-  return { height, width };
+  const whole = height >= LONG_MIN && height <= LONG_MAX && width >= SHORT_MIN && width <= SHORT_MAX;
+  const half = height >= HALF_LONG_MIN && height <= HALF_LONG_MAX && width >= HALF_SHORT_MIN && width <= HALF_SHORT_MAX;
+  return whole || half ? { height, width } : null;
 }
 
 /**

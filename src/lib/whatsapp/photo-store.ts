@@ -446,6 +446,23 @@ export async function latestPhotoRead(
   return { pieceCount, code: valid ? row.code : null, ...(edgeMeters !== undefined ? { edgeMeters } : {}) };
 }
 
+/**
+ * The id of the last sheet this number sent that the bot read, for « Pdf »
+ * typed instead of tapped (plan-pdf.ts sendPlanPdf, which says so when the
+ * plan has expired). Null when none was read.
+ */
+export async function latestReadId(db: SupabaseClient, waId: string): Promise<string | null> {
+  const found = await db
+    .from(TABLE)
+    .select('id')
+    .eq('wa_id', waId)
+    .eq('status', 'ok')
+    .order('created_at', { ascending: false })
+    .limit(1);
+  check(found.error, 'latest read id');
+  return ((found.data ?? []) as Array<{ id: string }>)[0]?.id ?? null;
+}
+
 /** How long a piece list proposed from a drawing waits for its « ✅ ». */
 const PROPOSAL_HOURS = 24;
 

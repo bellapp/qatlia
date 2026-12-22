@@ -74,6 +74,21 @@ test('panelInRange keeps the panel sizes only, longer side first', () => {
   assert.equal(panelInRange(239, 150), null);
 });
 
+// brahim (21/12/2026) cuts on half panels: « 105 280 », the bot told him to
+// write « 280x105 », then took it for a piece to cut.
+test('half a panel (280 × 105) is a panel; other narrow sizes stay pieces', () => {
+  for (const text of ['105 280', '105/ 280', '280x105', '280 على 105', '2.80 x 1.05']) {
+    assert.deepEqual(panelSizeInMessage(text), panel(280, 105), text);
+    assert.deepEqual(panelSizeAlone(text), panel(280, 105), text);
+  }
+  assert.deepEqual(panelSizeAlone('278x104'), panel(278, 104));
+  assert.deepEqual(panelSizeAlone('275 102.5'), panel(275, 102.5));
+  for (const text of ['250x100', '280x100', '280x110', '260x105', '240 105', '280x105x2', '280x60']) {
+    assert.equal(panelSizeInMessage(text), null, text);
+    assert.equal(panelSizeAlone(text), null, text);
+  }
+});
+
 test('mightBePanel: one line, two or three numbers, no price, no piece with its count', () => {
   for (const text of ['طول 280 عرض 210', 'deux mètres 80 et 210', '280 210', '280 cm x 210 cm']) {
     assert.equal(mightBePanel(text), true, text);

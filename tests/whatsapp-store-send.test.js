@@ -411,6 +411,25 @@ test('panelTextsSince gives what the contact typed or said, and the panels the b
   await assert.rejects(() => panelTextsSince(fakeDb(() => fail('XX000')), '1', since));
 });
 
+// الرزاق, 22/12/2026: « 244*122 » written under his photo, the plan on 278 × 208.
+test('panelTextsSince gives the caption of the photo named, never the one of another photo', async () => {
+  const { panelTextsSince } = load('src/lib/whatsapp/store.ts');
+  const at = (m) => `2026-12-22T10:5${m}:00.000Z`;
+  const rows = [
+    { direction: 'user', kind: 'image', body: '280*210', wamid: 'wamid.A', created_at: at(1) },
+    { direction: 'user', kind: 'image', body: '244*122', wamid: 'wamid.B', created_at: at(2) },
+    { direction: 'user', kind: 'text', body: 'شكرا', wamid: 'wamid.C', created_at: at(3) },
+  ];
+  const since = new Date('2026-12-22T10:50:00.000Z');
+  const db = fakeDb(() => ok(rows));
+  assert.deepEqual(await panelTextsSince(db, '1', since, 'wamid.B'), [
+    { text: '244*122', at: new Date(at(2)) },
+    { text: 'شكرا', at: new Date(at(3)) },
+  ]);
+  assert.match(db.queries[0].columns, /wamid/);
+  assert.deepEqual(await panelTextsSince(fakeDb(() => ok(rows)), '1', since), [{ text: 'شكرا', at: new Date(at(3)) }]);
+});
+
 test('setInboundBody writes the transcript on the inbound row only', async () => {
   const { setInboundBody } = load('src/lib/whatsapp/store.ts');
   const db = fakeDb(() => ok());

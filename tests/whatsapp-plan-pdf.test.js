@@ -83,7 +83,7 @@ stubModule('@/lib/whatsapp/store', {
 });
 
 const { sendPlanPdf, PLAN_PDF_KIND } = loadTsModule('src/lib/whatsapp/plan-pdf.ts');
-const { PDF_COPY, PDF_BUTTON_PREFIX, pdfButton, pdfTapReadId, loginOfferButton, MENU_BUTTON_TITLE_MAX } = loadTsModule('src/lib/whatsapp/copy.ts');
+const { PDF_COPY, PDF_BUTTON_PREFIX, pdfButton, pdfTapReadId, isPdfRequest, loginOfferButton, MENU_BUTTON_TITLE_MAX } = loadTsModule('src/lib/whatsapp/copy.ts');
 const { photoLink, previewPlanFor } = loadTsModule('src/lib/whatsapp/photo-summary.ts');
 
 const run = (lang = 'ar') => sendPlanPdf({ db: {}, config: CONFIG, waId: WA, readId: READ_ID, lang, now: NOW });
@@ -184,6 +184,21 @@ test('pdfTapReadId reads the uuid after pdf:, nothing else', () => {
     assert.equal(pdfTapReadId(text), null, String(text));
   }
   assert.equal(pdfButton('ar', READ_ID).id, `pdf:${READ_ID}`);
+});
+
+// الرزاق (21/12/2026) typed « Pdf » and got the login link; med before him.
+test('isPdfRequest: the plan to print asked in a few words, nothing else', () => {
+  for (const text of [
+    'Pdf', 'PDF', 'pdf.', 'pdf svp', 'le pdf', 'plan pdf', 'بغيت pdf', 'صيفط ليا pdf عافاك', 'بي دي اف', 'bghit pdf',
+    'ورقة المخطط', '📄 ورقة المخطط', 'بغيت ورقة المخطط ديالي', 'طبع', 'بغيت نطبع المخطط', 'imprimer', 'imprimer le plan', 'Plan à imprimer',
+  ]) {
+    assert.equal(isPdfRequest(text), true, text);
+  }
+  for (const text of [
+    null, '', '📄', 'pdf غالط', 'pdf ما تحلش', 'شحال الثمن ديال pdf', 'المخطط', 'المخطط غالط', 'plan', 'بغيت', '180x60x2', `pdf:${READ_ID}`,
+  ]) {
+    assert.equal(isPdfRequest(text), false, String(text));
+  }
 });
 
 test('the button titles fit WhatsApp\'s 20 characters and say no « PDF » in darija', () => {
