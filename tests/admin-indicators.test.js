@@ -5,6 +5,7 @@ const path = require('node:path');
 const { loadTsModule } = require('./helpers/load-ts-module');
 const { createFakeSupabase } = require('./helpers/fake-supabase');
 const { splitStatements } = require('./helpers/sql-inspect');
+const { renderAdminPage } = require('./helpers/render-admin-page');
 
 // The « Indicateurs » page of the back office (owner request, 2026-12-08):
 // sign-ups per day, cutting jobs per day and per client, activation,
@@ -342,18 +343,50 @@ test('le back office s’affiche de gauche à droite, même quand le site est en
 test('la colonne des analyses dit ce qu’elle compte, à côté des images et des crédits', () => {
   const page = fs.readFileSync(path.join(ROOT, 'src/app/(site)/admin/(secure)/indicateurs/page.tsx'), 'utf8');
   assert.doesNotMatch(page, /Photos lues/);
-  assert.match(page, /<th className=\{numHead\}>Analyses photo<\/th>\s*<th className=\{numHead\}>Images lues<\/th>\s*<th className=\{numHead\}>Crédits consommés<\/th>/);
-  assert.match(page, /<Images site=\{row\.images\} whatsapp=\{row\.waImages\} \/>/);
-  assert.match(page, /\{dash\(row\.credits\)\}/);
+  assert.match(page, /label: 'Analyses photo', align: 'end' \},\s*\{ label: 'Images lues', align: 'end' \},\s*\{ label: 'Crédits consommés', align: 'end' \}/);
+  assert.match(page, /dash\(row\.reads\),\s*<Images key="images" site=\{row\.images\} whatsapp=\{row\.waImages\} \/>,\s*dash\(row\.credits\),/);
 });
 
 test('le tableau par client montre les crédits du jour en gris et le total des 7 jours', () => {
   const page = fs.readFileSync(path.join(ROOT, 'src/app/(site)/admin/(secure)/indicateurs/page.tsx'), 'utf8');
   assert.match(page, /<DayCredits credits=\{user\.creditDays\?\.\[index\] \?\? null\} \/>/);
-  assert.match(page, /<th className=\{numHead\}>Crédits 7 j<\/th>/);
+  assert.match(page, /\{ label: 'Crédits 7 j', align: 'end' \}/);
   assert.match(page, /\{dash\(user\.credits\)\}/);
-  // The empty row spans the client, the days, Total, Par jour and Crédits.
-  assert.match(page, /<EmptyRow colSpan=\{week\.length \+ 4\}>/);
+  assert.match(page, /empty="Aucun débitage sur les 7 derniers jours\."/);
+});
+
+test('tous les tableaux des pages Indicateurs et Vue d’ensemble se trient', () => {
+  for (const [file, count] of [['indicateurs/page.tsx', 4], ['page.tsx', 1]]) {
+    const page = fs.readFileSync(path.join(ROOT, 'src/app/(site)/admin/(secure)', file), 'utf8');
+    assert.doesNotMatch(page, /<table/, file);
+    assert.equal(page.match(/<SortableTable/g).length, count, file);
+  }
+});
+
+test('les pages rendent autant de cellules et de clés de tri que de colonnes, total en dernier', async () => {
+  const fake = createFakeSupabase();
+  fake.state.rpcResult = () => ({ data: SAMPLE_029, error: null });
+  const { tables } = await renderAdminPage('indicateurs/page.tsx', fake.client);
+  assert.equal(tables.length, 4);
+  for (const { columns, rows, footer } of tables) {
+    assert.equal(new Set(columns.map((c) => c.label)).size, columns.length, 'un libellé par colonne');
+    for (const row of rows) {
+      assert.equal(row.cells.length, columns.length);
+      assert.equal(row.sort.length, columns.length);
+    }
+    if (footer) assert.equal(footer.length, columns.length);
+  }
+  const [daily, clients, cohorts] = tables;
+  // Newest first, as before the sort existed; today's row keeps its background.
+  const { html } = daily;
+  assert.ok(html.indexOf('08/12') < html.indexOf('07/12') && html.indexOf('07/12') < html.indexOf('06/12'));
+  assert.match(html, /<tr class="bg-white\/\[0\.03\]"><td[^>]*><span>mar\. 08\/12/);
+  assert.match(html, /<\/tbody><tfoot>.*Total 14 j/);
+  assert.match(html, /aria-sort="descending"/);
+  // Images: the site's and WhatsApp's together.
+  assert.deepEqual(daily.rows.map((row) => row.sort[3]), [3, 1, 7]);
+  assert.deepEqual(clients.rows[0].sort, ['Atelier A', 1, 1, 2, 4, 4, 5]);
+  assert.deepEqual(cohorts.rows[1].sort, ['2026-12', 3, 2, 1]);
 });
 
 test('la page Indicateurs est réservée à l’admin et figure dans le menu', () => {

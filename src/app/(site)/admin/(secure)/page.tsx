@@ -3,7 +3,8 @@ import { requireAdminPage } from '@/lib/admin/auth';
 import { getAdminDb } from '@/lib/admin/db';
 import { conversionRate, getKpis } from '@/lib/admin/kpis';
 import { formatDateTime, formatMad, formatMoney, formatRelativeDays } from '@/lib/admin/format';
-import { MigrationBanner, Notice, Section, Stat, td, th } from './ui';
+import { MigrationBanner, Notice, Section, Stat } from './ui';
+import { SortableTable } from './SortableTable';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,26 +98,22 @@ export default async function AdminOverviewPage() {
 
       <Section title="Six derniers mois" aside="revenu manuel daté par la validation">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[420px]">
-            <thead>
-              <tr>
-                <th className={th}>Mois</th>
-                <th className={`${th} text-end`}>Inscrits</th>
-                <th className={`${th} text-end`}>Analyses</th>
-                <th className={`${th} text-end`}>Revenu manuel</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {[...kpis.monthly].reverse().map((m) => (
-                <tr key={m.month}>
-                  <td className={td}>{monthLabel(m.month)}</td>
-                  <td className={`${td} text-end tabular-nums`}>{m.signups}</td>
-                  <td className={`${td} text-end tabular-nums`}>{m.scans}</td>
-                  <td className={`${td} text-end tabular-nums`}>{m.revenueMad > 0 ? formatMad(m.revenueMad) : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <SortableTable
+            minWidth={420}
+            columns={[
+              { label: 'Mois' },
+              { label: 'Inscrits', align: 'end' },
+              { label: 'Analyses', align: 'end' },
+              { label: 'Revenu manuel', align: 'end' },
+            ]}
+            initial={{ col: 0, dir: 'desc' }}
+            rows={kpis.monthly.map((m) => ({
+              key: m.month,
+              cells: [monthLabel(m.month), m.signups, m.scans, m.revenueMad > 0 ? formatMad(m.revenueMad) : '—'],
+              sort: [m.month, m.signups, m.scans, m.revenueMad],
+            }))}
+            empty="Aucun mois."
+          />
         </div>
       </Section>
     </>

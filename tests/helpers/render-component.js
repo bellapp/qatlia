@@ -32,8 +32,9 @@ function resolveSource(base) {
  * (once per call). Only `useLocale` is replaced, by one bound to the requested
  * locale, since the provider itself needs a browser. Anything that is not a
  * source file of this project goes through normal module resolution.
+ * `extraStubs` replaces more modules, by the exact text of the import.
  */
-function loadComponentModule(sourcePath, locale = 'fr') {
+function loadComponentModule(sourcePath, locale = 'fr', extraStubs = {}) {
   const { translate, translatePlural, formatNumber, dirFor } = loadTsModule('src/i18n/index.ts');
   const localeValue = {
     t: (key, vars) => translate(locale, key, vars),
@@ -44,6 +45,7 @@ function loadComponentModule(sourcePath, locale = 'fr') {
   };
   const stubs = {
     '@/components/LocaleProvider': { useLocale: () => localeValue },
+    ...extraStubs,
   };
   const cache = new Map();
 

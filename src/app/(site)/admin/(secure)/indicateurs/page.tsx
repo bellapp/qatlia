@@ -9,7 +9,8 @@ import {
   share,
   sourceLabel,
 } from '@/lib/admin/indicators';
-import { EmptyRow, MigrationBanner, Notice, Section, Stat, td, th } from '../ui';
+import { MigrationBanner, Notice, Section, Stat } from '../ui';
+import { SortableTable } from '../SortableTable';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,8 +31,15 @@ const monthLabel = (yyyyMm: string) => {
   return MONTHS[index] ? `${MONTHS[index]} ${year}` : yyyyMm;
 };
 
-const num = `${td} text-end tabular-nums`;
-const numHead = `${th} text-end`;
+/** A count and its share in grey: « 5 · 25 % ». */
+function CountShare({ count, of }: { count: number; of: number }) {
+  return (
+    <>
+      {count} <span className="text-slate-500">· {formatShare(share(count, of))}</span>
+    </>
+  );
+}
+
 /** A figure, or a grey « — » for zero and for a figure the database does not give yet (before 028). */
 const dash = (n: number | null) => (n !== null && n > 0 ? n : <span className="text-slate-600">—</span>);
 
@@ -96,58 +104,61 @@ export default async function AdminIndicatorsPage() {
         aside="14 derniers jours · une analyse = jusqu’à 4 images d’une même liste · un débitage = une liste de pièces calculée, relances comptées une fois"
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px]">
-            <thead>
-              <tr>
-                <th className={th}>Jour</th>
-                <th className={numHead}>Inscrits</th>
-                <th className={numHead}>Analyses photo</th>
-                <th className={numHead}>Images lues</th>
-                <th className={numHead}>Crédits consommés</th>
-                <th className={numHead}>Débitages</th>
-                <th className={numHead}>Clients</th>
-                <th className={numHead}>Débitages / client</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {[...daily].reverse().map((row) => {
-                const perCutter = jobsPerCutter(row);
-                return (
-                  <tr key={row.day} className={row === today ? 'bg-white/[0.03]' : undefined}>
-                    <td className={td}>
-                      {dayLabel(row.day)}
-                      {row === today ? <span className="text-slate-500"> · aujourd’hui</span> : null}
-                    </td>
-                    <td className={num}>{dash(row.signups)}</td>
-                    <td className={num}>{dash(row.reads)}</td>
-                    <td className={num}>
-                      <Images site={row.images} whatsapp={row.waImages} />
-                    </td>
-                    <td className={num}>{dash(row.credits)}</td>
-                    <td className={num}>{dash(row.jobs)}</td>
-                    <td className={num}>{dash(row.cutters)}</td>
-                    <td className={num}>
-                      {perCutter === null ? <span className="text-slate-600">—</span> : perCutter.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-white/10">
-                <td className={`${td} font-bold text-slate-200`}>Total 14 j</td>
-                <td className={`${num} font-bold text-slate-200`}>{totals.signups}</td>
-                <td className={`${num} font-bold text-slate-200`}>{totals.reads}</td>
-                <td className={`${num} font-bold text-slate-200`}>
-                  <Images site={totals.images} whatsapp={totals.waImages} />
-                </td>
-                <td className={`${num} font-bold text-slate-200`}>{dash(totals.credits)}</td>
-                <td className={`${num} font-bold text-slate-200`}>{totals.jobs}</td>
-                <td className={num} />
-                <td className={num} />
-              </tr>
-            </tfoot>
-          </table>
+          <SortableTable
+            minWidth={720}
+            columns={[
+              { label: 'Jour' },
+              { label: 'Inscrits', align: 'end' },
+              { label: 'Analyses photo', align: 'end' },
+              { label: 'Images lues', align: 'end' },
+              { label: 'Crédits consommés', align: 'end' },
+              { label: 'Débitages', align: 'end' },
+              { label: 'Clients', align: 'end' },
+              { label: 'Débitages / client', align: 'end' },
+            ]}
+            initial={{ col: 0, dir: 'desc' }}
+            rows={daily.map((row) => {
+              const perCutter = jobsPerCutter(row);
+              return {
+                key: row.day,
+                highlight: row === today,
+                cells: [
+                  <span key="day">
+                    {dayLabel(row.day)}
+                    {row === today ? <span className="text-slate-500"> · aujourd’hui</span> : null}
+                  </span>,
+                  dash(row.signups),
+                  dash(row.reads),
+                  <Images key="images" site={row.images} whatsapp={row.waImages} />,
+                  dash(row.credits),
+                  dash(row.jobs),
+                  dash(row.cutters),
+                  perCutter === null ? dash(null) : perCutter.toLocaleString('fr-FR', { maximumFractionDigits: 1 }),
+                ],
+                sort: [
+                  row.day,
+                  row.signups,
+                  row.reads,
+                  row.images === null && row.waImages === null ? null : (row.images ?? 0) + (row.waImages ?? 0),
+                  row.credits,
+                  row.jobs,
+                  row.cutters,
+                  perCutter,
+                ],
+              };
+            })}
+            footer={[
+              'Total 14 j',
+              totals.signups,
+              totals.reads,
+              <Images key="images" site={totals.images} whatsapp={totals.waImages} />,
+              dash(totals.credits),
+              totals.jobs,
+              null,
+              null,
+            ]}
+            empty="Aucun jour."
+          />
         </div>
       </Section>
 
@@ -156,117 +167,98 @@ export default async function AdminIndicatorsPage() {
         aside="7 derniers jours · les 25 clients qui débitent le plus · en gris, les crédits consommés ce jour-là"
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px]">
-            <thead>
-              <tr>
-                <th className={th}>Client</th>
-                {week.map((day) => (
-                  <th key={day} className={numHead}>
-                    {dayLabel(day)}
-                  </th>
-                ))}
-                <th className={numHead}>Total</th>
-                <th className={numHead}>Par jour</th>
-                <th className={numHead}>Crédits 7 j</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {users.length === 0 ? (
-                <EmptyRow colSpan={week.length + 4}>Aucun débitage sur les 7 derniers jours.</EmptyRow>
-              ) : (
-                users.map((user) => (
-                  <tr key={user.userId}>
-                    <td className={td}>
-                      <Link href={`/admin/clients/${user.userId}`} className="font-semibold text-slate-200 hover:text-amber-400">
-                        {user.name || user.email || user.userId}
-                      </Link>
-                      {user.name && user.email ? <div className="text-[11px] text-slate-500 break-all">{user.email}</div> : null}
-                    </td>
-                    {user.days.map((jobs, index) => (
-                      <td key={week[index]} className={num}>
-                        {dash(jobs)}
-                        <DayCredits credits={user.creditDays?.[index] ?? null} />
-                      </td>
-                    ))}
-                    <td className={`${num} font-bold text-slate-200`}>{user.total}</td>
-                    <td className={num}>{(user.total / week.length).toLocaleString('fr-FR', { maximumFractionDigits: 1 })}</td>
-                    <td className={`${num} font-bold text-slate-200`}>{dash(user.credits)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+          <SortableTable
+            minWidth={560}
+            columns={[
+              { label: 'Client', firstDir: 'asc' },
+              ...week.map((day) => ({ label: dayLabel(day), align: 'end' as const })),
+              { label: 'Total', align: 'end' },
+              { label: 'Par jour', align: 'end' },
+              { label: 'Crédits 7 j', align: 'end' },
+            ]}
+            initial={{ col: week.length + 1, dir: 'desc' }}
+            rows={users.map((user) => ({
+              key: user.userId,
+              cells: [
+                <div key="client">
+                  <Link href={`/admin/clients/${user.userId}`} className="font-semibold text-slate-200 hover:text-amber-400">
+                    {user.name || user.email || user.userId}
+                  </Link>
+                  {user.name && user.email ? <div className="text-[11px] text-slate-500 break-all">{user.email}</div> : null}
+                </div>,
+                ...user.days.map((jobs, index) => (
+                  <div key={week[index]}>
+                    {dash(jobs)}
+                    <DayCredits credits={user.creditDays?.[index] ?? null} />
+                  </div>
+                )),
+                <strong key="total" className="text-slate-200">{user.total}</strong>,
+                (user.total / week.length).toLocaleString('fr-FR', { maximumFractionDigits: 1 }),
+                <strong key="credits" className="text-slate-200">{dash(user.credits)}</strong>,
+              ],
+              sort: [user.name || user.email || user.userId, ...user.days, user.total, user.total, user.credits],
+            }))}
+            empty="Aucun débitage sur les 7 derniers jours."
+          />
         </div>
       </Section>
 
       <Section title="Conversion par mois d’inscription" aside="un mois « en cours » a encore des comptes de moins de 30 jours">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[480px]">
-            <thead>
-              <tr>
-                <th className={th}>Mois d’inscription</th>
-                <th className={numHead}>Inscrits</th>
-                <th className={numHead}>Plan en 7 j</th>
-                <th className={numHead}>Payé en 30 j</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {[...cohorts].reverse().map((cohort) => (
-                <tr key={cohort.month}>
-                  <td className={td}>
-                    {monthLabel(cohort.month)}
-                    {cohort.complete ? null : <span className="text-amber-400/80"> · en cours</span>}
-                  </td>
-                  <td className={num}>{cohort.signups}</td>
-                  <td className={num}>
-                    {cohort.plan7d} <span className="text-slate-500">· {formatShare(share(cohort.plan7d, cohort.signups))}</span>
-                  </td>
-                  <td className={num}>
-                    {cohort.paid30d} <span className="text-slate-500">· {formatShare(share(cohort.paid30d, cohort.signups))}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <SortableTable
+            minWidth={480}
+            columns={[
+              { label: 'Mois d’inscription' },
+              { label: 'Inscrits', align: 'end' },
+              { label: 'Plan en 7 j', align: 'end' },
+              { label: 'Payé en 30 j', align: 'end' },
+            ]}
+            initial={{ col: 0, dir: 'desc' }}
+            rows={cohorts.map((cohort) => ({
+              key: cohort.month,
+              cells: [
+                <span key="month">
+                  {monthLabel(cohort.month)}
+                  {cohort.complete ? null : <span className="text-amber-400/80"> · en cours</span>}
+                </span>,
+                cohort.signups,
+                <CountShare key="plan" count={cohort.plan7d} of={cohort.signups} />,
+                <CountShare key="paid" count={cohort.paid30d} of={cohort.signups} />,
+              ],
+              sort: [cohort.month, cohort.signups, cohort.plan7d, cohort.paid30d],
+            }))}
+            empty="Aucun mois."
+          />
         </div>
       </Section>
 
       <Section title="Par provenance" aside="la provenance est celle du lien suivi avant l’inscription">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px]">
-            <thead>
-              <tr>
-                <th className={th}>Provenance</th>
-                <th className={numHead}>Inscrits 30 j</th>
-                <th className={numHead}>Avec un plan</th>
-                <th className={numHead}>Ont payé</th>
-                <th className={numHead}>Inscrits total</th>
-                <th className={numHead}>Payants total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {sources.length === 0 ? (
-                <EmptyRow colSpan={6}>Aucun compte.</EmptyRow>
-              ) : (
-                sources.map((source) => (
-                  <tr key={source.source}>
-                    <td className={`${td} font-semibold text-slate-200`}>{sourceLabel(source.source)}</td>
-                    <td className={num}>{source.signupsD30}</td>
-                    <td className={num}>
-                      {source.planD30} <span className="text-slate-500">· {formatShare(share(source.planD30, source.signupsD30))}</span>
-                    </td>
-                    <td className={num}>
-                      {source.paidD30} <span className="text-slate-500">· {formatShare(share(source.paidD30, source.signupsD30))}</span>
-                    </td>
-                    <td className={num}>{source.signupsTotal}</td>
-                    <td className={num}>
-                      {source.paidTotal} <span className="text-slate-500">· {formatShare(share(source.paidTotal, source.signupsTotal))}</span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+          {/* No column marked at first: the database already orders the sources. */}
+          <SortableTable
+            minWidth={560}
+            columns={[
+              { label: 'Provenance', firstDir: 'asc' },
+              { label: 'Inscrits 30 j', align: 'end' },
+              { label: 'Avec un plan', align: 'end' },
+              { label: 'Ont payé', align: 'end' },
+              { label: 'Inscrits total', align: 'end' },
+              { label: 'Payants total', align: 'end' },
+            ]}
+            rows={sources.map((source) => ({
+              key: source.source,
+              cells: [
+                <span key="source" className="font-semibold text-slate-200">{sourceLabel(source.source)}</span>,
+                source.signupsD30,
+                <CountShare key="plan" count={source.planD30} of={source.signupsD30} />,
+                <CountShare key="paid" count={source.paidD30} of={source.signupsD30} />,
+                source.signupsTotal,
+                <CountShare key="paidTotal" count={source.paidTotal} of={source.signupsTotal} />,
+              ],
+              sort: [sourceLabel(source.source), source.signupsD30, source.planD30, source.paidD30, source.signupsTotal, source.paidTotal],
+            }))}
+            empty="Aucun compte."
+          />
         </div>
       </Section>
     </>
