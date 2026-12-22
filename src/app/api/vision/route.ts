@@ -225,10 +225,11 @@ export async function POST(req: Request) {
     }
 
     // The read itself (src/lib/vision/read-cut-list.ts), with the bot's reading
-    // rules (a turned photo, a sheet in ٠-٩). Any failure means the artisan
-    // got nothing, so nothing is debited.
+    // rules (a turned photo, a sheet in ٠-٩) and its low reasoning effort:
+    // more reasoning read worse (read-cut-list.ts). Any failure means the
+    // artisan got nothing, so nothing is debited.
     const readStarted = Date.now();
-    const readOptions = { easternDigits: true };
+    const readOptions = { easternDigits: true, reasoningEffort: 'low' as const };
     let read = await readCutList(imageBase64, readOptions);
     // Owner, 28/11/2026: the same photo read again usually gives its pieces.
     // One more try when the answer had none, only while it fits in the

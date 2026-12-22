@@ -172,6 +172,12 @@ test('the site scan is told a sheet may be in Eastern Arabic digits and the phot
   }
 });
 
+// 22/12/2026: more reasoning read the customers' sheets worse, for twice the price.
+test('the site scan asks for a low reasoning effort, as the bot does, on the retry too', async () => {
+  await scan([JSON.stringify({ pieces: [] }), JSON.stringify({ pieces: [{ name: '', height: 50, width: 40, quantity: 1 }] })]);
+  assert.deepEqual(state.fetchBodies.map((body) => body.reasoning), [{ effort: 'low' }, { effort: 'low' }]);
+});
+
 test('an equals sign between the dimensions and the quantity is declared a separator, not edges', async () => {
   await scan(JSON.stringify({ pieces: [{ name: '', height: 88, width: 32, quantity: 4 }] }));
   const prompt = state.fetchBodies[0].messages[0].content;
