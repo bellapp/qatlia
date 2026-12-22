@@ -6,8 +6,8 @@
  *
  * `readPanel` (the bot only) appends one instruction asking for the stock
  * panel size when the sheet states one. `easternDigits` (the site's scan,
- * implied by `readPanel`) appends the bot's two reading rules: a photo may be
- * turned, a sheet may be written in ٠-٩. Without either the request is the
+ * implied by `readPanel`) appends the bot's three reading rules: a photo may be
+ * turned, a sheet may be written in ٠-٩, a 5 may be one quick stroke. Without either the request is the
  * one the site sent before (pinned by tests/fixtures/vision-request.json).
  *
  * `classifyPhoto` (the bot only) is asked only after a read found no pieces:
@@ -120,6 +120,15 @@ Orientation : la photo peut être tournée (90°, 180° ou 270°) ou prise de tr
 export const EASTERN_DIGITS_INSTRUCTION = `
 
 Chiffres arabes orientaux : une fiche peut être écrite en ٠١٢٣٤٥٦٧٨٩ (souvent hors du Maroc : Golfe, Égypte…). Lis-les comme 0123456789 (٦ = 6, ٧ = 7, ٨ = 8, ٩ = 9 ; le ٢ et le ٣ manuscrits se ressemblent : compte leurs crochets). « ٫ » ou une virgule entre deux chiffres est une virgule décimale (٦٣٫٥ = 63.5). Une telle fiche s'écrit de droite à gauche : sa colonne de quantité est souvent à GAUCHE des cotes. Dans le JSON, écris toujours les nombres en chiffres 0-9.`;
+
+/**
+ * Appended for the bot and the site's scan: a customer's « 63,5 » whose 5 is one slanted stroke, read
+ * 63.1 or 63.2 by every model tried. Measured 22/12/2026 with gemini-3.8-flash on 19 sheets, three
+ * times each: his sheet right 3 times of 3 (never without the rule), 59,1 and 47,1 of other sheets kept.
+ */
+export const QUICK_FIVE_INSTRUCTION = `
+
+Cinq écrit vite : après la virgule, un 5 fait d'un seul geste peut n'être qu'un petit trait penché, sans barre ni ventre (ex : « 63,/ » = 63.5). Compare ce trait aux vrais 1 de la même fiche : s'il leur ressemble, c'est un 1 ; sinon c'est un 5.`;
 
 /** Appended for the bot: the panel size written on the sheet, never counted as a piece. */
 const PANEL_INSTRUCTION = `
@@ -331,7 +340,7 @@ export async function readCutList(
   // A Gulf ad (12/12/2026) sends visitors to /ar: their sheets are often in ٠-٩,
   // the count column on the left. The site's scan gets the bot's reading rules.
   const readingRules = options.readPanel || options.easternDigits
-    ? ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION
+    ? ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION + QUICK_FIVE_INSTRUCTION
     : '';
   const systemPrompt = SYSTEM_PROMPT + readingRules + (options.readPanel ? PANEL_INSTRUCTION : '');
 
