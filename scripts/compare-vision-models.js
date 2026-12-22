@@ -160,6 +160,8 @@ async function run(folder) {
       const got = answer.status === 'ok' ? answer.pieces.map(toLine) : null;
       return {
         name, turn, model, got, cost: meter.cost, seconds: (Date.now() - startedAt) / 1000,
+        // The image's share tells whether a finer image was really read as one.
+        tokens: answer.diag?.tokens,
         failure: got ? null : answer.diag?.category || answer.status,
         httpStatus: got ? undefined : answer.httpStatus,
         score: scoreSheet(expected, got),
@@ -202,6 +204,7 @@ async function run(folder) {
       oubliees: sum(own, (read) => read.score.missing),
       inventees: sum(own, (read) => read.score.extra),
       'lectures ratees': own.filter((read) => read.failure).length,
+      'jetons lus/photo': Math.round(sum(own, (read) => read.tokens?.prompt ?? 0) / (own.filter((read) => read.tokens?.prompt).length || 1)),
       'secondes/photo': Number((sum(own, (read) => read.seconds) / (own.length || 1)).toFixed(1)),
       '$/1000 photos': Number(((1000 * sum(own, (read) => read.cost)) / (own.length || 1)).toFixed(2)),
     };
