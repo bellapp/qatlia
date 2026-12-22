@@ -10,7 +10,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 const FIXTURE = require('./fixtures/vision-request.json');
 const IMAGE = `data:image/png;base64,${'a'.repeat(64)}`;
 
-const { readCutList, classifyPhoto, classifyImage, parseCarcasses, CLASSIFY_PROMPT, ORIENTATION_INSTRUCTION, EASTERN_DIGITS_INSTRUCTION } =loadTsModule('src/lib/vision/read-cut-list.ts');
+const { readCutList, classifyPhoto, classifyImage, parseCarcasses, CLASSIFY_PROMPT, ORIENTATION_INSTRUCTION, EASTERN_DIGITS_INSTRUCTION, HANDWRITING_INSTRUCTION } = loadTsModule('src/lib/vision/read-cut-list.ts');
 
 async function read(modelAnswer, options, { env = { OPENROUTER_API_KEY: 'or_real' }, status = 200, rawBody, fetchImpl } = {}) {
   const bodies = [];
@@ -130,21 +130,27 @@ const PANEL_INSTRUCTION_BEFORE = `
 
 Format du panneau : si la fiche indique le format du panneau à découper (ex : "panneau 280x207", "plaque 244 x 122", "لوحة 280×207"), ajoute au même objet JSON un champ "sheet": { "height": 280, "width": 207 } en centimètres (convertis les millimètres), et ne compte JAMAIS cette ligne comme une pièce. Si la fiche n'indique aucun format de panneau, n'ajoute pas de champ "sheet".`;
 
-test('the bot read sends exactly the request it sent before: the site prompt and the panel instruction', async () => {
+test('the bot read sends the site prompt, the reading rules and the panel instruction, nothing else', async () => {
   const { bodies } = await read(answer({ pieces: [{ height: 50, width: 40, quantity: 1 }] }), { readPanel: true });
   assert.equal(
     bodies[0].messages[0].content,
-    FIXTURE.system + ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION + PANEL_INSTRUCTION_BEFORE,
+    FIXTURE.system + ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION + HANDWRITING_INSTRUCTION + PANEL_INSTRUCTION_BEFORE,
   );
   assert.equal(bodies[0].messages[1].content[0].text, FIXTURE.user);
 });
 
-test('easternDigits adds the turned-photo and Eastern-digit rules after the site prompt, without the panel', async () => {
+// 22/12/2026, 19 customers' sheets: « 63,/ » read 63.1, a crossed rectangle read without edges.
+test('the handwriting rule: a stroke after the comma is no digit, a crossed rectangle gives its edges', () => {
+  assert.match(HANDWRITING_INSTRUCTION, /« 63,\/ »[^\n]*: 63, 60, 65\./);
+  assert.match(HANDWRITING_INSTRUCTION, /quatre côtés : quantity 2, edgesHeight 2, edgesWidth 2/);
+});
+
+test('easternDigits adds the turned-photo, Eastern-digit and handwriting rules after the site prompt, without the panel', async () => {
   const { result, bodies } = await read(
     answer({ sheet: { height: 280, width: 207 }, pieces: [{ height: 63.5, width: 28.5, quantity: 2 }] }),
     { easternDigits: true }
   );
-  assert.equal(bodies[0].messages[0].content, FIXTURE.system + ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION);
+  assert.equal(bodies[0].messages[0].content, FIXTURE.system + ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION + HANDWRITING_INSTRUCTION);
   assert.equal(bodies[0].messages[1].content[0].text, FIXTURE.user);
   assert.equal('reasoning' in bodies[0], false);
   assert.equal(result.sheet, null, 'the panel is read for the bot only');
