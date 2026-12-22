@@ -8,11 +8,13 @@
  *     Needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
  *
  *   node --env-file=<folder>/cle.env scripts/compare-vision-models.js run <folder>
- *        [--models a,b] [--repeat 1] [--budget 5] [--effort low]
+ *        [--models a,b] [--repeat 1] [--budget 5] [--effort low] [--at-once 5]
  *     Reads every photo listed in <folder>/verite.json with each model and
  *     prints the score. Needs OPENROUTER_TEST_KEY, a key of its own: the
  *     customers' key and its limit are never used. Starts no new photo once
  *     --budget dollars are spent (the photos under way still finish).
+ *     OpenRouter sets credit aside for every read under way: with little credit
+ *     left it refuses some (402), so lower --at-once.
  *
  * verite.json: { "fiche-01.jpg": [[height, width, quantity, edgesHeight, edgesWidth], …] }
  *
@@ -40,7 +42,6 @@ const MODELS = [
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 const PATH_SHAPE = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/i;
 const MAX_PER_CUSTOMER = 2;
-const PHOTOS_AT_ONCE = 5;
 
 function fail(message) {
   console.error(message);
@@ -129,6 +130,7 @@ async function run(folder) {
   const models = option('models', MODELS.join(',')).split(',');
   const repeat = positiveNumber('repeat', 1);
   const budget = positiveNumber('budget', 5);
+  const photosAtOnce = Math.ceil(positiveNumber('at-once', 5));
   const reasoningEffort = option('effort', 'low');
 
   process.env.OPENROUTER_API_KEY = key;
@@ -181,7 +183,7 @@ async function run(folder) {
       console.log(`${job.name} (${job.turn}/${repeat}) : ${spent.toFixed(3)} $ dépensés`);
     }
   };
-  await Promise.all(Array.from({ length: PHOTOS_AT_ONCE }, worker));
+  await Promise.all(Array.from({ length: photosAtOnce }, worker));
   if (reads.length < jobs.length * models.length) {
     console.log(`Budget de ${budget} $ atteint : ${reads.length / models.length} lectures sur ${jobs.length} par modèle.`);
   }
