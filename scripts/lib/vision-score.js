@@ -25,44 +25,35 @@ function toLine(piece) {
 const wrongFields = (expected, got) => FIELDS.filter((_, i) => !matches(expected[i], got[i]));
 
 /**
- * Pairs the two lists in order, so one skipped line does not make every line
- * after it wrong. A missing or an extra line costs 3, a wrong field 1: a line
- * with more than three wrong fields may still be paired, never cheaper than
- * one missing plus one extra (6).
+ * Pairs the two lists whatever their order: a sheet in two columns may be read
+ * down or across, and the cutting plan is the same. The closest lines are
+ * paired first, the nearest in the list on a tie. Lines with more than three
+ * wrong fields are never paired: one is missing, the other is extra.
  */
-function align(expected, got) {
-  const GAP = 3;
-  const cost = Array.from({ length: expected.length + 1 }, () => new Array(got.length + 1).fill(0));
-  for (let i = 1; i <= expected.length; i++) cost[i][0] = i * GAP;
-  for (let j = 1; j <= got.length; j++) cost[0][j] = j * GAP;
-  for (let i = 1; i <= expected.length; i++) {
-    for (let j = 1; j <= got.length; j++) {
-      cost[i][j] = Math.min(
-        cost[i - 1][j - 1] + wrongFields(expected[i - 1], got[j - 1]).length,
-        cost[i - 1][j] + GAP,
-        cost[i][j - 1] + GAP,
-      );
-    }
+function pairLines(expected, got) {
+  const candidates = [];
+  expected.forEach((want, i) => got.forEach((read, j) => {
+    const wrong = wrongFields(want, read).length;
+    if (wrong <= 3) candidates.push({ i, j, wrong, distance: Math.abs(i - j) });
+  }));
+  candidates.sort((a, b) => a.wrong - b.wrong || a.distance - b.distance);
+  const readOf = new Map();
+  const used = new Set();
+  for (const { i, j } of candidates) {
+    if (readOf.has(i) || used.has(j)) continue;
+    readOf.set(i, j);
+    used.add(j);
   }
-  const pairs = [];
-  let i = expected.length;
-  let j = got.length;
-  while (i > 0 || j > 0) {
-    if (i > 0 && j > 0 && cost[i][j] === cost[i - 1][j - 1] + wrongFields(expected[i - 1], got[j - 1]).length) {
-      pairs.unshift([expected[--i], got[--j]]);
-    } else if (i > 0 && cost[i][j] === cost[i - 1][j] + GAP) {
-      pairs.unshift([expected[--i], null]);
-    } else {
-      pairs.unshift([null, got[--j]]);
-    }
-  }
-  return pairs;
+  return [
+    ...expected.map((want, i) => [want, readOf.has(i) ? got[readOf.get(i)] : null]),
+    ...got.filter((_, j) => !used.has(j)).map((read) => [null, read]),
+  ];
 }
 
 /** `got` null: the read failed, every line is missing. */
 function scoreSheet(expected, got) {
   const result = { lines: expected.length, right: 0, missing: 0, extra: 0, wrongSize: 0, wrongQuantity: 0, wrongEdges: 0, errors: [] };
-  for (const [want, read] of align(expected, got || [])) {
+  for (const [want, read] of pairLines(expected, got || [])) {
     if (!read) {
       result.missing++;
       result.errors.push({ want, read: null });

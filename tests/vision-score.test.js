@@ -39,6 +39,11 @@ test('a skipped line is one missing line, the lines after it stay right', () => 
   assert.equal(score.right, 5);
 });
 
+test('a sheet in two columns read across is as right as read down', () => {
+  const across = [0, 3, 1, 4, 2, 5].map((i) => RIGHT[i]);
+  assert.equal(scoreSheet(SHEET, across).perfect, true);
+});
+
 test('an invented line is an extra, and the sheet is not perfect', () => {
   const score = scoreSheet(SHEET, [...RIGHT, [200, 60, 1, 0, 0]]);
   assert.equal(score.extra, 1);
