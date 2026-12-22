@@ -175,10 +175,13 @@ function showedASheet(row: TurnRow): boolean {
   return /^(too many pieces|nothing fits)/.test(String(row.summary?.failure ?? ''));
 }
 
-/** Looked at, and no sheet on it. A read stopped on our side says nothing of the photo. */
+/**
+ * Looked at, and no sheet on it. A read stopped on our side says nothing of the
+ * photo; nor does « read unreadable » alone: a list badly taken (classifyImage).
+ */
 function showedNoSheet(row: TurnRow): boolean {
   if (row.status !== 'failed' || showedASheet(row)) return false;
-  return typeof row.summary?.details?.notAList === 'string' || /^(read unreadable|example sheet)/.test(String(row.summary?.failure ?? ''));
+  return typeof row.summary?.details?.notAList === 'string' || String(row.summary?.failure ?? '').startsWith('example sheet');
 }
 
 /**

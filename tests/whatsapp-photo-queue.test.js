@@ -71,10 +71,14 @@ stubModule('@/lib/vision/read-cut-list', {
     return { status: 'unreadable' };
   },
   readTypedCutList: async () => ({ status: 'unreadable' }),
-  classifyImage: async (dataUrl) => ({
-    kind: shown(dataUrl) === 'proposal' ? 'drawing' : shown(dataUrl),
-    carcasses: shown(dataUrl) === 'proposal' ? [{ height: 80, width: 60, depth: 50, count: 1 }] : [],
-  }),
+  // Null for a list badly taken, like the real one: « list » is no answer of its own.
+  classifyImage: async (dataUrl) =>
+    shown(dataUrl) === 'blurry'
+      ? null
+      : {
+          kind: shown(dataUrl) === 'proposal' ? 'drawing' : shown(dataUrl),
+          carcasses: shown(dataUrl) === 'proposal' ? [{ height: 80, width: 60, depth: 50, count: 1 }] : [],
+        },
 });
 stubModule('@/lib/whatsapp/drawing-pieces', {
   PROPOSAL_MAX_CHARS: 1000,
@@ -195,6 +199,14 @@ test('reads stopped on our side say nothing of the photos: the others are read',
   await album(6);
   assert.equal(sent('photo_result').length, 3);
   assert.deepEqual([...state.retries].sort(), [1, 2, 3]);
+});
+
+test('3 sheets too blurry to read are still sheets: the others are read', async () => {
+  reset();
+  state.shows = showAll(3, 'blurry');
+  await album(6);
+  assert.equal(state.readCalls.length, 6);
+  assert.equal(sent('photo_result').length, 3);
 });
 
 test('drawings whose pieces are proposed are of use: the others are read', async () => {
