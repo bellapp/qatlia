@@ -23,11 +23,14 @@ export interface SortableRow {
   key: string;
   cells: ReactNode[];
   sort: SortValue[];
+  /** A light background that follows the row wherever the sort puts it (today's row). */
+  highlight?: boolean;
 }
 
 export function SortableTable({
   columns,
   rows,
+  footer,
   initial,
   empty,
   minWidth = 640,
@@ -35,6 +38,8 @@ export function SortableTable({
 }: {
   columns: SortableColumn[];
   rows: SortableRow[];
+  /** One cell per column, always last whatever the sort (a total). */
+  footer?: ReactNode[];
   initial?: { col: number; dir: SortDir };
   empty: ReactNode;
   minWidth?: number;
@@ -50,6 +55,8 @@ export function SortableTable({
         : { col, dir: columns[col]?.firstDir ?? 'desc' }
     );
   };
+
+  const cellClass = (index: number) => `${td} ${columns[index]?.align === 'end' ? 'text-end tabular-nums' : ''}`;
 
   return (
     <table className="w-full" style={{ minWidth }}>
@@ -89,9 +96,9 @@ export function SortableTable({
           </tr>
         ) : (
           sorted.map((row) => (
-            <tr key={row.key}>
+            <tr key={row.key} className={row.highlight ? 'bg-white/[0.03]' : undefined}>
               {row.cells.map((cell, index) => (
-                <td key={index} className={`${td} ${columns[index]?.align === 'end' ? 'text-end tabular-nums' : ''}`}>
+                <td key={index} className={cellClass(index)}>
                   {cell}
                 </td>
               ))}
@@ -99,6 +106,17 @@ export function SortableTable({
           ))
         )}
       </tbody>
+      {footer ? (
+        <tfoot>
+          <tr className="border-t border-white/10 font-bold">
+            {footer.map((cell, index) => (
+              <td key={index} className={cellClass(index)}>
+                {cell}
+              </td>
+            ))}
+          </tr>
+        </tfoot>
+      ) : null}
     </table>
   );
 }
