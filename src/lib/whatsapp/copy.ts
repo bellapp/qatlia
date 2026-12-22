@@ -208,6 +208,31 @@ export function pdfTapReadId(text: string | null): string | null {
   return PDF_TAP.exec((text ?? '').trim())?.[1] ?? null;
 }
 
+/** Words around the ask that change nothing (« بغيت pdf عافاك », « le pdf svp »). */
+const PDF_ASK_FILLERS: ReadonlySet<string> = new Set([
+  'بغيت', 'عطيني', 'صيفط', 'صيفطو', 'صيفطها', 'ليا', 'لي', 'عافاك', 'خويا', 'ديال', 'ديالي', 'هاد',
+  'bghit', 'sifet', 'lia', '3afak', 'le', 'la', 'un', 'une', 'mon', 'en', 'svp', 'stp', 'je', 'veux', 'voudrais', 'fichier',
+]);
+
+/** What is left of the ask once its fillers are gone. */
+const PDF_ASKS: ReadonlySet<string> = new Set([
+  'pdf', 'plan pdf', 'pdf plan', 'المخطط pdf', 'pdf المخطط', 'مخطط pdf', 'تحميل pdf', 'télécharger pdf', 'telecharger pdf',
+  'بي دي اف', 'بي دي إف', 'ورقة المخطط', 'طبع', 'طبع المخطط', 'نطبع', 'نطبع المخطط', 'طباعة', 'الطباعة',
+  'imprimer', 'imprimer plan', 'imprimer pdf', 'plan à imprimer', 'plan a imprimer',
+]);
+
+/**
+ * The plan to print asked in a few words instead of the 📄 tap (الرزاق,
+ * 21/12/2026: « Pdf », answered with the login link). Anything more (« pdf
+ * غالط ») goes to the assistant, which can say `print`.
+ */
+export function isPdfRequest(text: string | null): boolean {
+  if (!text || pdfTapReadId(text)) return false;
+  // Latin (accents too) and Arabic letters, digits: the rest parts words.
+  const words = text.toLowerCase().replace(/[^a-zà-öø-ÿ\dء-غف-ي]+/g, ' ').trim().split(' ');
+  return PDF_ASKS.has(words.filter((word) => !PDF_ASK_FILLERS.has(word)).join(' '));
+}
+
 /**
  * The menu of a number that has an account: the account in place of the demo
  * (three buttons at most; someone with an account knows how it works).

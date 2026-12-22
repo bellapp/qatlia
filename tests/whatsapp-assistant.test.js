@@ -740,6 +740,28 @@ test('account mode: asked to open the account, the model says login', async () =
   assert.match(note, /ne lui dis jamais de créer un compte/);
 });
 
+// الرزاق, 21/12/2026: « Pdf » got the login link. A sheet read: the bot sends its plan to print here.
+test('account mode with a sheet read: asked to print, the model says print, never login', async () => {
+  const photoRead = { pieceCount: 12, link: 'https://qatlia.ma/w/k7m2qx9dab' };
+  const f = fakeFetch(() => llmResponse('{"reply":"","handoff":false,"print":true}'));
+  const answer = await ask(f, { handoffMode: 'redirect', account: { balance: 5 }, photoRead });
+  assert.deepEqual(answer, { reply: '', handoff: false, print: true });
+  const note = f.calls[0].body.messages[0].content.slice(buildSystemPrompt('redirect').length);
+  assert.match(note, /"print" à true/);
+  assert.match(note, /"login" à true/);
+  assert.doesNotMatch(note, /se connecter ou à imprimer son plan/);
+  assert.doesNotMatch(note, /تصدير تقرير PDF/);
+  assert.match(note, /\{"reply": "\.\.\.", "handoff": true\|false, "login": true\|false, "print": true\|false\}/);
+  assert.match(note, /ne lui dis jamais de créer un compte/);
+
+  // No sheet read, or no account: nothing to print here.
+  const none = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false,"print":true}'));
+  assert.deepEqual(await ask(none, { handoffMode: 'redirect', account: { balance: 5 } }), { reply: 'ok', handoff: false });
+  assert.doesNotMatch(none.calls[0].body.messages[0].content, /"print"/);
+  const off = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false,"print":true}'));
+  assert.deepEqual(await ask(off, { handoffMode: 'redirect', photoRead }), { reply: 'ok', handoff: false });
+});
+
 test('without account mode, no login: the prompt and the answer as before', async () => {
   for (const mode of ['redirect', 'coexistence']) {
     const f = fakeFetch(() => llmResponse('{"reply":"ok","handoff":false,"login":true}'));

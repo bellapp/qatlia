@@ -21,6 +21,17 @@ test('a panel the model finds, in cm, longer side first', async () => {
   assert.deepEqual(await ask(reply('{"panel":{"long":210,"short":280}}')), { height: 280, width: 210 });
 });
 
+// brahim, 21/12/2026: he cuts on half panels.
+test('half a panel is a panel, and the model is told so', async () => {
+  let body;
+  const answer = await ask(async (_url, init) => {
+    body = JSON.parse(init.body);
+    return reply('{"panel":{"long":280,"short":105}}')();
+  });
+  assert.deepEqual(answer, { height: 280, width: 105 });
+  assert.match(body.messages[0].content, /demi-panneau/);
+});
+
 test('outside a whole panel\'s sizes, no panel: nothing is converted here', async () => {
   assert.equal(await ask(reply('{"panel":{"long":2.8,"short":2.1}}')), null);
   assert.equal(await ask(reply('{"panel":{"long":250,"short":60}}')), null);

@@ -25,6 +25,7 @@ import {
   isBilingualGreeting,
   LOGIN_BUTTON_ID,
   accountMenu,
+  isPdfRequest,
   panelNoted,
   pdfTapReadId,
   type Lang,
@@ -63,7 +64,7 @@ import { furnitureSize, handleTypedFurniture } from '@/lib/whatsapp/typed-furnit
 import { handlePanelChange, panelSizeInMessage } from '@/lib/whatsapp/panel-change';
 import { mightBePanel } from '@/lib/whatsapp/panel-size';
 import { panelAsker } from '@/lib/whatsapp/panel-model';
-import { latestPhotoRead, photoReadRunning } from '@/lib/whatsapp/photo-store';
+import { latestPhotoRead, latestReadId, photoReadRunning } from '@/lib/whatsapp/photo-store';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { PHOTO_COPY } from '@/lib/whatsapp/copy';
 import { sendImage } from '@/lib/whatsapp/send';
@@ -836,6 +837,24 @@ async function readRefusedPhoto(
   return true;
 }
 
+/**
+ * The plan to print of the last sheet this number sent, asked in words
+ * (plan-pdf.ts). False when no sheet was read, or when the lookup fails: the
+ * message is then answered as before.
+ */
+async function sendLatestPlanPdf(db: SupabaseClient, config: WhatsAppConfig, waId: string, lang: Lang, now: Date): Promise<boolean> {
+  let readId: string | null;
+  try {
+    readId = await latestReadId(db, waId);
+  } catch (error) {
+    console.error('[whatsapp] plan pdf: latest read lookup failed', describeError(error));
+    return false;
+  }
+  if (!readId) return false;
+  await sendPlanPdf({ db, config, waId, readId, lang, now });
+  return true;
+}
+
 /** The assistant's answer to a free-text question (typed, or a transcribed voice note). */
 async function answerWithAssistant(
   db: SupabaseClient,
@@ -879,6 +898,11 @@ async function answerWithAssistant(
   // sheet was read (photoReadFor below) instead of asking for it again.
   const readWait = await waitForPhotoRead(db, waId, now);
   if (readWait !== 'none' && (await overtaken(db, waId, input.wamid))) return;
+
+  // « Pdf », « ورقة المخطط » typed or said instead of tapping 📄 (الرزاق,
+  // 21/12/2026): the plan of the last sheet. After the wait: never an older
+  // plan while a photo is still being read.
+  if (accounts && readWait !== 'running' && isPdfRequest(input.message) && (await sendLatestPlanPdf(db, config, waId, lang, now))) return;
 
   const history = await recentHistory(db, waId, HISTORY_MESSAGES, input.wamid);
 
@@ -1025,6 +1049,14 @@ async function answerWithAssistant(
   // read wait: their time is counted (budgeted).
   if (answer && !budgeted && input.settleMs > 0) await sleep(lateCheckMs(input.settleMs));
   if (answer && !budgeted && (await overtaken(db, waId, input.wamid))) return;
+
+  // Asked in other words to print the plan: the document itself. A photo still
+  // being read brings its own plan and its 📄. No plan found: the account has it.
+  if (answer?.print && accounts) {
+    if (readWait === 'running' || (await sendLatestPlanPdf(db, config, waId, lang, now))) return;
+    await sendLoginLink({ db, config, waId, profileName: null, lang, now });
+    return;
+  }
 
   // Asked in other words to open the account (« بغيت نشوف المشاريع ديالي »):
   // the link itself, which says it all (spec 2026-12-19-whatsapp-connexion).

@@ -49,6 +49,7 @@ function resetState() {
     assistantCalls: [],
     assistantResult: () => null,
     latestRead: () => null,
+    latestId: () => null,
     followUp: () => null,
     refused: null,
     urgentOpen: false,
@@ -280,6 +281,7 @@ stubModule('@/lib/whatsapp/plan-picture-store', {
 });
 stubModule('@/lib/whatsapp/photo-store', {
   latestPhotoRead: async (db, waId, now) => state.latestRead(waId, now),
+  latestReadId: async (db, waId) => state.latestId(waId),
   photoReadRunning: async (db, waId, now) => state.readRunning(waId, now),
 });
 stubModule('@/lib/whatsapp/follow-up', {
@@ -3586,6 +3588,82 @@ test('a voice note saying « دخول » sends the link', async () => {
   await postWithFetch({ from: WA_ID, id: 'wamid.lg3', type: 'audio', audio: { id: 'voice-1' } });
   assert.equal(state.loginCalls.length, 1);
   assert.equal(state.assistantCalls.length, 0);
+});
+
+// الرزاق, 21/12/2026: « Pdf » typed got the login link; the bot has the plan to print.
+test('« Pdf » typed or said sends the plan of the last sheet, with no assistant', async () => {
+  for (const [message, heard] of [
+    [textMessage('wamid.pr1', WA_ID, 'Pdf'), null],
+    [{ from: WA_ID, id: 'wamid.pr2', type: 'audio', audio: { id: 'voice-1' } }, 'بغيت ورقة المخطط'],
+  ]) {
+    accountState();
+    state.latestId = () => PDF_READ_ID;
+    if (heard) state.voiceResult = () => ({ status: 'heard', text: heard });
+    await postWithFetch(message);
+    assert.deepEqual(state.pdfCalls.map((c) => [c.waId, c.readId]), [[WA_ID, PDF_READ_ID]], message.id);
+    assert.equal(state.assistantCalls.length, 0);
+    assert.equal(state.loginCalls.length, 0);
+    assert.equal(state.sent.length, 0);
+  }
+});
+
+test('« Pdf » with no sheet read, while a photo is read, with the lookup down, or outside account mode: the usual answer', async () => {
+  const cases = {
+    'no sheet': () => {},
+    reading: () => {
+      state.latestId = () => PDF_READ_ID;
+      state.readWait = 'running';
+    },
+    'lookup down': () => {
+      state.latestId = () => {
+        throw new Error('db down');
+      };
+    },
+    'no accounts': () => {
+      state.latestId = () => PDF_READ_ID;
+      state.accounts = false;
+    },
+  };
+  for (const [name, setUp] of Object.entries(cases)) {
+    accountState();
+    setUp();
+    await quietly(() => postWithFetch(textMessage(`wamid.pr-${name}`, WA_ID, 'Pdf')));
+    assert.equal(state.pdfCalls.length, 0, name);
+    assert.equal(state.assistantCalls.length, 1, name);
+  }
+});
+
+test('« Pdf » typed while the advisor talks is left to the advisor', async () => {
+  accountState();
+  state.latestId = () => PDF_READ_ID;
+  state.contacts.get(WA_ID).handoffUntil = new Date(Date.now() + 60 * 60 * 1000);
+  await postWithFetch(textMessage('wamid.pr5', WA_ID, 'Pdf'));
+  assert.equal(state.pdfCalls.length, 0);
+});
+
+test('asked in other words to print, the assistant has the plan sent; with none, the account opens', async () => {
+  accountState();
+  state.latestId = () => PDF_READ_ID;
+  state.assistantResult = () => ({ reply: '', handoff: false, print: true });
+  await postWithFetch(textMessage('wamid.pr6', WA_ID, 'كيفاش نخرج الورقة باش نعطيها للي كيقطع'));
+  assert.equal(state.pdfCalls.length, 1);
+  assert.equal(state.loginCalls.length, 0);
+  assert.equal(state.sent.length, 0, 'the document says it all');
+
+  accountState();
+  state.assistantResult = () => ({ reply: '', handoff: false, print: true });
+  await postWithFetch(textMessage('wamid.pr7', WA_ID, 'كيفاش نخرج الورقة باش نعطيها للي كيقطع'));
+  assert.equal(state.pdfCalls.length, 0);
+  assert.equal(state.loginCalls.length, 1);
+
+  // Its photo is being read: that plan comes with its own 📄, never an older one.
+  accountState();
+  state.latestId = () => PDF_READ_ID;
+  state.readWait = 'running';
+  state.assistantResult = () => ({ reply: '', handoff: false, print: true });
+  await postWithFetch(textMessage('wamid.pr8', WA_ID, 'كيفاش نخرج الورقة باش نعطيها للي كيقطع'));
+  assert.equal(state.pdfCalls.length, 0);
+  assert.equal(state.loginCalls.length, 0);
 });
 
 test('the assistant recognises the ask in other words', async () => {

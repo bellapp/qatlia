@@ -19,7 +19,7 @@ const MAX_TEXT_CHARS = 500;
 
 const SYSTEM_PROMPT = [
   'Tu lis un message WhatsApp envoyé par un menuisier marocain (darija, arabe, français ou darija en lettres latines).',
-  "Dis si ce message donne la taille d'un panneau entier (la grande plaque de bois, mélaminé ou MDF qu'on découpe), par exemple 280 x 210 ou 244 x 122.",
+  "Dis si ce message donne la taille d'un panneau entier (la grande plaque de bois, mélaminé ou MDF qu'on découpe), par exemple 280 x 210 ou 244 x 122, ou d'un demi-panneau, par exemple 280 x 105.",
   "Une pièce à découper, un meuble, un prix, une quantité ou une question ne sont pas un panneau.",
   'Réponds uniquement en JSON : {"panel":{"long":<cm>,"short":<cm>}} si le message donne la taille du panneau, en centimètres, sinon {"panel":null}.',
 ].join('\n');

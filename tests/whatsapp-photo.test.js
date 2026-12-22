@@ -36,6 +36,7 @@ function reset() {
     texts: [],
     textsError: null,
     textsCalls: [],
+    captionsOf: [],
     latest: null,
     latestError: null,
   });
@@ -96,8 +97,9 @@ stubModule('@/lib/whatsapp/store', {
     state.claims.add(row.wamid);
     return true;
   },
-  panelTextsSince: async (db, waId, since) => {
+  panelTextsSince: async (db, waId, since, captionOf) => {
     state.textsCalls.push({ waId, since });
+    state.captionsOf.push(captionOf);
     if (state.textsError) throw state.textsError;
     return state.texts;
   },
@@ -865,6 +867,20 @@ test('no panel typed, or a lookup that fails: the panel read on the sheet, else 
   assert.deepEqual(state.completed[0].summary.sheet, { height: 250, width: 183 });
 });
 
+// الرزاق, 22/12/2026: « 244*122 » written under his photo, the plan on 278 × 208.
+test("the panel written under the photo is the one planned on; one typed after it still wins", async () => {
+  reset();
+  state.texts = [said('244*122', 0)];
+  await run({ wamid: 'w-caption', text: '244*122' });
+  assert.deepEqual(state.captionsOf, ['w-caption'], 'the caption of this photo only');
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 244, width: 122 });
+
+  reset();
+  state.texts = [said('244*122', 0), said('280x210', 8)];
+  await run({ text: '244*122' });
+  assert.deepEqual(state.completed[0].summary.sheet, { height: 280, width: 210 });
+});
+
 test('the read again looks for a typed panel from when the photo came', async () => {
   reset();
   const photoAt = new Date(NOW.getTime() - 3 * 60_000);
@@ -883,6 +899,8 @@ test('the read again looks for a typed panel from when the photo came', async ()
     },
   });
   assert.deepEqual(state.textsCalls[0].since, new Date(photoAt.getTime() - 30 * 60_000));
+  // Its caption is read back from the stored message: the read again has no text.
+  assert.deepEqual(state.captionsOf, ['w1']);
 });
 
 test('once the read is stored, a failing result message never turns it into a failure', async () => {

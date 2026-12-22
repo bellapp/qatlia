@@ -571,8 +571,8 @@ export async function handlePhoto(input: {
     return await failOurs('threw');
   }
 
-  // A panel the prospect typed or said around the photo outranks the one read on the sheet.
-  const typed = await typedPanel(db, event.waId, input.photosSince ?? now, input.askPanel);
+  // A panel the prospect typed or said around the photo, or wrote under it, outranks the one read on the sheet.
+  const typed = await typedPanel(db, event.waId, input.photosSince ?? now, input.askPanel, event.wamid);
   if (typed) read = { ...read, sheet: typed };
 
   const account = reservation.account;
@@ -602,16 +602,18 @@ export async function handlePhoto(input: {
  * a panel the rule misses is asked of the model, when there is one (askModel);
  * one before the photo never is. A panel the bot told the prospect it noted
  * while the photo was read (the webhook asked the model) is the one planned
- * on, read back from that message: the prospect was told so.
+ * on, read back from that message: the prospect was told so. `photoWamid`: the
+ * photo planned, whose own caption counts like a text sent with it.
  */
 export async function typedPanel(
   db: SupabaseClient,
   waId: string,
   photoAt: Date,
   askModel?: AskPanel,
+  photoWamid?: string,
 ): Promise<ReadSheet | null> {
   try {
-    const texts = await panelTextsSince(db, waId, new Date(photoAt.getTime() - TYPED_PANEL_WINDOW_MS));
+    const texts = await panelTextsSince(db, waId, new Date(photoAt.getTime() - TYPED_PANEL_WINDOW_MS), photoWamid);
     const sinceThePhoto = photoAt.getTime() - CLOCK_SKEW_MS;
     let asked = false;
     for (const { text, at, noted } of [...texts].reverse()) {

@@ -410,26 +410,31 @@ export const PANEL_NOTED_KIND = 'panel_noted';
  * What this contact typed or said (a voice note's transcript) since `since`,
  * and the panels the bot told it it noted (`noted`), oldest first, with when
  * each came: the photo's plan takes a panel given there (src/lib/whatsapp/photo.ts).
+ * `captionOf`: the photo being planned, whose caption counts too (الرزاق,
+ * 22/12/2026: « 244*122 » under his photo). Never another photo's caption: it
+ * says that sheet's panel, or a piece of furniture's sizes.
  */
 export async function panelTextsSince(
   db: SupabaseClient,
   waId: string,
   since: Date,
+  captionOf?: string,
 ): Promise<Array<{ text: string; at: Date; noted?: true }>> {
   const { data, error } = await db
     .from(MESSAGES)
-    .select('direction, kind, body, created_at')
+    .select('direction, kind, body, wamid, created_at')
     .eq('wa_id', waId)
     .in('direction', ['user', 'bot'])
     .gte('created_at', since.toISOString())
     .order('id', { ascending: true });
   if (error) raise(error, 'read panel texts');
-  type Row = { direction: string; kind: string; body: string | null; created_at: string };
+  type Row = { direction: string; kind: string; body: string | null; wamid: string | null; created_at: string };
   return ((data ?? []) as Row[])
     .filter((row) => row.body)
     .flatMap((row) => {
       const at = new Date(row.created_at);
-      if (row.direction === 'user' && (row.kind === 'text' || row.kind === 'audio')) return [{ text: row.body as string, at }];
+      const caption = row.kind === 'image' && captionOf !== undefined && row.wamid === captionOf;
+      if (row.direction === 'user' && (row.kind === 'text' || row.kind === 'audio' || caption)) return [{ text: row.body as string, at }];
       if (row.direction === 'bot' && row.kind === PANEL_NOTED_KIND) return [{ text: row.body as string, at, noted: true as const }];
       return [];
     });
