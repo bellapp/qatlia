@@ -7,7 +7,7 @@
  * `readPanel` (the bot only) appends one instruction asking for the stock
  * panel size when the sheet states one. `easternDigits` (the site's scan,
  * implied by `readPanel`) appends the bot's reading rules: a photo may be
- * turned, a sheet may be written in ٠-٩, two handwritten notations. Without either the request is the
+ * turned, a sheet may be written in ٠-٩, a stroke after the comma is no digit. Without either the request is the
  * one the site sent before (pinned by tests/fixtures/vision-request.json).
  *
  * `classifyPhoto` (the bot only) is asked only after a read found no pieces:
@@ -123,13 +123,12 @@ Chiffres arabes orientaux : une fiche peut être écrite en ٠١٢٣٤٥٦٧٨٩
 
 /**
  * Appended for the bot and the site's scan. Measured 22/12/2026 on 19 customers' sheets: every model
- * read « 63,/ » as 63.1, and gemini-3.8-flash gave no edge to a rectangle drawn with its sides crossed.
+ * read « 63,/ » as 63.1. A second rule, for a rectangle drawn with its sides crossed, was tried with
+ * it and taken out: edges were read worse on the other sheets.
  */
 export const HANDWRITING_INSTRUCTION = `
 
-Écriture à la main :
-- Cote ronde : une virgule suivie d'un simple trait à la place du chiffre (ex : « 63,/ », « 60,- », « 65,— ») veut dire « rien après la virgule » : 63, 60, 65. Ce trait n'est pas un 1 : compare-le aux vrais 1 de la fiche.
-- Rectangle dessiné au bout de la ligne avec des croix ou des petits traits sur ses côtés : c'est la façon b) de noter les chants, et chaque côté marqué est un chant. Les deux grands côtés du rectangle sont ceux de la plus grande cote, les deux petits ceux de la plus petite. Ex : « 244 x 56,5 = 2 » suivi d'un rectangle marqué sur ses quatre côtés : quantity 2, edgesHeight 2, edgesWidth 2 ; marqué sur un seul grand côté : edgesHeight 1, edgesWidth 0.`;
+Cote ronde : une virgule suivie d'un simple trait à la place du chiffre (ex : « 63,/ », « 60,- », « 65,— ») veut dire « rien après la virgule » : 63, 60, 65. Ce trait n'est pas un 1 : compare-le aux vrais 1 de la fiche.`;
 
 /** Appended for the bot: the panel size written on the sheet, never counted as a piece. */
 const PANEL_INSTRUCTION = `

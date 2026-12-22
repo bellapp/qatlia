@@ -139,10 +139,9 @@ test('the bot read sends the site prompt, the reading rules and the panel instru
   assert.equal(bodies[0].messages[1].content[0].text, FIXTURE.user);
 });
 
-// 22/12/2026, 19 customers' sheets: « 63,/ » read 63.1, a crossed rectangle read without edges.
-test('the handwriting rule: a stroke after the comma is no digit, a crossed rectangle gives its edges', () => {
+// 22/12/2026, a customer's sheet: every model read « 63,/ » as 63.1.
+test('the handwriting rule: a stroke after the comma is no digit', () => {
   assert.match(HANDWRITING_INSTRUCTION, /« 63,\/ »[^\n]*: 63, 60, 65\./);
-  assert.match(HANDWRITING_INSTRUCTION, /quatre côtés : quantity 2, edgesHeight 2, edgesWidth 2/);
 });
 
 test('easternDigits adds the turned-photo, Eastern-digit and handwriting rules after the site prompt, without the panel', async () => {
