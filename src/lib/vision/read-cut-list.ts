@@ -7,7 +7,7 @@
  * `readPanel` (the bot only) appends one instruction asking for the stock
  * panel size when the sheet states one. `easternDigits` (the site's scan,
  * implied by `readPanel`) appends the bot's three reading rules: a photo may be
- * turned, a sheet may be written in ٠-٩, a 5 may be one quick stroke. Without either the request is the
+ * turned, a sheet may be written in ٠-٩, a 5 may be one quick stroke. Without either the prompt is the
  * one the site sent before (pinned by tests/fixtures/vision-request.json).
  *
  * `classifyPhoto` (the bot only) is asked only after a read found no pieces:
@@ -279,11 +279,18 @@ function provider(): { endpoint: string; model: string; headers: Record<string, 
   };
 }
 
-/** The sheet for the model: a photo as an image, a PDF (the bot only) as a file. */
-function sheetPart(dataUrl: string) {
+/**
+ * The sheet for the model: a photo as an image, a PDF (the bot only) as a file.
+ *
+ * `finest` (OpenRouter only, `original` is its own value) gives the model twice the image tokens, to
+ * see the small strokes of the edges. Measured 23/12/2026 with gemini-3.8-flash on 19 customers'
+ * sheets, three times each: 22 wrong edges against 46, 8 wrong sizes in both, +1100 tokens a photo
+ * (scripts/compare-vision-models.js). Asking the model to describe the strokes first did not help.
+ */
+function sheetPart(dataUrl: string, finest: boolean) {
   return dataUrl.startsWith('data:application/pdf')
     ? { type: 'file', file: { filename: 'fiche.pdf', file_data: dataUrl } }
-    : { type: 'image_url', image_url: { url: dataUrl } };
+    : { type: 'image_url', image_url: { url: dataUrl, ...(finest ? { detail: 'original' } : {}) } };
 }
 
 /** What an answer says of itself: finish reason, tokens (reasoning included), lines read. */
@@ -362,7 +369,7 @@ export async function readCutList(
           role: 'user',
           content: [
             { type: 'text', text: USER_PROMPT },
-            sheetPart(imageDataUrl),
+            sheetPart(imageDataUrl, endpoint.includes('openrouter')),
           ],
         },
       ],

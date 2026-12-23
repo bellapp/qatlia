@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { loadTsModule } = require('./helpers/load-ts-module');
 
 // The cut-list reader shared by the site's scan (/api/vision) and the WhatsApp
-// bot (plan 2026-11-19, Task 2). The site's request must stay byte-identical:
+// bot (plan 2026-11-19, Task 2). The site's prompt and settings must stay the same:
 // tests/fixtures/vision-request.json was captured from /api/vision before the
 // reader was extracted.
 
@@ -37,7 +37,7 @@ async function read(modelAnswer, options, { env = { OPENROUTER_API_KEY: 'or_real
 
 const answer = (obj) => JSON.stringify(obj);
 
-test('default options send exactly the request the site sent before', async () => {
+test('default options send the prompt and the settings the site sent before', async () => {
   const { bodies } = await read(answer({ pieces: [{ height: 1, width: 1, quantity: 1 }] }));
   const body = bodies[0];
   assert.equal(body.messages[0].content, FIXTURE.system);
@@ -46,6 +46,16 @@ test('default options send exactly the request the site sent before', async () =
   assert.equal(body.model, FIXTURE.model);
   assert.equal(body.max_tokens, FIXTURE.max_tokens);
   assert.deepEqual(body.response_format, FIXTURE.response_format);
+});
+
+// Measured 23/12/2026 on 19 customers' sheets, three times each: the finer image
+// halves the wrong edges (46 -> 22). `original` is OpenRouter's own value.
+test('a photo is asked in its finest detail on OpenRouter, for the site and the bot; OpenAI gets no detail', async () => {
+  const pieces = answer({ pieces: [{ height: 1, width: 1, quantity: 1 }] });
+  const imageUrl = async (options, extra) => (await read(pieces, options, extra)).bodies[0].messages[1].content[1].image_url;
+  assert.deepEqual(await imageUrl({ easternDigits: true }), { url: IMAGE, detail: 'original' });
+  assert.deepEqual(await imageUrl({ readPanel: true }), { url: IMAGE, detail: 'original' });
+  assert.deepEqual(await imageUrl({ readPanel: true }, { env: { OPENAI_API_KEY: 'sk-real' } }), { url: IMAGE });
 });
 
 // سعيد, 09/12/2026: the read again spent 7679 of its 8000 tokens reasoning and
@@ -192,7 +202,7 @@ test('classifyPhoto sends the image with one question, and a deadline', async ()
   assert.match(CLASSIFY_PROMPT, /"drawing"/);
   assert.match(CLASSIFY_PROMPT, /"furniture"/);
   assert.match(CLASSIFY_PROMPT, /"list"/);
-  assert.equal(body.messages[0].content[1].image_url.url, IMAGE);
+  assert.deepEqual(body.messages[0].content[1].image_url, { url: IMAGE }, 'the finer image is for the sheets only');
   assert.ok(body.signal instanceof AbortSignal);
 });
 
