@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ExportSchema } from '@/lib/exports/pdf-schema';
+import { ExportSchema, refusedFields } from '@/lib/exports/pdf-schema';
 import { buildCutPlanPdf } from '@/lib/exports/cut-plan-pdf';
 import { atelierForCurrentRequest } from '@/lib/atelier-server';
 import { contentDispositionFor } from '@/lib/document-filename';
@@ -15,6 +15,9 @@ export async function POST(req: Request) {
     const parsed = ExportSchema.safeParse(body);
 
     if (!parsed.success) {
+      // Which fields, never their values: a refusal nobody can explain is how a
+      // whole class of plans stayed without PDF (the large ones, 23/12/2026).
+      console.error('PDF_EXPORT_REFUSED:', refusedFields(parsed.error));
       return NextResponse.json({ error: 'INVALID_DATA', details: parsed.error.format() }, { status: 400 });
     }
 

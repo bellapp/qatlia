@@ -22,12 +22,30 @@ const AREA_M2_MAX = 1_000_000;
 const MAX_ARRAY_LEN = 5000;
 const MAX_QUANTITY = 10000;
 const MAX_SHEETS_USED = 100;
+// The plan's own totals (OptimizationResult.totalAreaUsed / totalAreaAvailable)
+// are cm², not m²: 18 panels of 280 × 207 already make 1 043 280. Bounded as m²
+// they refused every plan over 100 m² of panels (an artisan's 96-piece sheet,
+// 23/12/2026: no PDF from the bot, a 400 on the site). Their bound is the
+// largest total the bounds above allow; the PDF never reads these two fields,
+// it measures the sheets and pieces itself.
+const AREA_CM2_MAX = GEOMETRY_MAX * GEOMETRY_MAX * MAX_SHEETS_USED;
 
 const money = () => z.number().finite().nonnegative().max(MONEY_MAX);
 const rate = () => z.number().finite().nonnegative().max(RATE_MAX);
 const lengthM = () => z.number().finite().nonnegative().max(LENGTH_M_MAX);
 const geometryValue = () => z.number().finite().nonnegative().max(GEOMETRY_MAX);
 const areaM2 = () => z.number().finite().nonnegative().max(AREA_M2_MAX);
+const areaCm2 = () => z.number().finite().nonnegative().max(AREA_CM2_MAX);
+
+/**
+ * The fields a refused export was refused for (« result.sheetsUsed, … »), for
+ * the logs: their paths only, never their values, which are the artisan's.
+ */
+export function refusedFields(error: z.ZodError, max = 5): string {
+  const paths = Array.from(new Set(error.issues.map((issue) => issue.path.join('.') || '(body)')));
+  const shown = paths.slice(0, max).join(', ');
+  return paths.length > max ? `${shown}, +${paths.length - max}` : shown;
+}
 
 const CostBasisSchema = z.enum(['measured', 'estimated']);
 
@@ -174,8 +192,8 @@ export const ExportSchema = z.object({
     cutMode: z.enum(['1d', '2d']).optional().catch(undefined),
     sheetsUsed: z.number().int().min(0).max(MAX_SHEETS_USED),
     wastePercentage: z.number().finite(),
-    totalAreaUsed: areaM2(),
-    totalAreaAvailable: areaM2(),
+    totalAreaUsed: areaCm2(),
+    totalAreaAvailable: areaCm2(),
     totalLinearCutMeters: lengthM().optional().default(0),
     /**
      * Width of each handle profile (cm) the plan was laid out with: present on a

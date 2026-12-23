@@ -20,7 +20,7 @@ import type { WhatsAppConfig } from '@/lib/whatsapp/config';
 import { PDF_COPY, loginOfferButton, type Lang } from '@/lib/whatsapp/copy';
 import { deliver, describeError } from '@/lib/whatsapp/deliver';
 import { buildCutPlanPdf } from '@/lib/exports/cut-plan-pdf';
-import { ExportSchema } from '@/lib/exports/pdf-schema';
+import { ExportSchema, refusedFields } from '@/lib/exports/pdf-schema';
 import { readForPdf } from '@/lib/whatsapp/photo-store';
 import { atelierSheet, photoLink, previewPlanFor } from '@/lib/whatsapp/photo-summary';
 import { storePlanPdf } from '@/lib/whatsapp/plan-pdf-store';
@@ -78,7 +78,7 @@ export async function sendPlanPdf(input: {
       sheet: { width: sheet.width, height: sheet.height, kerf: sheet.kerf, margin: sheet.margin },
       result,
     });
-    if (!data.success) return fallback('plan not exportable');
+    if (!data.success) return fallback(`plan not exportable: ${refusedFields(data.error)}`);
 
     ({ bytes } = await buildCutPlanPdf(data.data, null, { botPlan: true }));
   } catch (error) {

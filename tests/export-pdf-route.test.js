@@ -115,6 +115,53 @@ test('with displayUnit "mm", the same 600cm sheet is labeled 6000.0 while the ma
   assert.equal(areaCm[1], areaMm[1], 'the underlying area/cost math must be unaffected by displayUnit');
 });
 
+// ─── large plans: the plan's total areas are cm², not m² ───────────────────
+// An artisan's 96-piece sheet (23/12/2026) made a plan of 18 panels of
+// 280 × 207: 1 043 280 cm² of panels. The schema bounded the two totals as if
+// they were m² (1 000 000), so every plan over 100 m² of panels (18 standard
+// panels and more) was refused: no PDF from the bot, a 400 on the site.
+
+test('ExportSchema accepts the total areas of a large plan: they are cm², and 18 panels pass 1 000 000', () => {
+  const { ExportSchema } = loadTsModule('src/lib/exports/pdf-schema.ts');
+  const withAreas = (sheetsUsed, totalAreaUsed, totalAreaAvailable) => {
+    const body = baseBody();
+    body.result = { ...body.result, sheetsUsed, totalAreaUsed, totalAreaAvailable };
+    return ExportSchema.safeParse(body);
+  };
+
+  assert.equal(withAreas(18, 903_526, 18 * 280 * 207).success, true, '18 panels of 280 × 207');
+  // The largest plan the other bounds allow for the bot: 100 panels of 400 × 400.
+  assert.equal(withAreas(100, 15_000_000, 100 * 400 * 400).success, true, '100 panels of 400 × 400');
+
+  // Still a guard: nothing that is not a plain, positive, finite number.
+  for (const bad of [Infinity, NaN, -1, 1e300]) {
+    assert.equal(withAreas(1, 5, bad).success, false, `totalAreaAvailable ${bad}`);
+    assert.equal(withAreas(1, bad, 5.78).success, false, `totalAreaUsed ${bad}`);
+  }
+});
+
+test('a refused export says in the logs which fields were refused, never their values', async () => {
+  const { POST } = loadTsModule('src/app/api/export-pdf/route.ts');
+  const errors = test.mock.method(console, 'error', () => {});
+  try {
+    const body = baseBody({ projectName: 'Cuisine de Madame X' });
+    body.result.sheetsUsed = 101;
+    body.result.wastePercentage = 'beaucoup';
+
+    const res = await POST(makeRequest(body));
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error, 'INVALID_DATA');
+
+    const logged = errors.mock.calls.map((call) => call.arguments.map(String).join(' ')).join('\n');
+    assert.match(logged, /PDF_EXPORT_REFUSED/);
+    assert.match(logged, /result\.sheetsUsed/);
+    assert.match(logged, /result\.wastePercentage/);
+    assert.doesNotMatch(logged, /Madame|beaucoup/);
+  } finally {
+    errors.mock.restore();
+  }
+});
+
 // ─── locale: server-validated, independent of displayUnit ──────────────────
 // The artisan's current UI locale (fr|en|ar) travels with the export request
 // so the PDF renders in their language. It must be validated server-side like

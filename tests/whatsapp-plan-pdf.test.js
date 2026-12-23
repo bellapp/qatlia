@@ -176,6 +176,44 @@ test('a plan that throws while being made again: the link, never silence', async
   errors.mock.restore();
 });
 
+// An artisan's sheet of 23/12/2026: 96 pieces on a 280 × 207 panel, a plan of
+// 18 panels. He tapped 📄 twice and got the link twice: the export refused every
+// plan over 100 m² of panels (its total areas are cm², bounded as m²).
+test('a large plan (18 panels) goes as a document too, not as a link', async () => {
+  const piece = (height, width, quantity) => ({ name: '', height, width, quantity });
+  const draft = {
+    pieces: [
+      piece(247.5, 91, 14), piece(231.5, 91, 2), piece(245.5, 91, 2), piece(227.5, 91, 2), piece(239.5, 91, 2),
+      piece(237.5, 91, 4), piece(220, 91, 2), piece(243, 91, 2), piece(223.5, 91, 2),
+      piece(190, 13, 16), piece(190, 8, 16), piece(280, 8, 32),
+    ],
+    sheet: { height: 280, width: 207 },
+  };
+  reset({ read: { code: 'newcode123', draft } });
+  assert.equal(await run('ar'), 'sent');
+  assert.equal(state.builds.length, 1);
+  assert.equal(state.builds[0].data.result.sheetsUsed, 18);
+  assert.equal(state.documents.length, 1);
+  assert.equal(state.texts.length, 0);
+});
+
+// The log said « plan not exportable » and nothing else: the cause was found
+// by making the plan again by hand. It names the refused fields now.
+test('a plan the export refuses: the link, and the log names the refused field', async () => {
+  const errors = test.mock.method(console, 'error', () => {});
+  try {
+    // 101 pieces of one panel each: 101 panels, over the 100 the export draws.
+    reset({ read: { code: 'newcode123', draft: { pieces: [{ name: '', height: 270, width: 200, quantity: 101 }], sheet: SHEET } } });
+    assert.equal(await run('ar'), 'link');
+    assert.deepEqual(state.texts, [{ to: WA, body: PDF_COPY.fallback('ar', photoLink('newcode123')) }]);
+    assert.equal(state.builds.length, 0);
+    const logged = errors.mock.calls.map((call) => call.arguments.map(String).join(' ')).join('\n');
+    assert.match(logged, /plan not exportable: .*result\.sheetsUsed/);
+  } finally {
+    errors.mock.restore();
+  }
+});
+
 test('pdfTapReadId reads the uuid after pdf:, nothing else', () => {
   assert.equal(PDF_BUTTON_PREFIX, 'pdf:');
   assert.equal(pdfTapReadId(`pdf:${READ_ID}`), READ_ID);
