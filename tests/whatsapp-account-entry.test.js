@@ -117,7 +117,9 @@ const furniture = (extra = {}) =>
 test('a photo reserves on the account, with the WhatsApp name, and hands the account to the plan', async () => {
   reset();
   assert.equal(await photo(), 'handled');
-  assert.deepEqual(state.reserveCalls[0].options, { account: { profileName: 'Karim' } });
+  // `burstSince`: many photos at once are read a few at a time (whatsapp-photo-queue.test.js).
+  const burstSince = new Date(NOW.getTime() - 20_000);
+  assert.deepEqual(state.reserveCalls[0].options, { account: { profileName: 'Karim' }, burstSince });
   assert.equal(state.planCalls.length, 1);
   assert.deepEqual(state.planCalls[0].account, { userId: 'u1', created: false });
   assert.equal(state.planCalls[0].waId, WA);

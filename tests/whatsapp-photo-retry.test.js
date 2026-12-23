@@ -69,6 +69,20 @@ test('the try of an urgent sheet rides with the job; an odd one is left out, nev
   }
 });
 
+// A photo waiting for its turn (photo-queue.ts). An odd one is refused, not
+// left out: it would pass for a read again, and the webhook then reads it.
+test('the photos sent with a waiting one ride with the job; an odd value is refused', () => {
+  for (const first of ['wamid.A1', null]) {
+    const waiting = { ...JOB, photoAt: NOW - 1000, together: { first, since: NOW - 21_000 } };
+    const body = JSON.stringify(waiting);
+    assert.deepEqual(readRetryJob(body, signRetry(body, SECRET), SECRET, NOW), waiting);
+  }
+  for (const together of [null, 'wamid.A1', { first: 3, since: NOW }, { first: null }, { first: null, since: NOW + 1 }, { first: null, since: NOW - RETRY_MAX_AGE_MS - 1 }]) {
+    const odd = JSON.stringify({ ...JOB, together });
+    assert.equal(readRetryJob(odd, signRetry(odd, SECRET), SECRET, NOW), null);
+  }
+});
+
 test('a job missing a field, or not JSON: refused', () => {
   for (const job of [{ ...JOB, mediaId: '' }, { ...JOB, lang: 'en' }, { ...JOB, waId: undefined }, { ...JOB, at: 'x' }]) {
     const body = JSON.stringify(job);

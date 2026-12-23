@@ -46,6 +46,12 @@ export interface PhotoRetryJob {
   followUp?: number;
   /** One more sheet for someone in a hurry (src/lib/whatsapp/urgent.ts): the try it took, from 1. */
   urgent?: number;
+  /**
+   * Not a read again: a photo waiting for its turn (photo-queue.ts), with the
+   * photos it came with: the wamid of the first (null when unknown), and since
+   * when, in ms, a photo is one of them.
+   */
+  together?: { first: string | null; since: number };
 }
 
 /** No plan takes this many lists after it (MAX_FOLLOW_UPS): an odd slot is left out. */
@@ -87,6 +93,15 @@ export function readRetryJob(body: string, signature: string | null, secret: str
   const { urgent } = job;
   if (typeof urgent === 'number' && Number.isInteger(urgent) && urgent >= 1 && urgent <= MAX_SLOT) {
     read.urgent = urgent;
+  }
+  const { together } = job;
+  if (together !== undefined) {
+    // Odd: the photo is refused, never taken for a read again (« je la relis » never went out).
+    if (!together || typeof together !== 'object') return null;
+    const { first, since } = together;
+    if (first !== null && !nonEmpty(first)) return null;
+    if (typeof since !== 'number' || !Number.isFinite(since) || since > job.at || job.at - since > RETRY_MAX_AGE_MS) return null;
+    read.together = { first, since };
   }
   return read;
 }

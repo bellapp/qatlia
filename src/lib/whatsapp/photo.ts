@@ -18,7 +18,10 @@
  * - 'silent': nothing to send (another read of this number gave no plan by
  *   the end of the wait, or the "already read" answer went out minutes ago).
  *   That photo is marked as waiting: the read says, after its plan, that the
- *   plan is of one photo;
+ *   plan is of one photo. Account mode: this photo waits for its turn in a
+ *   request of its own (photo-queue.ts), or is not read because those sent
+ *   with it showed no sheet;
+ * - 'queued': only for a photo that waited (`queued`): another took the turn;
  * - 'hint': the reading cannot help (off, capped, unreadable photo, any
  *   failure); the webhook sends today's image hint instead.
  *
@@ -49,7 +52,7 @@ import { panelSizeInMessage } from '@/lib/whatsapp/panel-change';
 import { panelSizeAlone } from '@/lib/whatsapp/router';
 import { mightBePanel, type AskPanel } from '@/lib/whatsapp/panel-size';
 
-export type PhotoOutcome = 'handled' | 'hint' | 'silent';
+export type PhotoOutcome = 'handled' | 'hint' | 'silent' | 'queued';
 export { MAX_BOT_PIECES };
 export type { PhotoMessageKind };
 
@@ -119,21 +122,28 @@ function fingerprint(text: string): string {
   return hash.toString(36);
 }
 
+/** The photos sent together with one. */
+export interface PhotoBurst {
+  /** The wamid of the first; null when unknown: the lookup failed, or none is stored yet. */
+  first: string | null;
+  /** Since when a photo is one of them. */
+  since: Date;
+}
+
 /**
- * The first photo of those sent together with this one: since PHOTO_BURST_MS
- * before it, and after the bot's last answer to a photo (a photo sent once
- * that answer came, as it asked, is a new one); null when unknown: the lookup
- * failed, or none is stored yet.
+ * The photos sent together with this one: since PHOTO_BURST_MS before it, and
+ * after the bot's last answer to a photo (a photo sent once that answer came,
+ * as it asked, is a new one).
  */
-async function photoBurst(db: SupabaseClient, waId: string, now: Date): Promise<string | null> {
+async function photoBurst(db: SupabaseClient, waId: string, now: Date): Promise<PhotoBurst> {
+  const window = new Date(now.getTime() - PHOTO_BURST_MS);
   try {
-    const window = new Date(now.getTime() - PHOTO_BURST_MS);
     const answered = await lastPhotoAnswerAt(db, waId, window);
     const since = answered && answered.getTime() >= window.getTime() ? new Date(answered.getTime() + 1) : window;
-    return await firstPhotoSince(db, waId, since);
+    return { first: await firstPhotoSince(db, waId, since), since };
   } catch (error) {
     console.error('[whatsapp] photos sent together: lookup failed', describe(error));
-    return null;
+    return { first: null, since: window };
   }
 }
 
@@ -299,6 +309,20 @@ export async function handlePhoto(input: {
    * no photo after the plan merged into it, no urgent exception.
    */
   accounts?: boolean;
+  /**
+   * Account mode: starts the wait of a photo whose turn has not come, in a
+   * request of its own (photo-queue.ts); true when it started. Absent, or
+   * false, the photo is read at once: never lost.
+   */
+  scheduleQueue?: (together: PhotoBurst) => Promise<boolean>;
+  /**
+   * This photo waited for its turn: the photos it came with, as they were
+   * found when it came (looked up again, the answers sent since would make it
+   * a new photo, with a « كنقرا » and an answer of its own).
+   */
+  queued?: PhotoBurst;
+  /** The wait ended: read whatever is running. */
+  unlimited?: boolean;
   /** The button under an account's plan that asks for the login link (plan-answer.ts). */
   offerLogin?: (text: string, buttons: readonly MenuButton[]) => Promise<boolean>;
 }): Promise<PhotoOutcome> {
@@ -315,20 +339,31 @@ export async function handlePhoto(input: {
     return 'handled';
   }
 
+  let burst: Promise<PhotoBurst> | null = input.queued ? Promise.resolve(input.queued) : null;
+  const sentTogether = (): Promise<PhotoBurst> => (burst ??= photoBurst(db, event.waId, now));
+  const reserve = async (inTurn: boolean): Promise<Reservation> => {
+    const account = accounts ? { account: { profileName: event.profileName ?? null } } : {};
+    const turn = inTurn ? { burstSince: (await sentTogether()).since } : {};
+    return reservePhotoRead(db, event.waId, now, config.photoDailyCap, { ...account, ...turn });
+  };
+
   let reservation: Reservation;
   try {
-    reservation = await reservePhotoRead(
-      db,
-      event.waId,
-      now,
-      config.photoDailyCap,
-      accounts ? { account: { profileName: event.profileName ?? null } } : {},
-    );
+    // A read again had its turn: it is never made to wait.
+    reservation = await reserve(accounts && !retry && !input.unlimited);
+    if (reservation.status === 'queued') {
+      if (input.queued) return 'queued';
+      if (input.scheduleQueue && (await input.scheduleQueue(await sentTogether()))) return 'silent';
+      reservation = await reserve(false);
+    }
   } catch (error) {
     console.error('[whatsapp] photo reservation failed', describe(error));
-    if (!retry) return 'hint';
+    if (!retry && !input.queued) return 'hint';
     reservation = { status: 'unavailable' };
   }
+
+  // The photos sent with this one were answered: that answer is its own too.
+  if (reservation.status === 'no_sheet_in_burst') return 'silent';
 
   // No credit left: said even after « je la relis », never « type your pieces »;
   // once for photos sent together (no-credits.ts).
@@ -411,7 +446,13 @@ export async function handlePhoto(input: {
   // here, once for photos sent together, again for a photo sent later.
   if (reservation.status === 'too_many_failures') {
     const text = PHOTO_COPY.typeMeasurements[lang];
-    if (await claimBurstAnswer(db, event.waId, await photoBurst(db, event.waId, now), text)) await deliverSafely(deliver, text);
+    if (await claimBurstAnswer(db, event.waId, (await sentTogether()).first, text)) await deliverSafely(deliver, text);
+    return 'handled';
+  }
+  // It waited, « كنقرا » went out for the photos sent together: never silence.
+  if (input.queued && reservation.status !== 'reserved') {
+    const text = PHOTO_COPY.ourFault[lang];
+    if (await claimBurstAnswer(db, event.waId, input.queued.first, text)) await deliverSafely(deliver, text);
     return 'handled';
   }
   if (reservation.status !== 'reserved') return 'hint';
@@ -422,12 +463,8 @@ export async function handlePhoto(input: {
   let failed = false;
   // Photos sent together share « كنقرا » and each answer text (PHOTO_BURST_MS).
   // A read again is not: « je la relis » went out for this photo, its answer follows.
-  let burst: Promise<string | null> | null = null;
-  const mine = (text: string): Promise<boolean> => {
-    if (retry) return Promise.resolve(true);
-    burst ??= photoBurst(db, event.waId, now);
-    return burst.then((key) => claimBurstAnswer(db, event.waId, key, text));
-  };
+  const mine = async (text: string): Promise<boolean> =>
+    retry || claimBurstAnswer(db, event.waId, (await sentTogether()).first, text);
   // Frees the number. Once "je lis" went out the prospect gets the failed-read
   // text (never the hint, whose cooldown could leave "je lis" unanswered).
   // Why the read failed, for the owner (photo-store.ts failPhotoRead): the

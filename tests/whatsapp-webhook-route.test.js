@@ -2611,6 +2611,12 @@ test('a photo: the read can start again in its own request, signed, on this depl
       assert.equal(await call.scheduleRetry(2), true);
       // One more sheet for someone in a hurry: the try it took (urgent.ts).
       assert.equal(await call.scheduleRetry(1, true), true);
+      // Many photos at once: this one waits for its turn there (photo-queue.ts).
+      const since = new Date(call.now.getTime() - 20_000);
+      assert.equal(await call.scheduleQueue({ first: 'wamid.rt0', since }), true);
+      const waiting = readRetryJob(posted[3].init.body, posted[3].init.headers['x-qatlia-photo-retry'], APP_SECRET, Date.now());
+      assert.deepEqual(waiting.together, { first: 'wamid.rt0', since: since.getTime() });
+      assert.equal(waiting.photoAt, call.now.getTime());
     } finally {
       globalThis.fetch = original;
     }
