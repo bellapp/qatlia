@@ -152,6 +152,41 @@ test('a plan the bot drew becomes a PDF, in Arabic', async () => {
   assert.ok(doc.numPages >= 3, `cover, piece sheet and at least one drawing: ${doc.numPages}`);
 });
 
+// An artisan's sheet of 23/12/2026: 96 pieces on a 280 × 207 panel, 18 panels.
+// The schema refused it (its total areas, in cm², bounded as m²): he asked for
+// his plan to print twice and got a link twice.
+test('a large plan the bot drew (18 panels) becomes a PDF too', async () => {
+  const { buildCutPlanPdf } = loadTsModule('src/lib/exports/cut-plan-pdf.ts');
+  const { ExportSchema } = loadTsModule('src/lib/exports/pdf-schema.ts');
+  const { previewPlanFor, atelierSheet } = loadTsModule('src/lib/whatsapp/photo-summary.ts');
+  const piece = (height, width, quantity) => ({ name: '', height, width, quantity });
+  const draft = {
+    pieces: [
+      piece(247.5, 91, 14), piece(231.5, 91, 2), piece(245.5, 91, 2), piece(227.5, 91, 2), piece(239.5, 91, 2),
+      piece(237.5, 91, 4), piece(220, 91, 2), piece(243, 91, 2), piece(223.5, 91, 2),
+      piece(190, 13, 16), piece(190, 8, 16), piece(280, 8, 32),
+    ],
+    sheet: { height: 280, width: 207 },
+  };
+  const { costingInput: _c, ...result } = previewPlanFor(draft);
+  void _c;
+  assert.equal(result.sheetsUsed, 18);
+  assert.ok(result.totalAreaAvailable > 1_000_000, `over 100 m² of panels, in cm²: ${result.totalAreaAvailable}`);
+
+  const sheet = atelierSheet(draft);
+  const parsed = ExportSchema.safeParse({
+    projectName: 'QatliA', material: '', locale: 'ar', currency: 'MAD', displayUnit: 'cm',
+    sheet: { width: sheet.width, height: sheet.height, kerf: sheet.kerf, margin: sheet.margin },
+    result,
+  });
+  assert.equal(parsed.success, true, parsed.success ? '' : JSON.stringify(parsed.error.issues.slice(0, 3)));
+
+  const { bytes } = await buildCutPlanPdf(parsed.data, null, { botPlan: true });
+  const doc = await loadPdf(Buffer.from(bytes));
+  // Panels cut alike share one drawing, so there are fewer pages than panels.
+  assert.ok(doc.numPages >= 3, `cover, piece sheet and the drawings: ${doc.numPages}`);
+});
+
 test('the bot plan in Arabic embeds the Arabic font', async () => {
   const { buildCutPlanPdf } = loadTsModule('src/lib/exports/cut-plan-pdf.ts');
   const { pdfCatalogFor } = loadTsModule('src/lib/exports/pdf-catalog.ts');
