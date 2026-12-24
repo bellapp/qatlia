@@ -164,7 +164,7 @@ export const legalFr = {
           'Nous faisons appel à des prestataires qui traitent des données pour notre compte, uniquement pour faire fonctionner le service :\n' +
           '- Supabase : base de données et authentification ;\n' +
           '- notre hébergeur web : affichage du site et exécution de l’application ;\n' +
-          '- OpenRouter, qui transmet vos photos aux modèles d’intelligence artificielle chargés de les lire (actuellement Google Gemini) et de vérifier cette lecture (Meta Muse, chez un hébergeur qui ne conserve pas les photos) ;\n' +
+          '- OpenRouter, qui transmet vos photos au modèle d’intelligence artificielle chargé de les lire (actuellement Google Gemini) ;\n' +
           '- Google : connexion avec un compte Google, si vous la choisissez ;\n' +
           '- Creem : paiements par carte, en tant que revendeur officiel ;\n' +
           '- WhatsApp et YCloud, notre fournisseur WhatsApp, ainsi que notre messagerie e-mail : échanges avec notre assistant et le support ;\n' +

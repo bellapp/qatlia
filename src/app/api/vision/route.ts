@@ -8,7 +8,7 @@ import { analysisPassSecret, issueAnalysisPass } from '@/lib/billing/analysis-pa
 import { claimScanRead, openScanGroup, requestedScanGroup, scanGroupHasRoom } from '@/lib/billing/scan-group';
 import { notePhotoList, pieceKeys } from '@/lib/billing/plan-list';
 import { createRateLimiter, VISION_RATE_LIMIT } from '@/lib/rate-limit';
-import { doubtfulFields, lostCommaFields, toDoubts } from '@/lib/vision/doubts';
+import { lostCommaFields } from '@/lib/vision/doubts';
 import { readCutList } from '@/lib/vision/read-cut-list';
 
 const MAX_IMAGE_DATA_URL_LENGTH = 8 * 1024 * 1024;
@@ -34,9 +34,6 @@ export const dynamic = 'force-dynamic';
 
 /** A read with no pieces is tried again only if it came back within this: two reads then fit in maxDuration. */
 const RETRY_UNREADABLE_WITHIN_MS = 25_000;
-
-/** The check runs during the read: past this the artisan no longer waits for it. The first real one took 9.9 s (28 lines). */
-const CHECK_WITHIN_MS = 15_000;
 
 type AdminClient = SupabaseClient;
 
@@ -234,12 +231,6 @@ export async function POST(req: Request) {
     // artisan got nothing, so nothing is debited.
     const readStarted = Date.now();
     const readOptions = { easternDigits: true, reasoningEffort: 'low' as const };
-    // Alongside it, a small model reads the same photo: the values it reads
-    // otherwise are shown in yellow (src/lib/vision/doubts.ts). Only a help:
-    // late or failed, the pieces come without yellow.
-    const checking = readCutList(imageBase64, { ...readOptions, check: true, timeoutMs: CHECK_WITHIN_MS })
-      .catch(() => null)
-      .then((result) => ({ result, ms: Date.now() - readStarted }));
     let read = await readCutList(imageBase64, readOptions);
     // Owner, 28/11/2026: the same photo read again usually gives its pieces.
     // One more try when the answer had none, only while it fits in the
@@ -279,19 +270,9 @@ export async function POST(req: Request) {
       );
     }
     const { pieces } = read;
-    const { result: check, ms: checkMs } = await checking;
-    const lostCommas = lostCommaFields(pieces);
-    const differences = check?.status === 'ok' ? doubtfulFields(pieces, check.pieces) : [];
-    const doubts = pieces.map((_, i) => toDoubts([...lostCommas[i], ...(differences[i] ?? [])]) ?? []);
-    const shownPieces = pieces.map((piece, i) => (doubts[i]?.length ? { ...piece, doubts: doubts[i] } : piece));
-    // A failed check looks like a sheet without a doubt on screen: this line tells them apart (http 0: too late).
-    console.info('Vision check:', JSON.stringify({
-      status: check?.status ?? 'failed',
-      ...(check?.status === 'error' ? { http: check.httpStatus } : {}),
-      ms: checkMs,
-      lines: pieces.length,
-      doubts: doubts.flat().length,
-    }));
+    // The sizes that may have lost their comma, in yellow in the atelier.
+    const doubts = lostCommaFields(pieces);
+    const shownPieces = pieces.map((piece, i) => (doubts[i].length > 0 ? { ...piece, doubts: doubts[i] } : piece));
 
     // A covered read counts in its group and costs nothing. One conditional
     // update decides, so two photos racing for the last place cannot both win:

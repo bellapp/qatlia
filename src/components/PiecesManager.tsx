@@ -121,7 +121,7 @@ const DIMENSIONS_FONT: Record<DisplayUnit, string> = {
 const NAME_SPAN = 'col-span-2 min-[360px]:col-span-1';
 const WIDE_SPAN = 'col-span-4 min-[360px]:col-span-1';
 
-/** A value to check on the paper: yellow, apart from the orange of the brand and of the quantity, in both themes. */
+/** A value to check on the paper: yellow, apart from the orange of the brand, in both themes. */
 const DOUBT_MARK = 'bg-yellow-300 text-slate-950 rounded ring-1 ring-yellow-500';
 
 /** The two figures of a row. */
@@ -158,15 +158,10 @@ function EdgePickerButton({
   name,
   edges,
   onToggle,
-  doubtful = false,
-  onOpen,
 }: {
   name: string;
   edges: EdgeBandingConfig;
   onToggle: (side: EdgeSide) => void;
-  /** In yellow: to check on the paper. */
-  doubtful?: boolean;
-  onOpen?: () => void;
 }) {
   const { t, dir } = useLocale();
   const [open, setOpen] = useState(false);
@@ -227,8 +222,6 @@ function EdgePickerButton({
   }, [open]);
 
   const activeCount = EDGE_SIDES.filter((side) => edges[side]).length;
-  // Orange lines do not show on the yellow of a value to check.
-  const stroke = doubtful ? '#020617' : EDGE_ACTIVE_STROKE;
 
   const zoneClass = (active: boolean) =>
     `absolute rounded-sm transition-colors ${active ? 'bg-brand-400' : 'bg-transparent hover:bg-studio-border'}`;
@@ -239,16 +232,11 @@ function EdgePickerButton({
         ref={triggerRef}
         type="button"
         data-testid="edge-picker-btn"
-        onClick={() => {
-          if (!open) onOpen?.();
-          setOpen(!open);
-        }}
+        onClick={() => setOpen((current) => !current)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${t('pieces.edge.pickerAria', { name, count: activeCount })}${doubtful ? `. ${t('pieces.doubts.mark')}` : ''}`}
-        title={doubtful ? t('pieces.doubts.mark') : undefined}
-        data-doubt={doubtful ? 'edges' : undefined}
-        className={`w-[18px] h-[18px] sm:w-6 sm:h-6 flex items-center justify-center transition-colors ${doubtful ? DOUBT_MARK : 'rounded hover:bg-studio-border'}`}
+        aria-label={t('pieces.edge.pickerAria', { name, count: activeCount })}
+        className="w-[18px] h-[18px] sm:w-6 sm:h-6 flex items-center justify-center rounded hover:bg-studio-border transition-colors"
       >
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
           <rect
@@ -262,10 +250,10 @@ function EdgePickerButton({
             strokeDasharray="2 2"
             className="text-slate-400 dark:text-slate-500"
           />
-          {edges.top && <line x1="3" y1="3" x2="17" y2="3" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" />}
-          {edges.right && <line x1="17" y1="3" x2="17" y2="17" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" />}
-          {edges.bottom && <line x1="3" y1="17" x2="17" y2="17" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" />}
-          {edges.left && <line x1="3" y1="3" x2="3" y2="17" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" />}
+          {edges.top && <line x1="3" y1="3" x2="17" y2="3" stroke={EDGE_ACTIVE_STROKE} strokeWidth="2.5" strokeLinecap="round" />}
+          {edges.right && <line x1="17" y1="3" x2="17" y2="17" stroke={EDGE_ACTIVE_STROKE} strokeWidth="2.5" strokeLinecap="round" />}
+          {edges.bottom && <line x1="3" y1="17" x2="17" y2="17" stroke={EDGE_ACTIVE_STROKE} strokeWidth="2.5" strokeLinecap="round" />}
+          {edges.left && <line x1="3" y1="3" x2="3" y2="17" stroke={EDGE_ACTIVE_STROKE} strokeWidth="2.5" strokeLinecap="round" />}
         </svg>
       </button>
 
@@ -723,7 +711,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
 
   /** The two sizes change places, and so do their doubts. */
   const swappedDoubts = (piece: Piece): Pick<Piece, 'doubts'> =>
-    piece.doubts ? { doubts: piece.doubts.map((field) => (field === 'height' ? 'width' : field === 'width' ? 'height' : field)) } : {};
+    piece.doubts ? { doubts: piece.doubts.map((field) => (field === 'height' ? 'width' : 'height')) } : {};
 
   /** Swaps height and width for one piece. Also locks the piece's orientation
    *  (per-piece grain lock): the packer may rotate a rotatable piece back to
@@ -1443,13 +1431,8 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         if (!Number.isFinite(parsed) || parsed < 1) return;
                         handleUpdate(piece.id || '', 'quantity', parsed);
                       }}
-                      onBlur={() => {
-                        clearDraft(piece.id || '', 'quantity');
-                        checked(piece.id, 'quantity');
-                      }}
-                      data-doubt={doubtful('quantity') ? 'quantity' : undefined}
-                      title={doubtTitle('quantity')}
-                      className={`w-6 sm:w-7 h-6 text-center ${doubtful('quantity') ? DOUBT_MARK : 'bg-brand-400 rounded text-slate-900 focus:ring-1 focus:ring-brand-500/40'} font-mono font-bold text-[11px] leading-none outline-none border border-transparent focus:border-brand-600 tabular-nums appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+                      onBlur={() => clearDraft(piece.id || '', 'quantity')}
+                      className="w-6 sm:w-7 h-6 text-center bg-brand-400 rounded text-slate-900 font-mono font-bold text-[11px] leading-none outline-none border border-transparent focus:border-brand-600 focus:ring-1 focus:ring-brand-500/40 tabular-nums appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       aria-label={t('pieces.row.quantityAria')}
                     />
                   </div>
@@ -1458,10 +1441,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                     <EdgePickerButton
                       name={piece.name || t('pieces.row.fallbackName', { index: index + 1 })}
                       edges={edges}
-                      onToggle={(side) => handleToggleEdge(piece.id || '', side)}
-                      doubtful={doubtful('edges')}
-                      onOpen={() => checked(piece.id, 'edges')}
-                    />
+                      onToggle={(side) => handleToggleEdge(piece.id || '', side)}                    />
                   </div>
 
                   {/* Three buttons in the 64px actions track of the phone grid:

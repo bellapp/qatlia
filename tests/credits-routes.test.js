@@ -597,38 +597,26 @@ test('a successful Vision analysis consumes exactly one credit and returns the r
   }
 });
 
-test('a value the check reads otherwise comes back in doubt, for the same single credit; a failed check leaves the lost comma', async () => {
-  const PIECES = [
+test('a size that may have lost its comma comes back in doubt, unchanged, from a single read', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = (rpc) =>
+    rpc === 'consume_credit' ? { data: { success: true, balance: 7 }, error: null } : defaultRpcResult(rpc);
+  const restore = stubFetch(upstreamOk([
     { name: '', height: 195, width: 120.5, quantity: 2 },
     { name: '', height: 60, width: 40, quantity: 1 },
-  ];
-  const checks = {
-    // 195 may be a 19.5 that lost its comma: in doubt even when the check agrees or fails.
-    'reads 63': [upstreamOk([PIECES[0], { height: 63, width: 40, quantity: 1 }]), [['height'], ['height']]],
-    'agrees': [upstreamOk(PIECES), [['height'], undefined]],
-    'refused': [async () => new Response('{"error":{"message":"No endpoints found"}}', { status: 404 }), [['height'], undefined]],
-    'out of reach': [async () => { throw new TypeError('fetch failed'); }, [['height'], undefined]],
-    'not a list': [async () => new Response('{"choices":[{"message":{"content":"?"}}]}', { status: 200 }), [['height'], undefined]],
-  };
-  for (const [name, [check, doubts]] of Object.entries(checks)) {
-    resetState();
-    state.user = { id: UUID, email: 'artisan@example.ma' };
-    state.admin.rpcResult = (rpc) =>
-      rpc === 'consume_credit' ? { data: { success: true, balance: 7 }, error: null } : defaultRpcResult(rpc);
-    const restore = stubFetch((url, init) => (JSON.parse(init.body).model.startsWith('meta/') ? check() : upstreamOk(PIECES)()));
-    try {
-      await withEnv({ ...CONFIGURED, OPENROUTER_API_KEY: 'or_real' }, async () => {
-        const { POST } = loadTsModule('src/app/api/vision/route.ts');
-        const res = await POST(visionRequest());
-        const body = await res.json();
-        assert.equal(res.status, 200, name);
-        assert.deepEqual(body.pieces.map((piece) => piece.doubts), doubts, name);
-        assert.deepEqual(body.pieces.map((piece) => piece.height), [195, 60], `${name}: the first read is the one shown`);
-        assert.equal(rpcCallsNamed('consume_credit').length, 1, name);
-      });
-    } finally {
-      restore();
-    }
+  ]));
+  try {
+    await withEnv({ ...CONFIGURED, OPENROUTER_API_KEY: 'or_real' }, async () => {
+      const { POST } = loadTsModule('src/app/api/vision/route.ts');
+      const res = await POST(visionRequest());
+      const body = await res.json();
+      assert.equal(res.status, 200);
+      assert.deepEqual(body.pieces.map((piece) => [piece.height, piece.doubts]), [[195, ['height']], [60, undefined]]);
+      assert.equal(state.fetchCalls.length, 1);
+    });
+  } finally {
+    restore();
   }
 });
 
@@ -783,7 +771,7 @@ test('a burst past the per-user rate limit is refused before it reaches the mode
         Number(denied.headers.get('Retry-After')) > 0,
         'a throttled caller must be told when it may come back'
       );
-      assert.equal(state.fetchCalls.length, 2 * VISION_RATE_LIMIT.limit, 'a read and its check each time: the refused request never reached a model');
+      assert.equal(state.fetchCalls.length, VISION_RATE_LIMIT.limit, 'the refused request never reached the model');
       assert.equal(rpcCallsNamed('consume_credit').length, VISION_RATE_LIMIT.limit, 'a refused request is not debited');
     });
   } finally {

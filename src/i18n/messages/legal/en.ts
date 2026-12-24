@@ -154,7 +154,7 @@ export const legalEn: LegalCatalog = {
           'We use providers that process data on our behalf, only to run the service:\n' +
           '- Supabase: database and authentication;\n' +
           '- our web host: serving the site and running the application;\n' +
-          '- OpenRouter, which passes your photos to the AI models that read them (currently Google Gemini) and check that reading (Meta Muse, on a host that does not keep the photos);\n' +
+          '- OpenRouter, which passes your photos to the AI model that reads them (currently Google Gemini);\n' +
           '- Google: signing in with a Google account, if you choose it;\n' +
           '- Creem: card payments, as authorized reseller;\n' +
           '- WhatsApp and YCloud, our WhatsApp provider, and our email service: conversations with our assistant and with support;\n' +

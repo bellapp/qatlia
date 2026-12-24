@@ -7,56 +7,31 @@ const { renderToStaticMarkup } = require('react-dom/server');
 const { loadTsModule } = require('./helpers/load-ts-module');
 const { loadComponentModule } = require('./helpers/render-component');
 
-// Owner, 24/12/2026: colour in yellow the values the model is not sure of, so that the
-// artisan checks them quickly on the paper. In doubt = a second, small model reads otherwise.
+// Owner, 24/12/2026: colour in yellow the values that may be wrong, so that the artisan checks
+// them quickly on the paper; not too many. In doubt = a size that may have lost its comma.
 
-const { doubtfulFields, lostCommaFields, toDoubts, withoutDoubts } = loadTsModule('src/lib/vision/doubts.ts');
+const { lostCommaFields, toDoubts, withoutDoubts } = loadTsModule('src/lib/vision/doubts.ts');
 const { planInputsKey } = loadTsModule('src/lib/plan-inputs.ts');
 const { OptimizeSchema } = loadTsModule('src/lib/cutting/optimize-schema.ts');
-const line = (height, width, quantity, edges) => ({ height, width, quantity, ...(edges ? { edges } : {}) });
+const line = (height, width) => ({ height, width });
 
-test('the fields the check reads otherwise are in doubt, the others are not', () => {
-  const read = [line(195, 120.5, 2), line(60, 40, 1), line(173.5, 30, 4, { left: true, right: true })];
-  const check = [line(19.5, 120.5, 2), line(60, 40, 1), line(73.5, 30, 8, { left: true })];
-  assert.deepEqual(doubtfulFields(read, check), [['height'], [], ['height', 'quantity', 'edges']]);
-});
-
-test('sizes are compared to the millimetre, as the atelier shows them', () => {
-  assert.deepEqual(doubtfulFields([line(35.3, 13, 4)], [line(35.33, 13, 4)]), [[]]);
-  assert.deepEqual(doubtfulFields([line(35.3, 13, 4)], [line(35.4, 13, 4)]), [['height']]);
-});
-
-test('which side an edge is on is not read from the sheet: only how many run along each measure', () => {
-  assert.deepEqual(doubtfulFields([line(50, 40, 1, { left: true })], [line(50, 40, 1, { right: true })]), [[]]);
-  assert.deepEqual(doubtfulFields([line(50, 40, 1, { left: true })], [line(50, 40, 1, { top: true })]), [['edges']]);
-});
-
-test('the check may read a sheet in two columns in another order', () => {
-  const read = [line(10, 20, 1), line(30, 40, 2), line(50, 60, 3)];
-  assert.deepEqual(doubtfulFields(read, [read[2], read[0], line(30, 45, 2)]), [[], ['width'], []]);
-});
-
-test('a line the check does not have, or an empty check, raises no doubt', () => {
-  assert.deepEqual(doubtfulFields([line(10, 20, 1), line(200, 90, 7, { left: true, top: true })], [line(10, 20, 1)]), [[], []]);
-  assert.deepEqual(doubtfulFields([line(10, 20, 1)], []), [[]]);
-  assert.deepEqual(doubtfulFields([], [line(10, 20, 1)]), []);
-});
-
-test('a size that may have lost its comma is in doubt, whatever the check reads', () => {
-  // Sheet 21: « 19:5 » read 195 by both models. 205 is there twice, 120 and 170 end in 0.
-  const read = [line(205, 33, 1), line(120, 30, 3), line(205, 7, 4), line(7, 170, 2), line(195, 120.5, 2), line(98.9, 30, 4)];
+test('a size that may have lost its comma is in doubt, the others are not', () => {
+  // The owner's sheet: « 19:5 » read 195. 205 is there twice, 120 and 170 end in 0.
+  const read = [line(205, 33), line(120, 30), line(205, 7), line(7, 170), line(195, 120.5), line(98.9, 30)];
   assert.deepEqual(lostCommaFields(read), [[], [], [], [], ['height'], []]);
-  assert.deepEqual(lostCommaFields([line(195, 60, 2), line(60, 40, 1)]), [[], []], 'no comma on this sheet: nothing says one was lost');
+  assert.deepEqual(lostCommaFields([line(60, 108), line(65.5, 49)]), [['width'], []]);
+  assert.deepEqual(lostCommaFields([line(195, 60), line(60, 40)]), [[], []], 'no comma on this sheet: nothing says one was lost');
   assert.deepEqual(lostCommaFields([]), []);
 });
 
-test('doubts from the network or a saved project are checked, and go once looked at', () => {
-  assert.deepEqual(toDoubts(['edges', 'height', 'height', 'x', 3]), ['height', 'edges']);
+test('doubts from the network or a kept draft are checked, and go once looked at', () => {
+  assert.deepEqual(toDoubts(['width', 'height', 'height', 'edges', 3]), ['height', 'width']);
   for (const none of [undefined, null, 'height', [], ['x'], {}]) assert.equal(toDoubts(none), undefined);
-  const piece = { id: 'a', doubts: ['height', 'edges'] };
-  assert.deepEqual(withoutDoubts(piece, ['height']), { id: 'a', doubts: ['edges'] });
+  const piece = { id: 'a', doubts: ['height', 'width'] };
+  assert.deepEqual(withoutDoubts(piece, ['height']), { id: 'a', doubts: ['width'] });
   assert.deepEqual(withoutDoubts(piece), { id: 'a' });
-  assert.equal(withoutDoubts(piece, ['width']), piece, 'nothing to change: the same piece');
+  const other = { id: 'b', doubts: ['height'] };
+  assert.equal(withoutDoubts(other, ['width']), other, 'nothing to change: the same piece');
 });
 
 test('a doubt changes neither the plan nor what makes it outdated', () => {
@@ -75,17 +50,17 @@ test('a project is saved without its doubts: the admin counts a job by its list'
 });
 
 for (const locale of ['fr', 'en', 'ar']) {
-  test(`${locale}: only the doubtful values are marked, with one line that says why`, () => {
+  test(`${locale}: only the doubtful sizes are marked, with one line that says why`, () => {
     const { PiecesManager } = loadComponentModule('src/components/PiecesManager.tsx', locale);
     const render = (pieces) => renderToStaticMarkup(React.createElement(PiecesManager, { pieces, onUpdatePieces: () => {}, defaultMaterial: 'mdf', displayUnit: 'cm' }));
     const pieces = [
-      { id: 'a', name: 'A', height: 195, width: 120.5, quantity: 2, doubts: ['height', 'edges'] },
-      { id: 'b', name: 'B', height: 50, width: 40, quantity: 1, doubts: ['quantity'] },
+      { id: 'a', name: 'A', height: 195, width: 120.5, quantity: 2, doubts: ['height'] },
+      { id: 'b', name: 'B', height: 50, width: 108, quantity: 1, doubts: ['width'] },
       { id: 'c', name: 'C', height: 70, width: 30, quantity: 1 },
     ];
     const html = render(pieces);
-    assert.deepEqual([...html.matchAll(/data-doubt="(\w+)"/g)].map((match) => match[1]), ['height', 'edges', 'quantity']);
-    assert.match(html, /data-testid="pieces-doubts"[\s\S]*?3/);
+    assert.deepEqual([...html.matchAll(/data-doubt="(\w+)"/g)].map((match) => match[1]), ['height', 'width']);
+    assert.match(html, /data-testid="pieces-doubts"[\s\S]*?2/);
     assert.doesNotMatch(html, /pieces\.doubts/, 'every text is translated');
     assert.doesNotMatch(render(pieces.map((piece) => withoutDoubts(piece))), /data-doubt|pieces-doubts/, 'nothing more on a list without a doubt');
   });
