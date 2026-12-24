@@ -612,6 +612,12 @@ export const ar: Catalog = {
       sheetMark: 'و{index}',
       sheetMarkTitle: 'مقروءة من الورقة {index}',
     },
+    photoStrips: {
+      hint: 'قارن كل قياس بخط يدك قبل القطع.',
+      show: 'إظهار الخط',
+      hide: 'إخفاء الخط',
+      openAria: 'عرض الصورة كاملة للقطعة {name}',
+    },
     edge: {
       left: 'يسار',
       right: 'يمين',

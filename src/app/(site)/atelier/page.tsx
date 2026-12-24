@@ -85,6 +85,7 @@ import {
 } from '@/lib/pending-work';
 import { QuotationDialog } from '@/components/QuotationDialog';
 import { ScanViewer, useScanViewer } from '@/components/ScanViewer';
+import { toPhotoBox } from '@/lib/vision/line-boxes';
 import { EmptyState } from '@/components/EmptyState';
 import { AccountMenu } from '@/components/AccountMenu';
 import { CREDIT_BADGE_TONES, useCreditLevel } from '@/components/useCreditLevel';
@@ -1640,7 +1641,9 @@ const commitPanelName = () => {
         void downscaleDataUrl(scanImage, 600, 0.7).then((thumb) => {
           if (thumb) setScanSheets(scanSheetsRef.current.map((s) => (s === sheet ? { ...s, thumb } : s)));
         });
-        const readPieces = (offset: number): Piece[] => data.pieces.map((p: { name?: string; width?: number | string; height?: number | string; quantity?: number | string; material?: string; color?: string; noHandle?: boolean }, i: number) => {
+        const readPieces = (offset: number): Piece[] => data.pieces.map((p: { name?: string; width?: number | string; height?: number | string; quantity?: number | string; material?: string; color?: string; noHandle?: boolean; photoBox?: unknown }, i: number) => {
+          // Where the line is on the photo: its writing shows next to the measures.
+          const photoBox = toPhotoBox(p.photoBox);
           // /api/vision always extracts and returns canonical centimetres
           // (see its prompt), so no magnitude-based mm heuristic is applied
           // here — a legitimate 600 cm bar must survive untouched. Only a
@@ -1667,6 +1670,7 @@ const commitPanelName = () => {
             // else is set (no grain), so the piece follows the panel: it is
             // fixed on a grained panel and free on a plain one.
             ...(p.noHandle === true ? { noHandle: true } : {}),
+            ...(photoBox ? { photoBox } : {}),
             color: getResolvedPieceColor({
               color: p.color,
               id: `ext_${Date.now()}_${i}`,
@@ -2408,6 +2412,8 @@ const commitPanelName = () => {
                 locatablePieceIds={locatable}
                 locatedPieceId={located}
                 onLocatePiece={locatePiece}
+                photos={scanSheets.map((sheet) => sheet.image ?? null)}
+                onOpenPhoto={openScanViewer}
               />
             </div>
 

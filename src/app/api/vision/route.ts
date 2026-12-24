@@ -229,7 +229,8 @@ export async function POST(req: Request) {
     // more reasoning read worse (read-cut-list.ts). Any failure means the
     // artisan got nothing, so nothing is debited.
     const readStarted = Date.now();
-    const readOptions = { easternDigits: true, reasoningEffort: 'low' as const };
+    // `lineBoxes`: where each line is, so the atelier shows the writing beside the measures.
+    const readOptions = { easternDigits: true, reasoningEffort: 'low' as const, lineBoxes: true };
     let read = await readCutList(imageBase64, readOptions);
     // Owner, 28/11/2026: the same photo read again usually gives its pieces.
     // One more try when the answer had none, only while it fits in the

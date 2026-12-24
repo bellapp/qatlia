@@ -672,6 +672,13 @@ export const fr = {
       sheetMark: 'F{index}',
       sheetMarkTitle: 'Lue sur la fiche {index}',
     },
+    // The handwritten line of each piece, cut out of the photo, under its measures.
+    photoStrips: {
+      hint: 'Comparez chaque mesure avec votre écriture avant de couper.',
+      show: "Afficher l'écriture",
+      hide: "Masquer l'écriture",
+      openAria: 'Voir la photo entière pour la pièce {name}',
+    },
     edge: {
       left: 'Gauche',
       right: 'Droite',

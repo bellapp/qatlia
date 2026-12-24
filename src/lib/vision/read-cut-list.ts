@@ -18,6 +18,7 @@ import { isCreditRefusal, reportCreditRefusal } from '@/lib/alerts/owner-alert';
 import { isPlaceholder } from '@/lib/billing/config';
 import { edgesFromCounts } from '@/lib/pieces/edge-marks';
 import type { EdgeBandingConfig } from '@/lib/cutting/binpacking';
+import { photoBoxes, type PhotoBox } from '@/lib/vision/line-boxes';
 
 export interface ReadPiece {
   name: string;
@@ -27,6 +28,8 @@ export interface ReadPiece {
   edges?: EdgeBandingConfig;
   /** The sheet's handle column was blank on this line: the piece takes no handle (a J panel's profile). */
   noHandle?: true;
+  /** Where the line is on the photo (`lineBoxes` only). */
+  photoBox?: PhotoBox;
 }
 
 export interface ReadSheet {
@@ -135,6 +138,16 @@ const PANEL_INSTRUCTION = `
 
 Format du panneau : si la fiche indique le format du panneau à découper (ex : "panneau 280x207", "plaque 244 x 122", "لوحة 280×207"), ajoute au même objet JSON un champ "sheet": { "height": 280, "width": 207 } en centimètres (convertis les millimètres), et ne compte JAMAIS cette ligne comme une pièce. Si la fiche n'indique aucun format de panneau, n'ajoute pas de champ "sheet".`;
 
+/**
+ * Appended for the site's scan: where each line is on the photo, so the atelier shows the writing next
+ * to the measures. Measured 24/12/2026 with gemini-3.8-flash on 19 customers' sheets, three times each:
+ * a usable frame for all 441 lines, 6 wrong sizes against 8 and 31 wrong edges against 27 (within what
+ * two runs of the same prompt differ by), $5.40 per 1000 photos against $4.11.
+ */
+export const LINE_BOX_INSTRUCTION = `
+
+Position : ajoute à la fin de chaque pièce "box_2d": [ymin, xmin, ymax, xmax], le cadre de sa ligne écrite sur la photo (cotes, quantité et traits compris), normalisé de 0 à 1000.`;
+
 type RawPiece = {
   name?: string;
   height?: number | string;
@@ -144,6 +157,7 @@ type RawPiece = {
   edgesWidth?: unknown;
   /** The handle column's mark: true when marked, false when blank. Absent without such a column. */
   handle?: unknown;
+  box_2d?: unknown;
 };
 
 function extractJson(text: string): { pieces?: RawPiece[]; sheet?: unknown } | null {
@@ -330,6 +344,8 @@ function answerDiag(
  * 7 s, against 20 s and more without. Measured 22/12/2026 on 19 customers'
  * sheets, twice each: « low » 268 right lines of 294, « medium » 249, for
  * less than half the price (scripts/compare-vision-models.js).
+ *
+ * `lineBoxes` (the site's scan only) also asks where each line is on the photo.
  */
 export async function readCutList(
   imageDataUrl: string,
@@ -339,6 +355,7 @@ export async function readCutList(
     timeoutMs?: number;
     diagnose?: boolean;
     reasoningEffort?: 'low' | 'medium' | 'high';
+    lineBoxes?: boolean;
   } = {},
 ): Promise<ReadResult> {
   const chosen = provider();
@@ -349,7 +366,8 @@ export async function readCutList(
   const readingRules = options.readPanel || options.easternDigits
     ? ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION + QUICK_FIVE_INSTRUCTION
     : '';
-  const systemPrompt = SYSTEM_PROMPT + readingRules + (options.readPanel ? PANEL_INSTRUCTION : '');
+  const systemPrompt = SYSTEM_PROMPT + readingRules + (options.readPanel ? PANEL_INSTRUCTION : '')
+    + (options.lineBoxes ? LINE_BOX_INSTRUCTION : '');
 
   const request: RequestInit = {
     method: 'POST',
@@ -425,10 +443,16 @@ export async function readCutList(
     return withDiag({ status: 'unreadable' }, { category, ...answerDiag(data, parsed) });
   }
 
+  const boxes = options.lineBoxes ? photoBoxes(parsed.pieces.map((p) => p.box_2d)) : [];
+  const pieces = parsed.pieces.map((p, i) => {
+    const photoBox = boxes[i];
+    return { ...normalizePiece(p), ...(photoBox ? { photoBox } : {}) };
+  });
+
   return withDiag(
     {
       status: 'ok',
-      pieces: applyHandleColumnGuard(parsed.pieces.map(normalizePiece)),
+      pieces: applyHandleColumnGuard(pieces),
       sheet: options.readPanel ? readSheet(parsed.sheet) : null,
     },
     answerDiag(data, parsed),

@@ -21,6 +21,8 @@ import {
   Waves,
   ClipboardPaste,
   FileUp,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { Piece, MaterialType, EdgeBandingConfig, MATERIAL_LIBRARY, EDGEBANDING_PRESETS } from '@/lib/cutting/binpacking';
 import { parsePieceRows, parsePiecesImport, type ParsePiecesImportResult } from '@/lib/pieces/import-parser';
@@ -33,6 +35,7 @@ import { parseDisplayInputToCanonical, formatDisplayValue, type DisplayUnit } fr
 import { useLocale } from '@/components/LocaleProvider';
 import QuarterTurnIcon from './QuarterTurnIcon';
 import { PieceRowMenu } from './PieceRowMenu';
+import { usePhotoStrips } from './usePhotoStrips';
 import { EDGE_SIDE_KEYS, edgeBandingLabelKey, materialLabelKey, type EdgeSide } from '@/i18n/domain';
 
 /**
@@ -338,7 +341,18 @@ interface PiecesManagerProps {
   locatedPieceId?: string | null;
   /** « Voir sur le plan » on a row: the atelier shows where its copies sit on the plan. */
   onLocatePiece?: (id: string) => void;
+  /**
+   * The photos read on this page, sheet by sheet (null: not in memory). Each
+   * piece read from one shows its own handwritten line under its measures.
+   */
+  photos?: readonly (string | null)[];
+  /** A tap on a handwritten line: the atelier opens that sheet's whole photo (index from 0). */
+  onOpenPhoto?: (index: number) => void;
 }
+
+const NO_PHOTOS: readonly (string | null)[] = [];
+/** « Masquer l'écriture », remembered on this device. */
+const STRIPS_HIDDEN_KEY = 'qatlia_photo_strips_hidden';
 
 type ActivePanel = 'quick-add' | 'import' | 'file' | 'template' | null;
 type FeedbackTone = 'success' | 'warning';
@@ -384,8 +398,28 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
   locatablePieceIds,
   locatedPieceId = null,
   onLocatePiece,
+  photos = NO_PHOTOS,
+  onOpenPhoto,
 }) => {
   const { t, tn } = useLocale();
+  const photoStrip = usePhotoStrips(pieces, photos);
+  const hasStrips = pieces.some((piece) => photoStrip(piece) !== null);
+  const [stripsHidden, setStripsHidden] = useState(false);
+  // Read after the first render: the server has no storage to read.
+  useEffect(() => {
+    try {
+      setStripsHidden(window.localStorage.getItem(STRIPS_HIDDEN_KEY) === '1');
+    } catch {}
+  }, []);
+  const toggleStrips = () => {
+    const hidden = !stripsHidden;
+    setStripsHidden(hidden);
+    try {
+      if (hidden) window.localStorage.setItem(STRIPS_HIDDEN_KEY, '1');
+      else window.localStorage.removeItem(STRIPS_HIDDEN_KEY);
+    } catch {}
+  };
+  const showStrips = hasStrips && !stripsHidden;
   /** The grain the plan applies to a piece (src/lib/cutting/binpacking.ts, effectivePieceGrain). */
   const shownGrain = (piece: Piece): 'none' | 'vertical' | 'horizontal' =>
     piece.grain === 'vertical' || piece.grain === 'horizontal' || piece.grain === 'none'
@@ -1179,6 +1213,22 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
         </div>
       )}
 
+      {hasStrips && (
+        <div data-testid="photo-strips-bar" className="flex items-center gap-2 mx-1 mb-2 px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/20">
+          <p className="flex-1 min-w-0 text-[11px] font-medium text-slate-700 dark:text-slate-200">{t('pieces.photoStrips.hint')}</p>
+          <button
+            type="button"
+            data-testid="photo-strips-toggle"
+            onClick={toggleStrips}
+            aria-expanded={!stripsHidden}
+            className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-studio-field hover:bg-studio-border text-xs font-bold text-slate-600 dark:text-slate-300 transition-colors"
+          >
+            {stripsHidden ? <Eye className="w-3.5 h-3.5" aria-hidden="true" /> : <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />}
+            {t(stripsHidden ? 'pieces.photoStrips.show' : 'pieces.photoStrips.hide')}
+          </button>
+        </div>
+      )}
+
       {/* Mobile reclaims 30px of horizontal budget over the sm+ layout — a
           narrower gutter and gap. The three grids (header, row, direct entry)
           take the SAME class from `piecesGridClass` so the columns stay
@@ -1217,7 +1267,8 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
         <div className={`${WIDE_SPAN} text-end pe-1`}><span className="sr-only">{t('pieces.columns.actions')}</span></div>
       </div>
 
-      <div ref={listRef} data-testid="pieces-list" className="max-h-[340px] overflow-y-auto scroll-smooth">
+      {/* Rows with their handwritten line are twice as tall: the list takes more room. */}
+      <div ref={listRef} data-testid="pieces-list" className={`${showStrips ? 'max-h-[560px]' : 'max-h-[340px]'} overflow-y-auto scroll-smooth`}>
         {filteredList.length === 0 ? (
           <div className="py-12 px-4 text-center space-y-2">
             <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
@@ -1232,6 +1283,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
               const isLocated = !!piece.id && piece.id === locatedPieceId;
               const canLocate = !!onLocatePiece && !!piece.id && !!locatablePieceIds?.has(piece.id);
               const displayName = piece.name || t('pieces.row.fallbackName', { index: index + 1 });
+              const strip = showStrips ? photoStrip(piece) : null;
               const edges = piece.edges || {};
               const matClass = MATERIAL_COLORS[(piece.material as string) || 'mdf'] || MATERIAL_COLORS.mdf;
               const rowColor = getResolvedPieceColor({
@@ -1501,6 +1553,20 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                       onRemove={() => handleRemove(piece.id || '')}
                     />
                   </div>
+
+                  {/* The artisan's own writing, whatever he changes above it. */}
+                  {strip && (
+                    <button
+                      type="button"
+                      data-testid="piece-photo-strip"
+                      onClick={() => onOpenPhoto?.((piece.scanIndex ?? 1) - 1)}
+                      aria-label={t('pieces.photoStrips.openAria', { name: displayName })}
+                      className="col-span-full mt-1 flex justify-center sm:justify-end rounded-md"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={strip} alt="" className="block h-14 max-w-full object-contain rounded-md border border-studio-border" />
+                    </button>
+                  )}
                 </div>
               );
             })}

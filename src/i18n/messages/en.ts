@@ -607,6 +607,12 @@ export const en: Catalog = {
       sheetMark: 'P{index}',
       sheetMarkTitle: 'Read from page {index}',
     },
+    photoStrips: {
+      hint: 'Check each size against your handwriting before cutting.',
+      show: 'Show handwriting',
+      hide: 'Hide handwriting',
+      openAria: 'See the whole photo for piece {name}',
+    },
     edge: {
       left: 'Left',
       right: 'Right',

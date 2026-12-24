@@ -10,7 +10,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 const FIXTURE = require('./fixtures/vision-request.json');
 const IMAGE = `data:image/png;base64,${'a'.repeat(64)}`;
 
-const { readCutList, classifyPhoto, classifyImage, parseCarcasses, CLASSIFY_PROMPT, ORIENTATION_INSTRUCTION, EASTERN_DIGITS_INSTRUCTION, QUICK_FIVE_INSTRUCTION } = loadTsModule('src/lib/vision/read-cut-list.ts');
+const { readCutList, classifyPhoto, classifyImage, parseCarcasses, CLASSIFY_PROMPT, ORIENTATION_INSTRUCTION, EASTERN_DIGITS_INSTRUCTION, QUICK_FIVE_INSTRUCTION, LINE_BOX_INSTRUCTION } = loadTsModule('src/lib/vision/read-cut-list.ts');
 
 async function read(modelAnswer, options, { env = { OPENROUTER_API_KEY: 'or_real' }, status = 200, rawBody, fetchImpl } = {}) {
   const bodies = [];
@@ -165,6 +165,26 @@ test('easternDigits adds the turned-photo, Eastern-digit and quick five rules af
   assert.equal('reasoning' in bodies[0], false);
   assert.equal(result.sheet, null, 'the panel is read for the bot only');
   assert.deepEqual(result.pieces, [{ name: '', height: 63.5, width: 28.5, quantity: 2 }]);
+});
+
+// 24/12/2026: the atelier shows each handwritten line next to its measures. The bot has no use for it.
+test('lineBoxes asks where each line is, after everything else, and gives the frame with its piece', async () => {
+  const pieces = [
+    { height: 19.5, width: 120.5, quantity: 2, box_2d: [400, 400, 450, 600] },
+    { height: 45, width: 120.5, quantity: 1 },
+  ];
+  const { result, bodies } = await read(answer({ pieces }), { easternDigits: true, lineBoxes: true });
+  assert.equal(
+    bodies[0].messages[0].content,
+    FIXTURE.system + ORIENTATION_INSTRUCTION + EASTERN_DIGITS_INSTRUCTION + QUICK_FIVE_INSTRUCTION + LINE_BOX_INSTRUCTION,
+  );
+  assert.deepEqual(result.pieces, [
+    { name: '', height: 19.5, width: 120.5, quantity: 2, photoBox: { top: 400, left: 400, bottom: 450, right: 600, turn: 0 } },
+    { name: '', height: 45, width: 120.5, quantity: 1 },
+  ]);
+  const without = await read(answer({ pieces }), { readPanel: true });
+  assert.doesNotMatch(without.bodies[0].messages[0].content, /box_2d/);
+  assert.equal(without.result.pieces.some((piece) => 'photoBox' in piece), false);
 });
 
 test('a bot read with no pieces stays unreadable, whatever else the model says', async () => {
