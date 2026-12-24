@@ -4,9 +4,10 @@
  *
  * The model cannot say it itself: asked for its doubts, it flagged none of its
  * 8 wrong sizes. A second, small model reads the same photo, and a value the
- * two read differently is doubtful. Measured on 19 customers' sheets
- * (scripts/compare-vision-models.js): 82 % of the wrong sizes and 60 % of the
- * wrong edges are seen, for about one good size in yellow per sheet.
+ * two read differently is doubtful, and so is a size that may have lost its
+ * comma. Measured on 19 customers' sheets (scripts/compare-vision-models.js),
+ * which have only 7 different wrong sizes: 88 % of the wrong sizes and 60 % of
+ * the wrong edges are seen, for 1.5 good sizes in yellow per sheet.
  *
  * Pure module: no React, no network.
  */
@@ -65,6 +66,21 @@ export function doubtfulFields(read: readonly ReadLine[], check: readonly ReadLi
     const differs = new Set(FIELD_OF_VALUE.filter((_, k) => line[k] !== theirs[j][k]));
     return DOUBT_FIELDS.filter((field) => differs.has(field));
   });
+}
+
+/**
+ * For each line of `read`, the sizes that may have lost their comma: « 19:5 »
+ * is read 195 or 198 by every affordable model, so no second read can tell
+ * (owner, 24/12/2026). On a sheet that has commas, a whole size from 100 up
+ * that does not end in 0 and is read only once is worth a look. Price: a good
+ * size in yellow about every two sheets.
+ */
+export function lostCommaFields(read: readonly ReadLine[]): DoubtField[][] {
+  const sizes = read.flatMap((line) => [line.height, line.width]);
+  const hasCommas = sizes.some((size) => !Number.isInteger(size));
+  const suspect = (size: number) =>
+    hasCommas && Number.isInteger(size) && size >= 100 && size % 10 !== 0 && sizes.filter((other) => other === size).length === 1;
+  return read.map((line) => (['height', 'width'] as const).filter((field) => suspect(line[field])));
 }
 
 /** The doubts of a piece from the network or a saved project, or undefined when it has none. */

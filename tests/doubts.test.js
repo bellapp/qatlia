@@ -10,7 +10,7 @@ const { loadComponentModule } = require('./helpers/render-component');
 // Owner, 24/12/2026: colour in yellow the values the model is not sure of, so that the
 // artisan checks them quickly on the paper. In doubt = a second, small model reads otherwise.
 
-const { doubtfulFields, toDoubts, withoutDoubts } = loadTsModule('src/lib/vision/doubts.ts');
+const { doubtfulFields, lostCommaFields, toDoubts, withoutDoubts } = loadTsModule('src/lib/vision/doubts.ts');
 const { planInputsKey } = loadTsModule('src/lib/plan-inputs.ts');
 const { OptimizeSchema } = loadTsModule('src/lib/cutting/optimize-schema.ts');
 const line = (height, width, quantity, edges) => ({ height, width, quantity, ...(edges ? { edges } : {}) });
@@ -40,6 +40,14 @@ test('a line the check does not have, or an empty check, raises no doubt', () =>
   assert.deepEqual(doubtfulFields([line(10, 20, 1), line(200, 90, 7, { left: true, top: true })], [line(10, 20, 1)]), [[], []]);
   assert.deepEqual(doubtfulFields([line(10, 20, 1)], []), [[]]);
   assert.deepEqual(doubtfulFields([], [line(10, 20, 1)]), []);
+});
+
+test('a size that may have lost its comma is in doubt, whatever the check reads', () => {
+  // Sheet 21: « 19:5 » read 195 by both models. 205 is there twice, 120 and 170 end in 0.
+  const read = [line(205, 33, 1), line(120, 30, 3), line(205, 7, 4), line(7, 170, 2), line(195, 120.5, 2), line(98.9, 30, 4)];
+  assert.deepEqual(lostCommaFields(read), [[], [], [], [], ['height'], []]);
+  assert.deepEqual(lostCommaFields([line(195, 60, 2), line(60, 40, 1)]), [[], []], 'no comma on this sheet: nothing says one was lost');
+  assert.deepEqual(lostCommaFields([]), []);
 });
 
 test('doubts from the network or a saved project are checked, and go once looked at', () => {

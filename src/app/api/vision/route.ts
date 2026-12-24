@@ -8,7 +8,7 @@ import { analysisPassSecret, issueAnalysisPass } from '@/lib/billing/analysis-pa
 import { claimScanRead, openScanGroup, requestedScanGroup, scanGroupHasRoom } from '@/lib/billing/scan-group';
 import { notePhotoList, pieceKeys } from '@/lib/billing/plan-list';
 import { createRateLimiter, VISION_RATE_LIMIT } from '@/lib/rate-limit';
-import { doubtfulFields } from '@/lib/vision/doubts';
+import { doubtfulFields, lostCommaFields, toDoubts } from '@/lib/vision/doubts';
 import { readCutList } from '@/lib/vision/read-cut-list';
 
 const MAX_IMAGE_DATA_URL_LENGTH = 8 * 1024 * 1024;
@@ -35,8 +35,8 @@ export const dynamic = 'force-dynamic';
 /** A read with no pieces is tried again only if it came back within this: two reads then fit in maxDuration. */
 const RETRY_UNREADABLE_WITHIN_MS = 25_000;
 
-/** The check runs during the read (5 s on average): past this the artisan no longer waits for it. */
-const CHECK_WITHIN_MS = 10_000;
+/** The check runs during the read: past this the artisan no longer waits for it. The first real one took 9.9 s (28 lines). */
+const CHECK_WITHIN_MS = 15_000;
 
 type AdminClient = SupabaseClient;
 
@@ -280,7 +280,9 @@ export async function POST(req: Request) {
     }
     const { pieces } = read;
     const { result: check, ms: checkMs } = await checking;
-    const doubts = check?.status === 'ok' ? doubtfulFields(pieces, check.pieces) : [];
+    const lostCommas = lostCommaFields(pieces);
+    const differences = check?.status === 'ok' ? doubtfulFields(pieces, check.pieces) : [];
+    const doubts = pieces.map((_, i) => toDoubts([...lostCommas[i], ...(differences[i] ?? [])]) ?? []);
     const shownPieces = pieces.map((piece, i) => (doubts[i]?.length ? { ...piece, doubts: doubts[i] } : piece));
     // A failed check looks like a sheet without a doubt on screen: this line tells them apart (http 0: too late).
     console.info('Vision check:', JSON.stringify({

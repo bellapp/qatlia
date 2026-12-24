@@ -597,17 +597,18 @@ test('a successful Vision analysis consumes exactly one credit and returns the r
   }
 });
 
-test('a value the check reads otherwise comes back in doubt, for the same single credit; a failed check changes nothing', async () => {
+test('a value the check reads otherwise comes back in doubt, for the same single credit; a failed check leaves the lost comma', async () => {
   const PIECES = [
     { name: '', height: 195, width: 120.5, quantity: 2 },
     { name: '', height: 60, width: 40, quantity: 1 },
   ];
   const checks = {
-    'reads 19.5': [upstreamOk([{ height: 19.5, width: 120.5, quantity: 2 }, PIECES[1]]), [['height'], undefined]],
-    'agrees': [upstreamOk(PIECES), [undefined, undefined]],
-    'refused': [async () => new Response('{"error":{"message":"No endpoints found"}}', { status: 404 }), [undefined, undefined]],
-    'out of reach': [async () => { throw new TypeError('fetch failed'); }, [undefined, undefined]],
-    'not a list': [async () => new Response('{"choices":[{"message":{"content":"?"}}]}', { status: 200 }), [undefined, undefined]],
+    // 195 may be a 19.5 that lost its comma: in doubt even when the check agrees or fails.
+    'reads 63': [upstreamOk([PIECES[0], { height: 63, width: 40, quantity: 1 }]), [['height'], ['height']]],
+    'agrees': [upstreamOk(PIECES), [['height'], undefined]],
+    'refused': [async () => new Response('{"error":{"message":"No endpoints found"}}', { status: 404 }), [['height'], undefined]],
+    'out of reach': [async () => { throw new TypeError('fetch failed'); }, [['height'], undefined]],
+    'not a list': [async () => new Response('{"choices":[{"message":{"content":"?"}}]}', { status: 200 }), [['height'], undefined]],
   };
   for (const [name, [check, doubts]] of Object.entries(checks)) {
     resetState();
