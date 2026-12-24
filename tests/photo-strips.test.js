@@ -11,6 +11,7 @@ const { renderToStaticMarkup } = require('react-dom/server');
 // Each piece shows its own handwritten line, cut out of the photo, under its measures.
 
 const { photoBoxes, toPhotoBox, stripArea } = loadTsModule('src/lib/vision/line-boxes.ts');
+const { downscaleDataUrl, isTurnedByTag } = loadTsModule('src/lib/image-downscale.ts');
 const { planInputsKey } = loadTsModule('src/lib/plan-inputs.ts');
 const { OptimizeSchema } = loadTsModule('src/lib/cutting/optimize-schema.ts');
 const turns = (raw) => photoBoxes(raw).map((box) => box && box.turn);
@@ -60,6 +61,37 @@ test('the frame changes neither the plan nor what makes it outdated', () => {
   const inputs = { sheets: [{ height: 280, width: 207, kerf: 0.3 }], options: {}, cutMode: '2d' };
   assert.equal(planInputsKey({ ...inputs, pieces: [withBox] }), planInputsKey({ ...inputs, pieces: [piece] }));
   assert.equal(OptimizeSchema.safeParse({ sheet: { height: 280, width: 207 }, pieces: [withBox] }).success, true);
+});
+
+/** The start of a JPEG, with an EXIF orientation when one is given, in either byte order. */
+function jpeg({ orientation, little = true, first = [] }) {
+  const u16 = (n) => (little ? [n & 255, n >> 8] : [n >> 8, n & 255]);
+  const u32 = (n) => (little ? [...u16(n), 0, 0] : [0, 0, ...u16(n)]);
+  const entry = (tag, value) => [...u16(tag), ...u16(3), ...u32(1), ...u16(value), 0, 0];
+  const tiff = [...Buffer.from(little ? 'II' : 'MM'), ...u16(42), ...u32(8), ...u16(2), ...entry(0x0100, 7), ...entry(0x0112, orientation), ...u32(0)];
+  const exif = orientation ? [0xff, 0xe1, 0, tiff.length + 8, ...Buffer.from('Exif\0\0'), ...tiff] : [];
+  return `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, ...first, ...exif, 0xff, 0xda, 0, 2, 1, 2, 3]).toString('base64')}`;
+}
+
+test('a small photo turned by its tag is drawn again before the read, any other is sent as it is', async () => {
+  const jfif = [0xff, 0xe0, 0, 4, 1, 1];
+  for (const little of [true, false]) {
+    assert.equal(isTurnedByTag(jpeg({ orientation: 6, little })), true);
+    assert.equal(isTurnedByTag(jpeg({ orientation: 8, little, first: jfif })), true);
+    assert.equal(isTurnedByTag(jpeg({ orientation: 1, little })), false);
+  }
+  assert.equal(isTurnedByTag(jpeg({})), false);
+  for (const bad of ['', 'data:image/jpeg;base64,', 'data:image/jpeg;base64,/9j/', 'data:image/jpeg;base64,***']) assert.equal(isTurnedByTag(bad), false);
+
+  const before = { Image: globalThis.Image, document: globalThis.document };
+  globalThis.Image = class { width = 900; height = 1200; set src(_) { queueMicrotask(() => this.onload()); } };
+  globalThis.document = { createElement: () => ({ getContext: () => ({ drawImage() {} }), toDataURL: () => 'drawn again' }) };
+  try {
+    assert.equal(await downscaleDataUrl(jpeg({ orientation: 6 }), 1600, 0.8), 'drawn again');
+    assert.equal(await downscaleDataUrl(jpeg({ orientation: 1 }), 1600, 0.8), jpeg({ orientation: 1 }));
+  } finally {
+    Object.assign(globalThis, before);
+  }
 });
 
 const PIECES = [
