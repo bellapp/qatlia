@@ -48,6 +48,7 @@ const ENV = {
 async function scan(modelContent) {
   state.user = { id: UUID, email: 'artisan@example.ma' };
   state.fetchBodies = [];
+  state.checkBodies = [];
   const savedEnv = {};
   for (const key of [...Object.keys(ENV), 'OPENAI_API_KEY', 'NODE_ENV']) savedEnv[key] = process.env[key];
   Object.assign(process.env, ENV);
@@ -57,8 +58,11 @@ async function scan(modelContent) {
   // An array gives one answer per model call, in order (the retry tests).
   const answers = Array.isArray(modelContent) ? [...modelContent] : null;
   globalThis.fetch = async (_url, init) => {
-    state.fetchBodies.push(JSON.parse(init.body));
-    const content = answers ? answers.shift() : modelContent;
+    const body = JSON.parse(init.body);
+    // The check by the small model (src/lib/vision/doubts.ts) is not one of the reads counted here.
+    const isCheck = body.model === 'meta/muse-ember-1.1';
+    state[isCheck ? 'checkBodies' : 'fetchBodies'].push(body);
+    const content = isCheck ? '{"pieces": []}' : answers ? answers.shift() : modelContent;
     return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
@@ -244,6 +248,7 @@ test('a read with no pieces is tried once more, and the second answer counts', a
 test('two reads with no pieces: one retry only, then the error', async () => {
   const { status, body } = await scan([JSON.stringify({ pieces: [] }), 'pas du JSON', JSON.stringify({ pieces: [] })]);
   assert.equal(state.fetchBodies.length, 2);
+  assert.equal(state.checkBodies.length, 1, 'the check is not repeated with the retry');
   assert.equal(status, 422);
   assert.equal(body.error, 'AI_PARSE_ERROR');
 });

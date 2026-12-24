@@ -196,7 +196,7 @@ test('the desktop grid gives the quantity a fixed narrow track, shared by header
   assert.equal(desktopTracks('lg')[0], '24px');
   assert.equal(desktopTracks('lg')[3], '28px');
   // The quantity input fits the track.
-  assert.match(source, /className="w-6 sm:w-7 h-6 text-center bg-brand-400/);
+  assert.match(source, /className=\{`w-6 sm:w-7 h-6 text-center \$\{doubtful\('quantity'\) \? DOUBT_MARK : 'bg-brand-400/);
 
   // No 12-track desktop grid, no 3-track span: the cells are one track of the template.
   assert.doesNotMatch(source, /sm:grid-cols-12/);

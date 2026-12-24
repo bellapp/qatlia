@@ -13,6 +13,7 @@ import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
 import { clipToProfileZone, handleHalfProfiles, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleProfiles, type HandleSide } from '@/lib/cutting/handle-panel';
 import { HALF_CUTS, halfPanelPrice, halfPanelSize, isHalfCut, type HalfCut } from '@/lib/cutting/half-panel';
 import { stockRowPrice } from '@/lib/cutting/stock-rows';
+import type { DoubtField } from '@/lib/vision/doubts';
 
 // Single source of truth for supported material types, shared by the API
 // schema (enum validation) and the material library below, so neither can
@@ -170,6 +171,8 @@ export interface Piece {
   grain?: 'none' | 'vertical' | 'horizontal';
   /** The cut-list sheet (from 1) this piece was read from; absent for a piece added by hand. */
   scanIndex?: number;
+  /** Read from a photo, and not yet checked by the artisan: shown in yellow (src/lib/vision/doubts.ts). Never read by the calculation. */
+  doubts?: DoubtField[];
   /**
    * On a handle panel (`Sheet.hasHandleProfile`): this piece takes no handle, so
    * it stays out of both profiles. Absent or false: it lies against one, as before.

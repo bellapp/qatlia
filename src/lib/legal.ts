@@ -34,7 +34,7 @@ export const LEGAL_ROUTES: Record<LegalDoc, string> = {
 };
 
 /** Shown as « Dernière mise à jour ». Bump it with every change of substance. */
-export const LEGAL_UPDATED_AT = '2026-12-13';
+export const LEGAL_UPDATED_AT = '2026-12-24';
 
 /**
  * Days after a payment during which its unused credits can be refunded. Seven

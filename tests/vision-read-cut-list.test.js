@@ -48,6 +48,22 @@ test('default options send the prompt and the settings the site sent before', as
   assert.deepEqual(body.response_format, FIXTURE.response_format);
 });
 
+test('the check asks the small model the same thing, on a host that keeps nothing, and never without OpenRouter', async () => {
+  const pieces = answer({ pieces: [{ height: 1, width: 1, quantity: 1 }] });
+  const options = { easternDigits: true, reasoningEffort: 'low' };
+  const env = { OPENROUTER_API_KEY: 'or_real', OPENROUTER_MODEL: 'google/gemini-3.8-flash' };
+  const [first] = (await read(pieces, options, { env })).bodies;
+  const [check] = (await read(pieces, { ...options, check: true }, { env })).bodies;
+  assert.equal(check.model, 'meta/muse-ember-1.1');
+  assert.deepEqual(check.provider, { zdr: true });
+  assert.equal(first.model, 'google/gemini-3.8-flash');
+  assert.equal(first.provider, undefined);
+  assert.deepEqual(check.messages, first.messages);
+
+  const openai = await read(pieces, { check: true }, { env: { OPENAI_API_KEY: 'sk-real' } });
+  assert.deepEqual([openai.result.status, openai.bodies.length], ['unavailable', 0]);
+});
+
 // Measured 23/12/2026 on 19 customers' sheets, three times each: the finer image
 // halves the wrong edges (46 -> 22). `original` is OpenRouter's own value.
 test('a photo is asked in its finest detail on OpenRouter, for the site and the bot; OpenAI gets no detail', async () => {

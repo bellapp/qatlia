@@ -280,6 +280,13 @@ function provider(): { endpoint: string; model: string; headers: Record<string, 
 }
 
 /**
+ * Reads the photo a second time, for its disagreements with the first read (doubts.ts). Of five small
+ * models measured on 24/12/2026 on 19 customers' sheets, the one that saw most wrong sizes (82 %) and
+ * edges (60 %) for few false alarms; about $0.6 per 1000 photos, 4 s on average, 8 s at most.
+ */
+export const CHECK_MODEL = 'meta/muse-ember-1.1';
+
+/**
  * The sheet for the model: a photo as an image, a PDF (the bot only) as a file.
  *
  * `finest` (OpenRouter only, `original` is its own value) gives the model twice the image tokens, to
@@ -339,11 +346,15 @@ export async function readCutList(
     timeoutMs?: number;
     diagnose?: boolean;
     reasoningEffort?: 'low' | 'medium' | 'high';
+    /** The second read, by CHECK_MODEL, only to find the doubtful values (doubts.ts). OpenRouter only. */
+    check?: boolean;
   } = {},
 ): Promise<ReadResult> {
   const chosen = provider();
   if (!chosen) return { status: 'unavailable' };
-  const { endpoint, model } = chosen;
+  const { endpoint } = chosen;
+  if (options.check && !endpoint.includes('openrouter')) return { status: 'unavailable' };
+  const model = options.check ? CHECK_MODEL : chosen.model;
   // A Gulf ad (12/12/2026) sends visitors to /ar: their sheets are often in ٠-٩,
   // the count column on the left. The site's scan gets the bot's reading rules.
   const readingRules = options.readPanel || options.easternDigits
@@ -356,6 +367,8 @@ export async function readCutList(
     headers: chosen.headers,
     body: JSON.stringify({
       model,
+      // The customer's photo only goes to a host that keeps nothing of it.
+      ...(options.check ? { provider: { zdr: true } } : {}),
       // Large cut lists (30+ rows) need room: each row is ~50 output tokens,
       // and vision models may spend hidden reasoning tokens first. 8000
       // covers a full A4 cut list without the truncation that used to yield
@@ -399,8 +412,12 @@ export async function readCutList(
 
   if (!res.ok) {
     const errText = await res.text();
-    console.error('Vision API error:', errText);
-    return withDiag(await refusal(res.status, errText, 'lecture des fiches'), { category: 'http', httpStatus: res.status });
+    console.error(options.check ? 'Vision check API error:' : 'Vision API error:', errText);
+    // The first read, on the same key, tells the owner when the credit runs out: once is enough.
+    const refused = options.check
+      ? { status: 'error' as const, rateLimited: false, httpStatus: res.status }
+      : await refusal(res.status, errText, 'lecture des fiches');
+    return withDiag(refused, { category: 'http', httpStatus: res.status });
   }
 
   // The headers can come long before the body: the deadline may fall here too.

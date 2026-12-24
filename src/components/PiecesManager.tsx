@@ -29,6 +29,7 @@ import { piecesListCsv } from '@/lib/pieces/export-csv';
 import { createFurnitureTemplatePieces, FURNITURE_TEMPLATES, type TemplateName } from '@/lib/pieces/templates';
 import { ensureUniquePieceId, getResolvedPieceColor } from '@/lib/pieces/catalog';
 import { nextHandleState, pieceHandleState } from '@/lib/pieces/handle-state';
+import { withoutDoubts, type DoubtField } from '@/lib/vision/doubts';
 import { parseDisplayInputToCanonical, formatDisplayValue, type DisplayUnit } from '@/lib/units';
 import { useLocale } from '@/components/LocaleProvider';
 import QuarterTurnIcon from './QuarterTurnIcon';
@@ -120,6 +121,15 @@ const DIMENSIONS_FONT: Record<DisplayUnit, string> = {
 const NAME_SPAN = 'col-span-2 min-[360px]:col-span-1';
 const WIDE_SPAN = 'col-span-4 min-[360px]:col-span-1';
 
+/** A value to check on the paper: yellow, apart from the orange of the brand and of the quantity, in both themes. */
+const DOUBT_MARK = 'bg-yellow-300 text-slate-950 rounded ring-1 ring-yellow-500';
+
+/** The two figures of a row. */
+const dimensionClass = (doubtful: boolean) =>
+  `flex-1 min-w-0 max-w-[4.5rem] text-end font-bold outline-none border-b border-dashed border-transparent hover:border-brand-400 focus:border-brand-400 px-0 py-0.5 tabular-nums cursor-text transition-colors ${
+    doubtful ? DOUBT_MARK : 'bg-transparent text-slate-900 dark:text-white focus:bg-studio-field focus:rounded'
+  }`;
+
 const EDGE_SIDES: readonly EdgeSide[] = ['left', 'right', 'top', 'bottom'];
 
 /** Amber stroke color for active edges, matching the brand accent used elsewhere for edge state. */
@@ -148,10 +158,15 @@ function EdgePickerButton({
   name,
   edges,
   onToggle,
+  doubtful = false,
+  onOpen,
 }: {
   name: string;
   edges: EdgeBandingConfig;
   onToggle: (side: EdgeSide) => void;
+  /** In yellow: to check on the paper. */
+  doubtful?: boolean;
+  onOpen?: () => void;
 }) {
   const { t, dir } = useLocale();
   const [open, setOpen] = useState(false);
@@ -212,6 +227,8 @@ function EdgePickerButton({
   }, [open]);
 
   const activeCount = EDGE_SIDES.filter((side) => edges[side]).length;
+  // Orange lines do not show on the yellow of a value to check.
+  const stroke = doubtful ? '#020617' : EDGE_ACTIVE_STROKE;
 
   const zoneClass = (active: boolean) =>
     `absolute rounded-sm transition-colors ${active ? 'bg-brand-400' : 'bg-transparent hover:bg-studio-border'}`;
@@ -222,11 +239,16 @@ function EdgePickerButton({
         ref={triggerRef}
         type="button"
         data-testid="edge-picker-btn"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => {
+          if (!open) onOpen?.();
+          setOpen(!open);
+        }}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={t('pieces.edge.pickerAria', { name, count: activeCount })}
-        className="w-[18px] h-[18px] sm:w-6 sm:h-6 flex items-center justify-center rounded hover:bg-studio-border transition-colors"
+        aria-label={`${t('pieces.edge.pickerAria', { name, count: activeCount })}${doubtful ? `. ${t('pieces.doubts.mark')}` : ''}`}
+        title={doubtful ? t('pieces.doubts.mark') : undefined}
+        data-doubt={doubtful ? 'edges' : undefined}
+        className={`w-[18px] h-[18px] sm:w-6 sm:h-6 flex items-center justify-center transition-colors ${doubtful ? DOUBT_MARK : 'rounded hover:bg-studio-border'}`}
       >
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
           <rect
@@ -240,10 +262,10 @@ function EdgePickerButton({
             strokeDasharray="2 2"
             className="text-slate-400 dark:text-slate-500"
           />
-          {edges.top && <line x1="3" y1="3" x2="17" y2="3" stroke={EDGE_ACTIVE_STROKE} strokeWidth="2.5" strokeLinecap="round" />}
-          {edges.right && <line x1="17" y1="3" x2="17" y2="17" stroke={EDGE_ACTIVE_STROKE} strokeWidth="2.5" strokeLinecap="round" />}
-          {edges.bottom && <line x1="3" y1="17" x2="17" y2="17" stroke={EDGE_ACTIVE_STROKE} strokeWidth="2.5" strokeLinecap="round" />}
-          {edges.left && <line x1="3" y1="3" x2="3" y2="17" stroke={EDGE_ACTIVE_STROKE} strokeWidth="2.5" strokeLinecap="round" />}
+          {edges.top && <line x1="3" y1="3" x2="17" y2="3" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" />}
+          {edges.right && <line x1="17" y1="3" x2="17" y2="17" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" />}
+          {edges.bottom && <line x1="3" y1="17" x2="17" y2="17" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" />}
+          {edges.left && <line x1="3" y1="3" x2="3" y2="17" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" />}
         </svg>
       </button>
 
@@ -673,6 +695,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
       // canonical cm domain by the caller (via `parseDisplayInputToCanonical`,
       // see the H/L inputs below) — this function never guesses a unit from
       // magnitude, it only ever stores what it's given.
+      // A value being corrected stays yellow until its field is left (`checked`).
       const nextPiece = { ...piece, [field]: value } as Piece;
       if (field !== 'color') {
         nextPiece.color = getResolvedPieceColor({
@@ -690,6 +713,18 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
     onUpdatePieces(updated);
   };
 
+  const doubtCount = pieces.reduce((sum, piece) => sum + (piece.doubts?.length ?? 0), 0);
+
+  /** The artisan has looked at these values, corrected or not: no longer yellow. Without a piece, all of them. */
+  const checked = (id?: string, field?: DoubtField) => {
+    const updated = pieces.map((piece) => (id === undefined || piece.id === id ? withoutDoubts(piece, field && [field]) : piece));
+    if (updated.some((piece, index) => piece !== pieces[index])) onUpdatePieces(updated);
+  };
+
+  /** The two sizes change places, and so do their doubts. */
+  const swappedDoubts = (piece: Piece): Pick<Piece, 'doubts'> =>
+    piece.doubts ? { doubts: piece.doubts.map((field) => (field === 'height' ? 'width' : field === 'width' ? 'height' : field)) } : {};
+
   /** Swaps height and width for one piece. Also locks the piece's orientation
    *  (per-piece grain lock): the packer may rotate a rotatable piece back to
    *  its fitter orientation, which made the swap look ignored. Swapping
@@ -697,7 +732,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
   const handleSwapDimensions = (id: string) => {
     const updated = pieces.map((piece, index) => {
       if (piece.id !== id) return piece;
-      const nextPiece = { ...piece, height: piece.width, width: piece.height, grainDirection: true } as Piece;
+      const nextPiece = { ...piece, ...swappedDoubts(piece), height: piece.width, width: piece.height, grainDirection: true } as Piece;
       nextPiece.color = getResolvedPieceColor({
         color: nextPiece.color,
         id: nextPiece.id,
@@ -719,7 +754,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
     const hasSelection = selectedIds.size > 0;
     const updated = pieces.map((piece, index) => {
       if (hasSelection && !selectedIds.has(piece.id || '')) return piece;
-      const nextPiece = { ...piece, height: piece.width, width: piece.height, grainDirection: true } as Piece;
+      const nextPiece = { ...piece, ...swappedDoubts(piece), height: piece.width, width: piece.height, grainDirection: true } as Piece;
       nextPiece.color = getResolvedPieceColor({
         color: nextPiece.color,
         id: nextPiece.id,
@@ -1179,6 +1214,21 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
         </div>
       )}
 
+      {doubtCount > 0 && (
+        <div data-testid="pieces-doubts" className="flex items-center gap-2 px-2 sm:px-3 pb-2 text-[11px] font-medium text-slate-700 dark:text-slate-200">
+          <span className="shrink-0 w-3 h-3 rounded-sm bg-yellow-300 ring-1 ring-yellow-500" aria-hidden="true" />
+          <p className="flex-1 min-w-0">{tn('pieces.doubts.count', doubtCount)}</p>
+          <button
+            type="button"
+            data-testid="pieces-doubts-done"
+            onClick={() => checked()}
+            className="shrink-0 px-2 py-1 rounded-lg border border-studio-border font-semibold hover:bg-studio-field transition-colors"
+          >
+            {t('pieces.doubts.done')}
+          </button>
+        </div>
+      )}
+
       {/* Mobile reclaims 30px of horizontal budget over the sm+ layout — a
           narrower gutter and gap. The three grids (header, row, direct entry)
           take the SAME class from `piecesGridClass` so the columns stay
@@ -1233,6 +1283,8 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
               const canLocate = !!onLocatePiece && !!piece.id && !!locatablePieceIds?.has(piece.id);
               const displayName = piece.name || t('pieces.row.fallbackName', { index: index + 1 });
               const edges = piece.edges || {};
+              const doubtful = (field: DoubtField) => !!piece.doubts?.includes(field);
+              const doubtTitle = (field: DoubtField) => (doubtful(field) ? t('pieces.doubts.mark') : undefined);
               const matClass = MATERIAL_COLORS[(piece.material as string) || 'mdf'] || MATERIAL_COLORS.mdf;
               const rowColor = getResolvedPieceColor({
                 color: piece.color,
@@ -1343,8 +1395,13 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         if (canonical === null || canonical <= 0) return;
                         handleUpdate(piece.id || '', 'height', canonical);
                       }}
-                      onBlur={() => clearDraft(piece.id || '', 'height')}
-                      className="flex-1 min-w-0 max-w-[4.5rem] text-end bg-transparent text-slate-900 dark:text-white font-bold outline-none border-b border-dashed border-transparent hover:border-brand-400 focus:border-brand-400 focus:bg-studio-field focus:rounded px-0 py-0.5 tabular-nums cursor-text transition-colors"
+                      onBlur={() => {
+                        clearDraft(piece.id || '', 'height');
+                        checked(piece.id, 'height');
+                      }}
+                      data-doubt={doubtful('height') ? 'height' : undefined}
+                      title={doubtTitle('height')}
+                      className={dimensionClass(doubtful('height'))}
                       aria-label={t('pieces.row.heightAria', { unit: displayUnit })}
                     />
                     <span className="text-slate-400 dark:text-slate-500 shrink-0">×</span>
@@ -1358,8 +1415,13 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         if (canonical === null || canonical <= 0) return;
                         handleUpdate(piece.id || '', 'width', canonical);
                       }}
-                      onBlur={() => clearDraft(piece.id || '', 'width')}
-                      className="flex-1 min-w-0 max-w-[4.5rem] text-end bg-transparent text-slate-900 dark:text-white font-bold outline-none border-b border-dashed border-transparent hover:border-brand-400 focus:border-brand-400 focus:bg-studio-field focus:rounded px-0 py-0.5 tabular-nums cursor-text transition-colors"
+                      onBlur={() => {
+                        clearDraft(piece.id || '', 'width');
+                        checked(piece.id, 'width');
+                      }}
+                      data-doubt={doubtful('width') ? 'width' : undefined}
+                      title={doubtTitle('width')}
+                      className={dimensionClass(doubtful('width'))}
                       aria-label={t('pieces.row.widthAria', { unit: displayUnit })}
                     />
                   </div>
@@ -1381,8 +1443,13 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         if (!Number.isFinite(parsed) || parsed < 1) return;
                         handleUpdate(piece.id || '', 'quantity', parsed);
                       }}
-                      onBlur={() => clearDraft(piece.id || '', 'quantity')}
-                      className="w-6 sm:w-7 h-6 text-center bg-brand-400 rounded text-slate-900 font-mono font-bold text-[11px] leading-none outline-none border border-transparent focus:border-brand-600 focus:ring-1 focus:ring-brand-500/40 tabular-nums appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                      onBlur={() => {
+                        clearDraft(piece.id || '', 'quantity');
+                        checked(piece.id, 'quantity');
+                      }}
+                      data-doubt={doubtful('quantity') ? 'quantity' : undefined}
+                      title={doubtTitle('quantity')}
+                      className={`w-6 sm:w-7 h-6 text-center ${doubtful('quantity') ? DOUBT_MARK : 'bg-brand-400 rounded text-slate-900 focus:ring-1 focus:ring-brand-500/40'} font-mono font-bold text-[11px] leading-none outline-none border border-transparent focus:border-brand-600 tabular-nums appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
                       aria-label={t('pieces.row.quantityAria')}
                     />
                   </div>
@@ -1392,6 +1459,8 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                       name={piece.name || t('pieces.row.fallbackName', { index: index + 1 })}
                       edges={edges}
                       onToggle={(side) => handleToggleEdge(piece.id || '', side)}
+                      doubtful={doubtful('edges')}
+                      onOpen={() => checked(piece.id, 'edges')}
                     />
                   </div>
 

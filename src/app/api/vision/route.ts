@@ -8,6 +8,7 @@ import { analysisPassSecret, issueAnalysisPass } from '@/lib/billing/analysis-pa
 import { claimScanRead, openScanGroup, requestedScanGroup, scanGroupHasRoom } from '@/lib/billing/scan-group';
 import { notePhotoList, pieceKeys } from '@/lib/billing/plan-list';
 import { createRateLimiter, VISION_RATE_LIMIT } from '@/lib/rate-limit';
+import { doubtfulFields } from '@/lib/vision/doubts';
 import { readCutList } from '@/lib/vision/read-cut-list';
 
 const MAX_IMAGE_DATA_URL_LENGTH = 8 * 1024 * 1024;
@@ -33,6 +34,9 @@ export const dynamic = 'force-dynamic';
 
 /** A read with no pieces is tried again only if it came back within this: two reads then fit in maxDuration. */
 const RETRY_UNREADABLE_WITHIN_MS = 25_000;
+
+/** The check runs during the read (5 s on average): past this the artisan no longer waits for it. */
+const CHECK_WITHIN_MS = 10_000;
 
 type AdminClient = SupabaseClient;
 
@@ -230,6 +234,10 @@ export async function POST(req: Request) {
     // artisan got nothing, so nothing is debited.
     const readStarted = Date.now();
     const readOptions = { easternDigits: true, reasoningEffort: 'low' as const };
+    // Alongside it, a small model reads the same photo: the values it reads
+    // otherwise are shown in yellow (src/lib/vision/doubts.ts). Only a help:
+    // late or failed, the pieces come without yellow.
+    const checking = readCutList(imageBase64, { ...readOptions, check: true, timeoutMs: CHECK_WITHIN_MS }).catch(() => null);
     let read = await readCutList(imageBase64, readOptions);
     // Owner, 28/11/2026: the same photo read again usually gives its pieces.
     // One more try when the answer had none, only while it fits in the
@@ -269,6 +277,10 @@ export async function POST(req: Request) {
       );
     }
     const { pieces } = read;
+    const check = await checking;
+    const doubts = check?.status === 'ok' ? doubtfulFields(pieces, check.pieces) : [];
+    const shownPieces = pieces.map((piece, i) => (doubts[i]?.length ? { ...piece, doubts: doubts[i] } : piece));
+    console.info('Vision check:', JSON.stringify({ status: check?.status ?? 'failed', lines: pieces.length, doubts: doubts.flat().length }));
 
     // A covered read counts in its group and costs nothing. One conditional
     // update decides, so two photos racing for the last place cannot both win:
@@ -281,7 +293,7 @@ export async function POST(req: Request) {
         return NextResponse.json({
           success: true,
           extractionId: 'ext_' + Date.now(),
-          pieces,
+          pieces: shownPieces,
           creditsCharged: 0,
           scanGroup: coveredGroup,
           scansLeft: Math.max(0, MAX_SCANS_PER_ANALYSIS - readsUsed),
@@ -330,7 +342,7 @@ export async function POST(req: Request) {
       success: true,
       extractionId: 'ext_' + Date.now(),
       ...(analysisPass ? { analysisPass } : {}),
-      pieces,
+      pieces: shownPieces,
       creditsCharged: VISION_CREDIT_COST,
       ...(outcome.balance !== null ? { creditsRemaining: outcome.balance } : {}),
       ...(openedGroup ? { scanGroup: openedGroup, scansLeft: MAX_SCANS_PER_ANALYSIS - 1 } : {}),
