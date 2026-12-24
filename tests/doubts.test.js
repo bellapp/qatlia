@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const { loadTsModule } = require('./helpers/load-ts-module');
@@ -55,6 +57,13 @@ test('a doubt changes neither the plan nor what makes it outdated', () => {
   const doubtful = { ...piece, doubts: ['height'] };
   assert.equal(planInputsKey({ ...inputs, pieces: [doubtful] }), planInputsKey({ ...inputs, pieces: [piece] }));
   assert.equal(OptimizeSchema.safeParse({ sheet: { height: 280, width: 207 }, pieces: [doubtful] }).success, true);
+});
+
+test('a project is saved without its doubts: the admin counts a job by its list', () => {
+  const source = fs.readFileSync(path.resolve('src/app/(site)/atelier/page.tsx'), 'utf8');
+  const start = source.indexOf('const persistProject = async (');
+  assert.ok(start > 0);
+  assert.match(source.slice(start, source.indexOf('\n  };', start)), /pieces: pieces\.map\(\(piece\) => withoutDoubts\(piece\)\)/);
 });
 
 for (const locale of ['fr', 'en', 'ar']) {

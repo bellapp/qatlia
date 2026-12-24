@@ -237,7 +237,9 @@ export async function POST(req: Request) {
     // Alongside it, a small model reads the same photo: the values it reads
     // otherwise are shown in yellow (src/lib/vision/doubts.ts). Only a help:
     // late or failed, the pieces come without yellow.
-    const checking = readCutList(imageBase64, { ...readOptions, check: true, timeoutMs: CHECK_WITHIN_MS }).catch(() => null);
+    const checking = readCutList(imageBase64, { ...readOptions, check: true, timeoutMs: CHECK_WITHIN_MS })
+      .catch(() => null)
+      .then((result) => ({ result, ms: Date.now() - readStarted }));
     let read = await readCutList(imageBase64, readOptions);
     // Owner, 28/11/2026: the same photo read again usually gives its pieces.
     // One more try when the answer had none, only while it fits in the
@@ -277,10 +279,17 @@ export async function POST(req: Request) {
       );
     }
     const { pieces } = read;
-    const check = await checking;
+    const { result: check, ms: checkMs } = await checking;
     const doubts = check?.status === 'ok' ? doubtfulFields(pieces, check.pieces) : [];
     const shownPieces = pieces.map((piece, i) => (doubts[i]?.length ? { ...piece, doubts: doubts[i] } : piece));
-    console.info('Vision check:', JSON.stringify({ status: check?.status ?? 'failed', lines: pieces.length, doubts: doubts.flat().length }));
+    // A failed check looks like a sheet without a doubt on screen: this line tells them apart (http 0: too late).
+    console.info('Vision check:', JSON.stringify({
+      status: check?.status ?? 'failed',
+      ...(check?.status === 'error' ? { http: check.httpStatus } : {}),
+      ms: checkMs,
+      lines: pieces.length,
+      doubts: doubts.flat().length,
+    }));
 
     // A covered read counts in its group and costs nothing. One conditional
     // update decides, so two photos racing for the last place cannot both win:

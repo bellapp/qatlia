@@ -130,7 +130,7 @@ import {
 } from '@/lib/atelier-draft';
 import { pickRestorableResult, readRestoredProjectDate, restoredOptions, restoredPlanKey } from '@/lib/projects/restore';
 import { downscaleDataUrl } from '@/lib/image-downscale';
-import { toDoubts } from '@/lib/vision/doubts';
+import { toDoubts, withoutDoubts } from '@/lib/vision/doubts';
 import { createScanKeeper, saveProjectToCloud, settledWithin, type ScanKeeper } from '@/lib/projects/scan-upload';
 import { MAX_SCAN_SHEETS, appendSheetPieces, fitThumb, readScanSheets, removeScanSheet, thumbBudgetFor, type ScanSheet } from '@/lib/projects/scan-sheets';
 import { isUuid } from '@/lib/billing/grant';
@@ -1138,7 +1138,9 @@ const commitPanelName = () => {
       // apart, kept even when hidden (bars) so nothing typed is lost.
       sheets: stockRun.sheets,
       sheet: stockRun.sheets[0],
-      pieces,
+      // Without the yellow: the admin counts a job by its saved list (migration
+      // 027), and a value checked between two runs must not make a second job.
+      pieces: pieces.map((piece) => withoutDoubts(piece)),
       options: limitOptions,
       stockRows: stockUsed.rows,
       result: nextResult,
