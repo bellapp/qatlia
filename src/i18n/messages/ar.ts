@@ -504,6 +504,11 @@ export const ar: Catalog = {
     filterAria: 'تصفية القطع',
     counts: '{qty} قطعة · {rows}',
     rowCount: { one: 'سطر {count}', many: '{count} أسطر' },
+    doubts: {
+      count: { one: 'القيم بالأصفر ({count}): راجعها على ورقتك', many: 'القيم بالأصفر ({count}): راجعها على ورقتك' },
+      done: 'تمّت المراجعة',
+      mark: 'راجعها على ورقتك',
+    },
     importMenu: 'استيراد',
     importMenuAria: 'استيراد القطع',
     pasteExcel: 'لصق من Excel',

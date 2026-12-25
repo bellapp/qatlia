@@ -206,6 +206,9 @@ async function run(folder) {
       'lectures ratees': own.filter((read) => read.failure).length,
       'jetons lus/photo': Math.round(sum(own, (read) => read.tokens?.prompt ?? 0) / (own.filter((read) => read.tokens?.prompt).length || 1)),
       'secondes/photo': Number((sum(own, (read) => read.seconds) / (own.length || 1)).toFixed(1)),
+      // The average hides a read that thinks past the bot's 40 s, or nearly to max_tokens (8000).
+      'plus lente (s)': Number(Math.max(0, ...own.map((read) => read.seconds)).toFixed(1)),
+      'jetons ecrits max': Math.max(0, ...own.map((read) => read.tokens?.completion ?? 0)),
       '$/1000 photos': Number(((1000 * sum(own, (read) => read.cost)) / (own.length || 1)).toFixed(2)),
     };
   }).sort((a, b) => b['lignes justes %'] - a['lignes justes %']);

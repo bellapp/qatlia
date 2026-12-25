@@ -8,6 +8,7 @@ import { analysisPassSecret, issueAnalysisPass } from '@/lib/billing/analysis-pa
 import { claimScanRead, openScanGroup, requestedScanGroup, scanGroupHasRoom } from '@/lib/billing/scan-group';
 import { notePhotoList, pieceKeys } from '@/lib/billing/plan-list';
 import { createRateLimiter, VISION_RATE_LIMIT } from '@/lib/rate-limit';
+import { lostCommaFields } from '@/lib/vision/doubts';
 import { readCutList } from '@/lib/vision/read-cut-list';
 
 const MAX_IMAGE_DATA_URL_LENGTH = 8 * 1024 * 1024;
@@ -269,6 +270,9 @@ export async function POST(req: Request) {
       );
     }
     const { pieces } = read;
+    // The sizes that may have lost their comma, in yellow in the atelier.
+    const doubts = lostCommaFields(pieces);
+    const shownPieces = pieces.map((piece, i) => (doubts[i].length > 0 ? { ...piece, doubts: doubts[i] } : piece));
 
     // A covered read counts in its group and costs nothing. One conditional
     // update decides, so two photos racing for the last place cannot both win:
@@ -281,7 +285,7 @@ export async function POST(req: Request) {
         return NextResponse.json({
           success: true,
           extractionId: 'ext_' + Date.now(),
-          pieces,
+          pieces: shownPieces,
           creditsCharged: 0,
           scanGroup: coveredGroup,
           scansLeft: Math.max(0, MAX_SCANS_PER_ANALYSIS - readsUsed),
@@ -330,7 +334,7 @@ export async function POST(req: Request) {
       success: true,
       extractionId: 'ext_' + Date.now(),
       ...(analysisPass ? { analysisPass } : {}),
-      pieces,
+      pieces: shownPieces,
       creditsCharged: VISION_CREDIT_COST,
       ...(outcome.balance !== null ? { creditsRemaining: outcome.balance } : {}),
       ...(openedGroup ? { scanGroup: openedGroup, scansLeft: MAX_SCANS_PER_ANALYSIS - 1 } : {}),

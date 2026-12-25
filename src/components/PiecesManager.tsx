@@ -29,6 +29,7 @@ import { piecesListCsv } from '@/lib/pieces/export-csv';
 import { createFurnitureTemplatePieces, FURNITURE_TEMPLATES, type TemplateName } from '@/lib/pieces/templates';
 import { ensureUniquePieceId, getResolvedPieceColor } from '@/lib/pieces/catalog';
 import { nextHandleState, pieceHandleState } from '@/lib/pieces/handle-state';
+import { withoutDoubts, type DoubtField } from '@/lib/vision/doubts';
 import { parseDisplayInputToCanonical, formatDisplayValue, type DisplayUnit } from '@/lib/units';
 import { useLocale } from '@/components/LocaleProvider';
 import QuarterTurnIcon from './QuarterTurnIcon';
@@ -119,6 +120,15 @@ const DIMENSIONS_FONT: Record<DisplayUnit, string> = {
  *  below 360px; from 360px every cell is one track of its own template. */
 const NAME_SPAN = 'col-span-2 min-[360px]:col-span-1';
 const WIDE_SPAN = 'col-span-4 min-[360px]:col-span-1';
+
+/** A value to check on the paper: yellow, apart from the orange of the brand, in both themes. */
+const DOUBT_MARK = 'bg-yellow-300 text-slate-950 rounded ring-1 ring-yellow-500';
+
+/** The two figures of a row. */
+const dimensionClass = (doubtful: boolean) =>
+  `flex-1 min-w-0 max-w-[4.5rem] text-end font-bold outline-none border-b border-dashed border-transparent hover:border-brand-400 focus:border-brand-400 px-0 py-0.5 tabular-nums cursor-text transition-colors ${
+    doubtful ? DOUBT_MARK : 'bg-transparent text-slate-900 dark:text-white focus:bg-studio-field focus:rounded'
+  }`;
 
 const EDGE_SIDES: readonly EdgeSide[] = ['left', 'right', 'top', 'bottom'];
 
@@ -673,6 +683,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
       // canonical cm domain by the caller (via `parseDisplayInputToCanonical`,
       // see the H/L inputs below) — this function never guesses a unit from
       // magnitude, it only ever stores what it's given.
+      // A value being corrected stays yellow until its field is left (`checked`).
       const nextPiece = { ...piece, [field]: value } as Piece;
       if (field !== 'color') {
         nextPiece.color = getResolvedPieceColor({
@@ -690,6 +701,18 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
     onUpdatePieces(updated);
   };
 
+  const doubtCount = pieces.reduce((sum, piece) => sum + (piece.doubts?.length ?? 0), 0);
+
+  /** The artisan has looked at these values, corrected or not: no longer yellow. Without a piece, all of them. */
+  const checked = (id?: string, field?: DoubtField) => {
+    const updated = pieces.map((piece) => (id === undefined || piece.id === id ? withoutDoubts(piece, field && [field]) : piece));
+    if (updated.some((piece, index) => piece !== pieces[index])) onUpdatePieces(updated);
+  };
+
+  /** The two sizes change places, and so do their doubts. */
+  const swappedDoubts = (piece: Piece): Pick<Piece, 'doubts'> =>
+    piece.doubts ? { doubts: piece.doubts.map((field) => (field === 'height' ? 'width' : 'height')) } : {};
+
   /** Swaps height and width for one piece. Also locks the piece's orientation
    *  (per-piece grain lock): the packer may rotate a rotatable piece back to
    *  its fitter orientation, which made the swap look ignored. Swapping
@@ -697,7 +720,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
   const handleSwapDimensions = (id: string) => {
     const updated = pieces.map((piece, index) => {
       if (piece.id !== id) return piece;
-      const nextPiece = { ...piece, height: piece.width, width: piece.height, grainDirection: true } as Piece;
+      const nextPiece = { ...piece, ...swappedDoubts(piece), height: piece.width, width: piece.height, grainDirection: true } as Piece;
       nextPiece.color = getResolvedPieceColor({
         color: nextPiece.color,
         id: nextPiece.id,
@@ -719,7 +742,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
     const hasSelection = selectedIds.size > 0;
     const updated = pieces.map((piece, index) => {
       if (hasSelection && !selectedIds.has(piece.id || '')) return piece;
-      const nextPiece = { ...piece, height: piece.width, width: piece.height, grainDirection: true } as Piece;
+      const nextPiece = { ...piece, ...swappedDoubts(piece), height: piece.width, width: piece.height, grainDirection: true } as Piece;
       nextPiece.color = getResolvedPieceColor({
         color: nextPiece.color,
         id: nextPiece.id,
@@ -1179,6 +1202,21 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
         </div>
       )}
 
+      {doubtCount > 0 && (
+        <div data-testid="pieces-doubts" className="flex items-center gap-2 px-2 sm:px-3 pb-2 text-[11px] font-medium text-slate-700 dark:text-slate-200">
+          <span className="shrink-0 w-3 h-3 rounded-sm bg-yellow-300 ring-1 ring-yellow-500" aria-hidden="true" />
+          <p className="flex-1 min-w-0">{tn('pieces.doubts.count', doubtCount)}</p>
+          <button
+            type="button"
+            data-testid="pieces-doubts-done"
+            onClick={() => checked()}
+            className="shrink-0 px-2 py-1 rounded-lg border border-studio-border font-semibold hover:bg-studio-field transition-colors"
+          >
+            {t('pieces.doubts.done')}
+          </button>
+        </div>
+      )}
+
       {/* Mobile reclaims 30px of horizontal budget over the sm+ layout — a
           narrower gutter and gap. The three grids (header, row, direct entry)
           take the SAME class from `piecesGridClass` so the columns stay
@@ -1233,6 +1271,8 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
               const canLocate = !!onLocatePiece && !!piece.id && !!locatablePieceIds?.has(piece.id);
               const displayName = piece.name || t('pieces.row.fallbackName', { index: index + 1 });
               const edges = piece.edges || {};
+              const doubtful = (field: DoubtField) => !!piece.doubts?.includes(field);
+              const doubtTitle = (field: DoubtField) => (doubtful(field) ? t('pieces.doubts.mark') : undefined);
               const matClass = MATERIAL_COLORS[(piece.material as string) || 'mdf'] || MATERIAL_COLORS.mdf;
               const rowColor = getResolvedPieceColor({
                 color: piece.color,
@@ -1343,8 +1383,13 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         if (canonical === null || canonical <= 0) return;
                         handleUpdate(piece.id || '', 'height', canonical);
                       }}
-                      onBlur={() => clearDraft(piece.id || '', 'height')}
-                      className="flex-1 min-w-0 max-w-[4.5rem] text-end bg-transparent text-slate-900 dark:text-white font-bold outline-none border-b border-dashed border-transparent hover:border-brand-400 focus:border-brand-400 focus:bg-studio-field focus:rounded px-0 py-0.5 tabular-nums cursor-text transition-colors"
+                      onBlur={() => {
+                        clearDraft(piece.id || '', 'height');
+                        checked(piece.id, 'height');
+                      }}
+                      data-doubt={doubtful('height') ? 'height' : undefined}
+                      title={doubtTitle('height')}
+                      className={dimensionClass(doubtful('height'))}
                       aria-label={t('pieces.row.heightAria', { unit: displayUnit })}
                     />
                     <span className="text-slate-400 dark:text-slate-500 shrink-0">×</span>
@@ -1358,8 +1403,13 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                         if (canonical === null || canonical <= 0) return;
                         handleUpdate(piece.id || '', 'width', canonical);
                       }}
-                      onBlur={() => clearDraft(piece.id || '', 'width')}
-                      className="flex-1 min-w-0 max-w-[4.5rem] text-end bg-transparent text-slate-900 dark:text-white font-bold outline-none border-b border-dashed border-transparent hover:border-brand-400 focus:border-brand-400 focus:bg-studio-field focus:rounded px-0 py-0.5 tabular-nums cursor-text transition-colors"
+                      onBlur={() => {
+                        clearDraft(piece.id || '', 'width');
+                        checked(piece.id, 'width');
+                      }}
+                      data-doubt={doubtful('width') ? 'width' : undefined}
+                      title={doubtTitle('width')}
+                      className={dimensionClass(doubtful('width'))}
                       aria-label={t('pieces.row.widthAria', { unit: displayUnit })}
                     />
                   </div>
@@ -1391,8 +1441,7 @@ export const PiecesManager: React.FC<PiecesManagerProps> = ({
                     <EdgePickerButton
                       name={piece.name || t('pieces.row.fallbackName', { index: index + 1 })}
                       edges={edges}
-                      onToggle={(side) => handleToggleEdge(piece.id || '', side)}
-                    />
+                      onToggle={(side) => handleToggleEdge(piece.id || '', side)}                    />
                   </div>
 
                   {/* Three buttons in the 64px actions track of the phone grid:
