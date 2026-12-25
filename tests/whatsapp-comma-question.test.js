@@ -223,6 +223,71 @@ test('a double tap, or a tap as the wait ends: one plan', async () => {
   assert.equal(state.charges.length, 1);
 });
 
+test('a double tap on the corrected size: one plan, and its link still opens', async () => {
+  reset();
+  await sheet(ONE);
+  await Promise.all([answer(button(1)), answer(button(1)), silence(state.waits[0])]);
+  assert.equal(sent('photo_result').length, 1);
+  assert.ok(sent('photo_result')[0].link.includes(read().code));
+});
+
+test('a no, or a number inside other words: the right size is asked, never guessed', async () => {
+  for (const text of ['ماشي 198', '198 غالطة', 'pas 198', 'لا', 'non', 'هاد القياس غالط', '73,5', '8']) {
+    reset();
+    await sheet(ONE);
+    assert.equal(await answer(text), 'handled', text);
+    assert.equal(state.sent.at(-1).text, COMMA_COPY.edit.ar, text);
+    assert.equal(read().pieces[0].height, 198, text);
+    assert.equal(sent('photo_result').length, 0, text);
+    // Then whatever is written is that size.
+    await answer('59,5');
+    assert.equal(read().pieces[0].height, 59.5, text);
+  }
+});
+
+test('« 19 ونص » is 19,5', async () => {
+  for (const text of ['19 ونص', '19 و نص', '19 et demi']) {
+    reset();
+    await sheet(ONE);
+    await answer(text);
+    assert.equal(read().pieces[0].height, 19.5, text);
+  }
+});
+
+test('the same photo sent again during the wait: no plan with the size still in doubt', async () => {
+  reset();
+  await sheet(ONE);
+  await sheet(ONE, { readId: OTHER });
+  assert.deepEqual(state.sent.map((m) => m.kind), ['comma_question']);
+  assert.equal(state.charges.length, 1);
+  await silence(state.waits[0]);
+  assert.equal(sent('photo_result').length, 1);
+});
+
+test('the database fails at the end of the wait: the plan still goes', async () => {
+  for (const table of [READS, 'whatsapp_messages']) {
+    reset();
+    await sheet(ONE);
+    const from = state.db.from;
+    let failed = false;
+    state.db.from = (name) => {
+      if (name === table && !failed) {
+        failed = true;
+        throw new Error('down');
+      }
+      return from(name);
+    };
+    const errors = test.mock.method(console, 'error', () => {});
+    try {
+      assert.equal(await sendUnansweredPlan({ ...to(), ...state.waits[0], sleep: async () => {} }), 'sent', table);
+    } finally {
+      errors.mock.restore();
+      state.db.from = from;
+    }
+    assert.equal(sent('photo_result').length, 1, table);
+  }
+});
+
 test('the plan made again on a panel typed meanwhile went out: the end of the wait sends nothing', async () => {
   reset();
   await sheet(ONE);
@@ -283,14 +348,15 @@ test('a number typed later about something else is not taken', async () => {
   reset();
   await sheet(ONE);
   await silence(state.waits[0]);
-  for (const text of ['100', '7', 'بغيت 19 لوحة', 'نعم']) assert.equal(await answer(text), 'none', text);
+  for (const text of ['100', '7', '18', '20', '73,5', 'بغيت 19 لوحة', 'لا', 'نعم']) assert.equal(await answer(text), 'none', text);
   assert.equal(read().pieces[0].height, 198);
 });
 
-test('a size far from every doubtful one is not guessed', async () => {
+test('a size far from every doubtful one is not guessed: asked again', async () => {
   reset();
   await sheet(SEVERAL);
-  assert.equal(await answer('5'), 'none');
+  assert.equal(await answer('5'), 'handled');
+  assert.equal(state.sent.at(-1).text, COMMA_COPY.edit.ar);
   assert.equal(sent('photo_result').length, 0);
 });
 
@@ -312,9 +378,8 @@ test('another number cannot answer for this one', async () => {
 });
 
 test('typedSize, doubtFor and the button ids', () => {
-  assert.deepEqual(typedSize('19:5'), { size: 19.5, alone: true });
-  assert.deepEqual(typedSize('19.5 cm'), { size: 19.5, alone: true });
-  assert.deepEqual(typedSize('راه 19,5'), { size: 19.5, alone: false });
+  for (const text of ['19:5', '19.5 cm', 'راه 19,5', "c'est 19,5", 'C’est 19,5.']) assert.equal(typedSize(text), 19.5, text);
+  for (const text of ['non', 'ماشي 198', '198 غالطة']) assert.equal(typedSize(text), 'unclear', text);
   for (const text of ['3', '60x40', '19,5 و 20', 'شحال الثمن ديال هاد 100 ورقة', '9999']) assert.equal(typedSize(text), null, text);
   const doubts = commaDoubts(SEVERAL);
   assert.deepEqual(doubts.map((d) => [d.line, d.field, d.value]), [[0, 'height', 195], [1, 'height', 245]]);

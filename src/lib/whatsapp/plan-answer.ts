@@ -78,12 +78,14 @@ async function sameSheetAgain(db: SupabaseClient, waId: string, now: Date, piece
 
 /**
  * Whether a plan went out to this number since `since` (a photo_result row: a
- * failed send is stored as send_failed). Unknown counts as no: the plan again
- * rather than nothing.
+ * failed send is stored as send_failed), or a question about its sizes, whose
+ * answer or end of wait sends it (comma-question.ts). Unknown counts as no: the
+ * plan again rather than nothing.
  */
 async function planWentOut(db: SupabaseClient, waId: string, since: Date): Promise<boolean> {
   try {
-    return (await lastBotWamid(db, waId, 'photo_result', since)) !== null;
+    if ((await lastBotWamid(db, waId, 'photo_result', since)) !== null) return true;
+    return (await lastBotWamid(db, waId, 'comma_question', since)) !== null;
   } catch (error) {
     console.error('[whatsapp] sent plan lookup failed', describe(error));
     return false;

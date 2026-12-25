@@ -36,6 +36,7 @@ import { lastBotKind, lastBotWamid, recordOutbound } from '@/lib/whatsapp/store'
 
 /** How long the plan waits for the answer: time to look at the sheet, not to go and do something else. */
 export const COMMA_WAIT_MS = 2 * 60 * 1000;
+const LOOKUP_AGAIN_MS = 5_000;
 /** The question, and « write the right size »: a size typed right under them is the answer. */
 export const COMMA_QUESTION_KIND = 'comma_question';
 export const COMMA_EDIT_KIND = 'comma_edit';
@@ -70,20 +71,35 @@ export function commaDoubts(pieces: readonly ReadPiece[]): CommaDoubt[] {
 const tenth = (value: number) => Math.round(value) / 10;
 const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
 
+/** Words around a size that change nothing. */
+const SIZE_FILLERS = new Set(['cm', 'سم', 'سنتيم', 'هي', 'هو', 'راه', 'راها', "c'est", 'cest']);
+/** « 19 ونص », « 19 et demi ». */
+const HALF = /(^|\s)(و\s?نص|نص|et demie?)(?=\s|$)/;
+const NO = new Set(['لا', 'non', 'غالط', 'غالطة', 'غلط', 'خطأ', 'faux', 'fausse', 'ماشي', 'no']);
+
 /**
- * The one size a short message gives (« 19,5 », « 19:5 », « ١٩٫٥ », « هي 19.5 »);
- * null for anything else. `alone`: nothing but the number. 1, 2 and 3 alone are
- * the menu's.
+ * What a message says of the size asked about: the size, given alone or almost
+ * (« 19,5 », « 19:5 », « ١٩٫٥ », « هي 19.5 », « 19 ونص »); 'unclear' for a no, or a
+ * number inside other words (« ماشي 198 », « 198 غالطة »): never guessed; null
+ * for anything else. 1, 2 and 3 alone are the menu's.
  */
-export function typedSize(text: string | null): { size: number; alone: boolean } | null {
-  const line = toLatinDigits(text ?? '').trim();
-  if (!line || /^[123]$/.test(line) || /\d\s*[x×*/=]/i.test(line)) return null;
+export function typedSize(text: string | null): number | 'unclear' | null {
+  const line = toLatinDigits(text ?? '').toLowerCase().replace(/[’`]/g, "'").trim();
+  if (!line || /^[123]$/.test(line) || /\d\s*[x×*/=]/.test(line)) return null;
   const numbers = line.match(/\d+(?:[.,:]\d+)?/g) ?? [];
-  if (numbers.length !== 1) return null;
-  const words = line.replace(numbers[0], ' ').split(/\s+/).filter((word) => /[a-zà-ÿ؀-ۿ]/i.test(word) && !/^(cm|سم)$/i.test(word));
-  if (words.length > 3) return null;
-  const size = Number(numbers[0].replace(/[,:]/, '.'));
-  return size > 0 && size <= MAX_SIZE ? { size, alone: words.length === 0 } : null;
+  if (numbers.length > 1) return null;
+  const number = numbers[0] ?? '';
+  const half = number !== '' && HALF.test(line);
+  const words = (half ? line.replace(HALF, ' ') : line)
+    .replace(number, ' ')
+    .split(/[\s،؟,.!?]+/)
+    .filter((word) => /[a-zà-ÿ؀-ۿ]/.test(word) && !SIZE_FILLERS.has(word));
+  if (number === '' || words.length > 0) {
+    const says = number !== '' ? words.length <= 2 : words.length <= 4 && words.some((word) => NO.has(word));
+    return says ? 'unclear' : null;
+  }
+  const size = Number(number.replace(/[,:]/, '.')) + (half && Number.isInteger(Number(number)) ? 0.5 : 0);
+  return size > 0 && size <= MAX_SIZE ? size : null;
 }
 
 /**
@@ -186,19 +202,27 @@ export async function handleCommaAnswer(input: Send & { text: string | null; now
   const { db, waId, lang, text, now, deliver } = input;
   const tap = parseCommaTap(text);
   const typed = tap ? null : typedSize(text);
-  const yes = !tap && !typed && drawingReply(text) === 'yes';
-  if (!tap && !typed && !yes) return 'none';
+  const yes = !tap && typed === null && drawingReply(text) === 'yes';
+  if (!tap && typed === null && !yes) return 'none';
+
+  const askSize = async (readId: string): Promise<'handled'> => {
+    await noteAbout(db, waId, readId, now.getTime());
+    await deliver(COMMA_COPY.edit[lang], COMMA_EDIT_KIND);
+    return 'handled';
+  };
 
   let claimed = false;
   let read: PlannedRead | null = null;
   try {
     let readId = tap?.readId ?? null;
-    // Right under the question, any size answers it; later, only one close to a doubtful size.
+    let last: string | null = null;
     let under = true;
     if (!readId) {
-      const last = await lastBotKind(db, waId);
+      last = await lastBotKind(db, waId);
       under = last === COMMA_QUESTION_KIND || (last === COMMA_EDIT_KIND && typed !== null);
-      if (!under && !typed?.alone) return 'none';
+      // Under the plan sent since: only a size with its comma (« 18 » may be a thickness).
+      const late = typeof typed === 'number' && !Number.isInteger(typed) && (last === 'photo_result' || last === 'login_offer');
+      if (!under && !late) return 'none';
       const about = await lastBotWamid(db, waId, COMMA_ABOUT_KIND, new Date(now.getTime() - LATE_ANSWER_MS));
       readId = about?.startsWith(ABOUT_PREFIX) ? about.slice(ABOUT_PREFIX.length).split(':')[0] : null;
       if (!readId) return 'none';
@@ -210,11 +234,7 @@ export async function handleCommaAnswer(input: Send & { text: string | null; now
       return 'handled';
     }
 
-    if (tap?.answer === 'edit') {
-      await noteAbout(db, waId, readId, now.getTime());
-      await deliver(COMMA_COPY.edit[lang], COMMA_EDIT_KIND);
-      return 'handled';
-    }
+    if (tap?.answer === 'edit' || typed === 'unclear') return await askSize(readId);
 
     const doubts = commaDoubts(read.pieces);
     let doubt: CommaDoubt | null = null;
@@ -223,19 +243,21 @@ export async function handleCommaAnswer(input: Send & { text: string | null; now
       const { from, to } = tap.answer;
       doubt = doubts.find((d) => same(d.value, from)) ?? null;
       size = to;
-    } else if (typed) {
-      size = typed.size;
-      // One doubtful size and the question just above: whatever was typed is that size.
-      doubt = under && doubts.length === 1 ? doubts[0] : doubtFor(doubts, size, under ? FAR : NEAR);
-      if (!doubt) return 'none';
+    } else if (typeof typed === 'number') {
+      size = typed;
+      // « Write the right size », for the only doubtful one: whatever was typed is that size.
+      doubt = last === COMMA_EDIT_KIND && doubts.length === 1 ? doubts[0] : doubtFor(doubts, size, under ? FAR : NEAR);
+      if (!doubt) return under && doubts.length > 0 ? await askSize(readId) : 'none';
     }
 
     claimed = await claimPlan(db, waId, readId);
     if (doubt && !same(doubt.value, size)) {
-      // Another change (a panel typed) may come first: once more on what is stored now.
       let fixed = await correct(db, read, doubt, size);
       if (!fixed) {
+        // Changed meanwhile: by the same answer given twice (its plan is on the
+        // way), or a panel typed: once more on what is stored now.
         read = (await plannedReadById(db, waId, readId, now)) ?? read;
+        if (same(read.pieces[doubt.line]?.[doubt.field] ?? 0, size)) return 'handled';
         fixed = await correct(db, read, doubt, size);
       }
       if (fixed) {
@@ -263,17 +285,27 @@ export async function handleCommaAnswer(input: Send & { text: string | null; now
 /**
  * The end of the wait: the plan as it was read, with the sizes to check. Nothing
  * when it was answered, or made again on another panel meanwhile (`code`): that
- * plan went out. A lookup that fails sends nothing twice: the plan is in the
- * account.
+ * plan went out. It was charged: a lookup that fails is tried again, and a claim
+ * that cannot be written sends it, twice rather than never.
  */
 export async function sendUnansweredPlan(
   input: Send & { readId: string; code: string; now?: () => Date; sleep?: (ms: number) => Promise<void> },
 ): Promise<'sent' | 'silent'> {
   const { db, waId, lang, readId, code } = input;
-  await (input.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))))(COMMA_WAIT_MS);
-  const read = await plannedReadById(db, waId, readId, (input.now ?? (() => new Date()))());
+  const sleep = input.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  await sleep(COMMA_WAIT_MS);
+  const lookup = () => plannedReadById(db, waId, readId, (input.now ?? (() => new Date()))());
+  const read = await lookup().catch(async (error: unknown) => {
+    console.error('[whatsapp] held plan lookup failed, tried again', describe(error));
+    await sleep(LOOKUP_AGAIN_MS);
+    return lookup();
+  });
   if (!read || read.code !== code) return 'silent';
-  if (!(await claimPlan(db, waId, readId))) return 'silent';
+  const mine = await claimPlan(db, waId, readId).catch((error: unknown) => {
+    console.error('[whatsapp] held plan claim failed, the plan goes', describe(error));
+    return true;
+  });
+  if (!mine) return 'silent';
   await sendHeldPlan(input, read, COMMA_COPY.unanswered(lang, commaDoubts(read.pieces).map((doubt) => doubt.value)));
   return 'sent';
 }
