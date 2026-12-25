@@ -48,6 +48,9 @@ function reset() {
     media: { ok: true, dataUrl: 'data:image/jpeg;base64,AAA', mimeType: 'image/jpeg', bytes: 3 },
     read: { status: 'ok', pieces: REST, sheet: null },
     readCalls: [],
+    readPhotos: [],
+    uprightCalls: [],
+    turned: null,
     classifyCalls: 0,
     claimsUsed: 0,
     claims: new Set(),
@@ -86,11 +89,18 @@ stubModule('@/lib/whatsapp/media', {
 stubModule('@/lib/vision/read-cut-list', {
   readCutList: async (dataUrl, options) => {
     state.readCalls.push(options);
+    state.readPhotos.push(dataUrl);
     return state.read;
   },
   classifyImage: async () => {
     state.classifyCalls += 1;
     return null;
+  },
+});
+stubModule('@/lib/vision/upright', {
+  uprightPhoto: async (dataUrl, options) => {
+    state.uprightCalls.push(options);
+    return { dataUrl: state.turned ?? dataUrl, turns: state.turned ? 1 : 0, questions: 1 };
   },
 });
 stubModule('@/lib/whatsapp/store', {
@@ -172,6 +182,14 @@ test('the sheet sent again minutes after its plan is read, and its plan made aga
   assert.equal(state.reserveCalls, 1);
   // Read like a first photo.
   assert.deepEqual(state.readCalls, [{ readPanel: true, timeoutMs: 40000, diagnose: true, reasoningEffort: 'low' }]);
+});
+
+test('a photo sent after the plan is read upright too, the read keeping 15 s at least', async () => {
+  reset();
+  state.turned = 'data:image/jpeg;base64,DROITE';
+  await run({ spentMs: 20_000 });
+  assert.deepEqual(state.readPhotos, ['data:image/jpeg;base64,DROITE']);
+  assert.deepEqual(state.uprightCalls, [{ timeoutMs: 10_000 }]);
 });
 
 test('the rest of the list, photographed after the plan, is added to it', async () => {

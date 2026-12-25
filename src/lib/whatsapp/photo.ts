@@ -43,6 +43,7 @@ import { waitForPhotoRead, type ReadWait } from '@/lib/whatsapp/read-wait';
 import { fetchMediaDataUrl } from '@/lib/whatsapp/media';
 import { isExampleSheetMedia, looksLikeExampleSheet } from '@/lib/whatsapp/example-sheet';
 import { classifyImage, readCutList, type ReadPiece, type ReadSheet } from '@/lib/vision/read-cut-list';
+import { uprightPhoto } from '@/lib/vision/upright';
 import { PROPOSAL_MAX_CHARS, piecesFromCarcasses, proposalText, usableCarcasses } from '@/lib/whatsapp/drawing-pieces';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
 import { MAX_BOT_PIECES, planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
@@ -76,9 +77,10 @@ const RETRY_READ_DEADLINE_MS = 160_000;
 /**
  * A photo sent after the plan is read in the webhook only with this much of
  * READ_DEADLINE_MS left (the reads that worked took 5 to 27 s); with less, it
- * is read in a request of its own (followUpPhoto).
+ * is read in a request of its own (followUpPhoto). Turning a photo upright
+ * (uprightPhoto) leaves at least this much to the read too.
  */
-const FOLLOW_UP_MIN_READ_MS = 15_000;
+const MIN_READ_MS = 15_000;
 /**
  * A read with no pieces asks what the photo showed (classifyPhoto), with this
  * deadline, only while no more than CLASSIFY_UNTIL_MS have gone since the
@@ -541,10 +543,12 @@ export async function handlePhoto(input: {
       return photoRefused ? await fail(reason) : await failOurs(reason);
     }
 
+    // A sheet photographed on its side is read upright, when time allows both.
+    const photo = await uprightPhoto(media.dataUrl, { timeoutMs: readDeadlineMs - (clock() - started) - MIN_READ_MS });
     // Never 0: that would mean no deadline.
     const timeoutMs = Math.max(1_000, Math.min(readTimeoutMs, readDeadlineMs - (clock() - started)));
     // A low reasoning effort: the reasoning counts against the tokens, and the time (read-cut-list.ts).
-    const answer = await readCutList(media.dataUrl, { readPanel: true, timeoutMs, diagnose: true, reasoningEffort: 'low' });
+    const answer = await readCutList(photo.dataUrl,{ readPanel: true, timeoutMs, diagnose: true, reasoningEffort: 'low' });
     if ('diag' in answer && answer.diag) found = { read: answer.diag };
     // Cut short (the reasoning spent the tokens, finish « length ») or silent:
     // nothing was read, the photo is not at fault (سعيد, 09/12/2026: told
@@ -807,7 +811,7 @@ async function followUpPhoto(input: {
 
   try {
     // Too little of the request left for a read: it starts in its own request at once.
-    if (!retry && input.scheduleRetry && readDeadlineMs - (clock() - started) < FOLLOW_UP_MIN_READ_MS) {
+    if (!retry && input.scheduleRetry && readDeadlineMs - (clock() - started) < MIN_READ_MS) {
       return await ours('no time left');
     }
     if (!retry) await deliver(PHOTO_COPY.reading[lang], 'photo_reading');
@@ -816,9 +820,11 @@ async function followUpPhoto(input: {
       const reason = `media ${media.reason} ${media.status ?? ''}`.trim();
       return media.reason === 'too_large' || media.reason === 'bad_type' ? await photoFault(reason) : await ours(reason);
     }
+    // Read upright, as for a first read.
+    const photo = await uprightPhoto(media.dataUrl, { timeoutMs: readDeadlineMs - (clock() - started) - MIN_READ_MS });
     // Never 0: that would mean no deadline.
     const timeoutMs = Math.max(1_000, Math.min(readTimeoutMs, readDeadlineMs - (clock() - started)));
-    const answer = await readCutList(media.dataUrl, { readPanel: true, timeoutMs, diagnose: true, reasoningEffort: 'low' });
+    const answer = await readCutList(photo.dataUrl,{ readPanel: true, timeoutMs, diagnose: true, reasoningEffort: 'low' });
     if (answer.status === 'unreadable') {
       // Cut short or silent: nothing was read, the photo is not at fault (as for a first read).
       const diag = 'diag' in answer ? answer.diag : undefined;

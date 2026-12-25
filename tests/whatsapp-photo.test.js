@@ -22,6 +22,8 @@ function reset() {
     read: { status: 'ok', pieces: [{ name: '', height: 50, width: 40, quantity: 2 }], sheet: null },
     readError: null,
     readCalls: [],
+    uprightCalls: [],
+    turned: null,
     kind: null,
     carcasses: [],
     choices: [],
@@ -80,6 +82,12 @@ stubModule('@/lib/vision/read-cut-list', {
   classifyImage: async (dataUrl, options) => {
     state.classifyCalls.push({ dataUrl, options });
     return state.kind ? { kind: state.kind, carcasses: state.carcasses } : null;
+  },
+});
+stubModule('@/lib/vision/upright', {
+  uprightPhoto: async (dataUrl, options) => {
+    state.uprightCalls.push({ dataUrl, options });
+    return { dataUrl: state.turned ?? dataUrl, turns: state.turned ? 1 : 0, questions: 1 };
   },
 });
 stubModule('@/lib/whatsapp/store', {
@@ -278,6 +286,28 @@ test('the read gets what is left of 45 s, at most 40 s', async () => {
   };
   await run({}, 'fr', clock);
   assert.equal(state.readCalls[0].options.timeoutMs, 33_000);
+});
+
+// 25/12/2026: about 8 recent photos of 45 come lying on their side.
+test('a photo on its side is read upright; what it shows is asked on the photo as it came', async () => {
+  reset();
+  state.turned = 'data:image/jpeg;base64,DROITE';
+  state.read = { status: 'unreadable' };
+  await run();
+  assert.equal(state.uprightCalls[0].dataUrl, 'data:image/jpeg;base64,AAA');
+  assert.equal(state.readCalls[0].dataUrl, 'data:image/jpeg;base64,DROITE');
+  assert.equal(state.classifyCalls[0].dataUrl, 'data:image/jpeg;base64,AAA');
+});
+
+test('turning the photo leaves the read 15 s at least, and its time is taken off the read', async () => {
+  reset();
+  let t = 0;
+  // Entry at 0, 12 s gone when the photo is turned, 18 s when the read starts.
+  const times = [0, 12_000];
+  const clock = () => times[t++] ?? 18_000;
+  await run({}, 'fr', clock);
+  assert.equal(state.uprightCalls[0].options.timeoutMs, 18_000);
+  assert.equal(state.readCalls[0].options.timeoutMs, 27_000);
 });
 
 // 🤲, 28/11/2026: a photo 2 min 20 s after an "already read" answer got

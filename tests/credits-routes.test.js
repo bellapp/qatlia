@@ -808,6 +808,41 @@ async function runVision(body) {
   }
 }
 
+// 25/12/2026: about 8 recent photos of 45 come lying on their side.
+test('a photo on its side is turned once, and both reads get it upright', async () => {
+  const jpeg = require('jpeg-js');
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = ledgerWith();
+  const lying = `data:image/jpeg;base64,${jpeg.encode({ data: Buffer.alloc(40 * 20 * 4, 200), width: 40, height: 20 }, 90).data.toString('base64')}`;
+  const directions = ['gauche', 'haut'];
+  const readPhotos = [];
+  const answer = (content) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }), { status: 200 });
+  const { warn } = console;
+  console.warn = () => {};
+  const restore = stubFetch(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.model === 'google/gemini-3.5-flash-lite') return answer({ haut_des_chiffres: directions.shift() });
+    readPhotos.push(body.messages[1].content[1].image_url.url);
+    return answer({ pieces: readPhotos.length === 1 ? [] : PIECES_OK });
+  });
+  try {
+    await withEnv({ ...CONFIGURED, OPENROUTER_API_KEY: 'or_real' }, async () => {
+      const { POST } = loadTsModule('src/app/api/vision/route.ts');
+      const res = await POST(visionRequest({ imageBase64: lying }));
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).creditsCharged, 1);
+    });
+  } finally {
+    restore();
+    console.warn = warn;
+  }
+  assert.equal(state.fetchCalls.length, 4, 'two questions on the direction, two reads');
+  assert.equal(readPhotos[0], readPhotos[1]);
+  const { width, height } = jpeg.decode(Buffer.from(readPhotos[0].split(',')[1], 'base64'));
+  assert.deepEqual([width, height], [20, 40]);
+});
+
 test('a paid photo read opens a scan group of 4 reads', async () => {
   resetState();
   state.user = { id: UUID, email: 'artisan@example.ma' };
