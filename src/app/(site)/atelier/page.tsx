@@ -130,6 +130,7 @@ import {
 } from '@/lib/atelier-draft';
 import { pickRestorableResult, readRestoredProjectDate, restoredOptions, restoredPlanKey } from '@/lib/projects/restore';
 import { downscaleDataUrl } from '@/lib/image-downscale';
+import { toDoubts, withoutDoubts } from '@/lib/vision/doubts';
 import { createScanKeeper, saveProjectToCloud, settledWithin, type ScanKeeper } from '@/lib/projects/scan-upload';
 import { MAX_SCAN_SHEETS, appendSheetPieces, fitThumb, readScanSheets, removeScanSheet, thumbBudgetFor, type ScanSheet } from '@/lib/projects/scan-sheets';
 import { isUuid } from '@/lib/billing/grant';
@@ -1137,7 +1138,9 @@ const commitPanelName = () => {
       // apart, kept even when hidden (bars) so nothing typed is lost.
       sheets: stockRun.sheets,
       sheet: stockRun.sheets[0],
-      pieces,
+      // Without the yellow: the admin counts a job by its saved list (migration
+      // 027), and a value checked between two runs must not make a second job.
+      pieces: pieces.map((piece) => withoutDoubts(piece)),
       options: limitOptions,
       stockRows: stockUsed.rows,
       result: nextResult,
@@ -1640,7 +1643,7 @@ const commitPanelName = () => {
         void downscaleDataUrl(scanImage, 600, 0.7).then((thumb) => {
           if (thumb) setScanSheets(scanSheetsRef.current.map((s) => (s === sheet ? { ...s, thumb } : s)));
         });
-        const readPieces = (offset: number): Piece[] => data.pieces.map((p: { name?: string; width?: number | string; height?: number | string; quantity?: number | string; material?: string; color?: string; noHandle?: boolean }, i: number) => {
+        const readPieces = (offset: number): Piece[] => data.pieces.map((p: { name?: string; width?: number | string; height?: number | string; quantity?: number | string; material?: string; color?: string; noHandle?: boolean; doubts?: unknown }, i: number) => {
           // /api/vision always extracts and returns canonical centimetres
           // (see its prompt), so no magnitude-based mm heuristic is applied
           // here — a legitimate 600 cm bar must survive untouched. Only a
@@ -1667,6 +1670,8 @@ const commitPanelName = () => {
             // else is set (no grain), so the piece follows the panel: it is
             // fixed on a grained panel and free on a plain one.
             ...(p.noHandle === true ? { noHandle: true } : {}),
+            // What the reading is not sure of: yellow until the artisan has looked at it.
+            ...(toDoubts(p.doubts) ? { doubts: toDoubts(p.doubts) } : {}),
             color: getResolvedPieceColor({
               color: p.color,
               id: `ext_${Date.now()}_${i}`,

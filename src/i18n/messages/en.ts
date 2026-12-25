@@ -499,6 +499,11 @@ export const en: Catalog = {
     filterAria: 'Filter the pieces',
     counts: '{qty} pcs · {rows}',
     rowCount: { one: '{count} row', many: '{count} rows' },
+    doubts: {
+      count: { one: '{count} value in yellow: check it on your sheet', many: '{count} values in yellow: check them on your sheet' },
+      done: 'All checked',
+      mark: 'Check it on your sheet',
+    },
     importMenu: 'Import',
     importMenuAria: 'Import pieces',
     pasteExcel: 'Paste from Excel',

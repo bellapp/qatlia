@@ -547,6 +547,12 @@ export const fr = {
     filterAria: 'Filtrer les pièces',
     counts: '{qty} pcs · {rows}',
     rowCount: { one: '{count} ligne', many: '{count} lignes' },
+    /** Values the reading is not sure of, in yellow until the artisan has looked at them. */
+    doubts: {
+      count: { one: '{count} valeur en jaune : vérifiez-la sur votre fiche', many: '{count} valeurs en jaune : vérifiez-les sur votre fiche' },
+      done: 'C’est vérifié',
+      mark: 'À vérifier sur votre fiche',
+    },
     // The « Importer ▾ » menu of the toolbar and its two entries.
     importMenu: 'Importer',
     importMenuAria: 'Importer des pièces',

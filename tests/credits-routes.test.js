@@ -597,6 +597,29 @@ test('a successful Vision analysis consumes exactly one credit and returns the r
   }
 });
 
+test('a size that may have lost its comma comes back in doubt, unchanged, from a single read', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  state.admin.rpcResult = (rpc) =>
+    rpc === 'consume_credit' ? { data: { success: true, balance: 7 }, error: null } : defaultRpcResult(rpc);
+  const restore = stubFetch(upstreamOk([
+    { name: '', height: 195, width: 120.5, quantity: 2 },
+    { name: '', height: 60, width: 40, quantity: 1 },
+  ]));
+  try {
+    await withEnv({ ...CONFIGURED, OPENROUTER_API_KEY: 'or_real' }, async () => {
+      const { POST } = loadTsModule('src/app/api/vision/route.ts');
+      const res = await POST(visionRequest());
+      const body = await res.json();
+      assert.equal(res.status, 200);
+      assert.deepEqual(body.pieces.map((piece) => [piece.height, piece.doubts]), [[195, ['height']], [60, undefined]]);
+      assert.equal(state.fetchCalls.length, 1);
+    });
+  } finally {
+    restore();
+  }
+});
+
 test('a balance emptied after the preflight still withholds the Vision result', async () => {
   resetState();
   state.user = { id: UUID, email: 'artisan@example.ma' };

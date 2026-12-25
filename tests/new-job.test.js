@@ -32,6 +32,14 @@ test('a list changed since the plan exists only on screen', () => {
   assert.equal(piecesOnlyOnScreen([shelf], [shelf, side]), true, 'a piece was removed');
 });
 
+test('a yellow value looked at after the plan leaves nothing to lose', () => {
+  const { piecesOnlyOnScreen } = newJob();
+  const doubtful = { ...shelf, doubts: ['height'] };
+
+  assert.equal(piecesOnlyOnScreen([shelf, side], [doubtful, side]), false);
+  assert.equal(piecesOnlyOnScreen([{ ...shelf, height: 71 }, side], [doubtful, side]), true, 'the value was corrected');
+});
+
 test('a list with no plan to compare it to exists only on screen', () => {
   assert.equal(newJob().piecesOnlyOnScreen([shelf], null), true);
 });
