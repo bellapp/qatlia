@@ -10,6 +10,7 @@ import { notePhotoList, pieceKeys } from '@/lib/billing/plan-list';
 import { createRateLimiter, VISION_RATE_LIMIT } from '@/lib/rate-limit';
 import { lostCommaFields } from '@/lib/vision/doubts';
 import { readCutList } from '@/lib/vision/read-cut-list';
+import { uprightPhoto } from '@/lib/vision/upright';
 
 const MAX_IMAGE_DATA_URL_LENGTH = 8 * 1024 * 1024;
 const VisionSchema = z.object({
@@ -231,13 +232,15 @@ export async function POST(req: Request) {
     // artisan got nothing, so nothing is debited.
     const readStarted = Date.now();
     const readOptions = { easternDigits: true, reasoningEffort: 'low' as const };
-    let read = await readCutList(imageBase64, readOptions);
+    // A sheet photographed on its side is read upright (src/lib/vision/upright.ts), once for both reads.
+    const { dataUrl: sheetPhoto } = await uprightPhoto(imageBase64);
+    let read = await readCutList(sheetPhoto, readOptions);
     // Owner, 28/11/2026: the same photo read again usually gives its pieces.
     // One more try when the answer had none, only while it fits in the
     // route's 60 s; it costs the artisan nothing more (a credit is only taken
     // for pieces read).
     if (read.status === 'unreadable' && Date.now() - readStarted < RETRY_UNREADABLE_WITHIN_MS) {
-      read = await readCutList(imageBase64, readOptions);
+      read = await readCutList(sheetPhoto, readOptions);
     }
     if (read.status === 'unavailable') {
       return NextResponse.json(
