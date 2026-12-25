@@ -46,7 +46,7 @@ import { classifyImage, readCutList, type ReadPiece, type ReadSheet } from '@/li
 import { uprightPhoto } from '@/lib/vision/upright';
 import { PROPOSAL_MAX_CHARS, piecesFromCarcasses, proposalText, usableCarcasses } from '@/lib/whatsapp/drawing-pieces';
 import { photoLink } from '@/lib/whatsapp/photo-summary';
-import { MAX_BOT_PIECES, planAndAnswer, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
+import { MAX_BOT_PIECES, planAndAnswer, type HeldPlan, type PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
 import type { PlanCard } from '@/lib/whatsapp/send';
 import { countBotMessages, firstPhotoSince, lastPhotoAnswerAt, panelTextsSince, recordOutbound } from '@/lib/whatsapp/store';
 import { panelSizeInMessage } from '@/lib/whatsapp/panel-change';
@@ -327,6 +327,8 @@ export async function handlePhoto(input: {
   unlimited?: boolean;
   /** The button under an account's plan that asks for the login link (plan-answer.ts). */
   offerLogin?: (text: string, buttons: readonly MenuButton[]) => Promise<boolean>;
+  /** Asks about a size that may have lost its comma before an account's plan goes out (comma-question.ts). */
+  hold?: (plan: HeldPlan) => Promise<boolean>;
 }): Promise<PhotoOutcome> {
   const { db, config, event, lang, now, deliver, deliverImage } = input;
   const retry = input.retry === true;
@@ -628,6 +630,7 @@ export async function handlePhoto(input: {
     fail,
     ...(account ? { account, waId: event.waId } : {}),
     ...(input.offerLogin ? { offerLogin: input.offerLogin } : {}),
+    ...(input.hold ? { hold: input.hold } : {}),
   });
   if (!failed) await sayOthersWaiting(db, event.waId, lang, now, input.photosSince ?? now, deliver);
   return outcome;

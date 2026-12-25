@@ -7,7 +7,9 @@
  * the plan, merged into it (src/lib/whatsapp/follow-up.ts).
  *
  * Also where a photo waits for its turn when many are sent at once
- * (`together`, src/lib/whatsapp/photo-queue.ts), then gets its first read.
+ * (`together`, src/lib/whatsapp/photo-queue.ts), then gets its first read, and
+ * where a plan waits for an answer about its sizes (`held`,
+ * src/lib/whatsapp/comma-question.ts), then goes without it.
  *
  * Nothing sensitive (secret, body, phone numbers) is logged.
  */
@@ -16,6 +18,7 @@ import { createClient } from '@supabase/supabase-js';
 import { accountsEnabled } from '@/lib/whatsapp/account';
 import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig } from '@/lib/whatsapp/config';
+import { commaHold, sendUnansweredPlan } from '@/lib/whatsapp/comma-question';
 import type { MenuButton } from '@/lib/whatsapp/copy';
 import { deliver, deliverPicture, describeError, type DeliverKind } from '@/lib/whatsapp/deliver';
 import { deliverExample } from '@/lib/whatsapp/deliver-example';
@@ -52,7 +55,8 @@ export async function POST(request: Request): Promise<Response> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { waId, together } = job;
+  const { waId, together, held } = job;
+  const origin = new URL(request.url).origin;
   // `now` is when the read begins: after its wait, for a photo that had one.
   const photo = (accounts: boolean, now: Date) => ({
     db,
@@ -78,8 +82,32 @@ export async function POST(request: Request): Promise<Response> {
     offerLogin: (text: string, buttons: readonly MenuButton[]) => deliver(db, config, waId, text, 'login_offer', buttons),
     deliverImage: (link: string, _caption: string, kind: PhotoMessageKind, card: PlanCard) => deliverPicture(db, config, waId, link, kind, now, card),
     askPanel: panelAsker(config),
+    // « 195 or 19,5? » before the plan, as in the webhook.
+    hold: commaHold({
+      db,
+      waId,
+      lang: job.lang,
+      ask: (text, buttons) => deliver(db, config, waId, text, 'comma_question', buttons),
+      startWait: (plan) =>
+        startPhotoRetry(origin, config.appSecret, { waId, wamid: job.wamid, mediaId: job.mediaId, lang: job.lang, at: Date.now(), held: plan }),
+    }),
   });
   try {
+    // No answer about the sizes of a plan already made: it goes after the wait.
+    if (held) {
+      await sendUnansweredPlan({
+        db,
+        waId,
+        lang: job.lang,
+        ...held,
+        deliver: (text, kind) => deliver(db, config, waId, text, kind),
+        // The picture's time counts from its send, not from before the wait.
+        deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, new Date(), card),
+        offerLogin: (text, buttons) => deliver(db, config, waId, text, 'login_offer', buttons),
+      });
+      return new Response('ok', { status: 200 });
+    }
+
     // Account mode (migration 032): charged to the account like the first read.
     // No plan slot nor hurry there; a job from before the switch drops them.
     const accounts = await accountsEnabled(db);
@@ -88,7 +116,6 @@ export async function POST(request: Request): Promise<Response> {
     // answers one, and started again in one more request if it stops on our side.
     if (together) {
       const since = new Date(together.since);
-      const origin = new URL(request.url).origin;
       await readQueuedPhoto({
         db,
         waId,

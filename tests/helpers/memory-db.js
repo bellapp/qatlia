@@ -2,8 +2,11 @@
  * An in-memory Supabase client that really filters, orders, inserts, updates
  * and deletes, for tests of requests running side by side (fake-supabase.js
  * records the filters without applying them). Only what the photo reads use.
+ * `unique`: the column of a table that takes each value once (null aside).
+ * `numbered`: the tables whose ids are numbers, as `whatsapp_messages`' are.
+ * `rpc(name, args)`: what a database function answers.
  */
-function createMemoryDb(tables = {}) {
+function createMemoryDb(tables = {}, { unique = {}, numbered = [], rpc = async () => ({ data: null, error: null }) } = {}) {
   let nextId = 0;
   let lastStamp = 0;
 
@@ -36,7 +39,14 @@ function createMemoryDb(tables = {}) {
     const run = () => {
       const rows = tables[name];
       if (action.type === 'insert') {
-        const row = { id: `r${(nextId += 1)}`, created_at: stamp(), ...action.row };
+        const taken = (added) => unique[name] && (added[unique[name]] ?? null) !== null && rows.some((row) => row[unique[name]] === added[unique[name]]);
+        if ([].concat(action.row).some(taken)) return { data: null, error: { code: '23505', message: 'duplicate key' } };
+        if (Array.isArray(action.row)) {
+          rows.push(...action.row.map((row) => ({ id: `r${(nextId += 1)}`, created_at: stamp(), ...row })));
+          return { data: null, error: null };
+        }
+        nextId += 1;
+        const row = { id: numbered.includes(name) ? nextId : `r${nextId}`, created_at: stamp(), ...action.row };
         rows.push(row);
         return { data: single ? project(row, columns) : [project(row, columns)], error: null };
       }
@@ -59,6 +69,7 @@ function createMemoryDb(tables = {}) {
       update: (row) => ((action = { type: 'update', row }), chain),
       delete: () => ((action = { type: 'delete' }), chain),
       eq: (column, value) => (filters.push((row) => valueAt(row, column) === value), chain),
+      neq: (column, value) => (filters.push((row) => valueAt(row, column) !== value), chain),
       in: (column, values) => (filters.push((row) => values.includes(valueAt(row, column))), chain),
       gt: (column, value) => (filters.push((row) => valueAt(row, column) > value), chain),
       gte: (column, value) => (filters.push((row) => valueAt(row, column) >= value), chain),
@@ -74,7 +85,7 @@ function createMemoryDb(tables = {}) {
     return chain;
   }
 
-  return { client: { from }, rows: (name) => tables[name] ?? [] };
+  return { client: { from, rpc }, rows: (name) => tables[name] ?? [] };
 }
 
 module.exports = { createMemoryDb };

@@ -83,6 +83,17 @@ test('the photos sent with a waiting one ride with the job; an odd value is refu
   }
 });
 
+// A plan waiting for an answer (comma-question.ts): an odd one would read the photo again, and charge it.
+test('the plan waiting for an answer rides with the job; an odd value is refused', () => {
+  const waiting = { ...JOB, held: { readId: 'read-1', code: 'abc' } };
+  const body = JSON.stringify(waiting);
+  assert.deepEqual(readRetryJob(body, signRetry(body, SECRET), SECRET, NOW), waiting);
+  for (const held of [null, 'read-1', {}, { readId: 'read-1' }, { readId: '', code: 'abc' }]) {
+    const odd = JSON.stringify({ ...JOB, held });
+    assert.equal(readRetryJob(odd, signRetry(odd, SECRET), SECRET, NOW), null);
+  }
+});
+
 test('a job missing a field, or not JSON: refused', () => {
   for (const job of [{ ...JOB, mediaId: '' }, { ...JOB, lang: 'en' }, { ...JOB, waId: undefined }, { ...JOB, at: 'x' }]) {
     const body = JSON.stringify(job);

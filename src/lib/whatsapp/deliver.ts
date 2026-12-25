@@ -33,6 +33,9 @@ export type DeliverKind =
   | 'login_offer'
   // « Link this number to that account? » with ✅ / ❌ (link-account.ts).
   | 'link_confirm'
+  // « 195 or 19,5? » before the plan, and « write the right size » (comma-question.ts).
+  | 'comma_question'
+  | 'comma_edit'
   // The plan to print, sent as a document (plan-pdf.ts).
   | 'plan_pdf';
 

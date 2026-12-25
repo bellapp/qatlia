@@ -31,6 +31,7 @@ import {
   type MenuButton,
 } from '@/lib/whatsapp/copy';
 import { isLoginRequest, sendLoginLink } from '@/lib/whatsapp/login-link';
+import { commaHold, handleCommaAnswer } from '@/lib/whatsapp/comma-question';
 import { sendPlanPdf } from '@/lib/whatsapp/plan-pdf';
 import { answerLinkConfirmation, askLinkConfirmation, parseLinkRequest } from '@/lib/whatsapp/link-account';
 import {
@@ -288,6 +289,15 @@ async function handlePhotoMessage(
               photoAt: now.getTime(),
               together: { first: together.first, since: together.since.getTime() },
             }),
+          // « 195 or 19,5? » before the plan, which goes without an answer after a wait of its own (comma-question.ts).
+          hold: commaHold({
+            db,
+            waId,
+            lang,
+            ask: (text, buttons) => deliver(db, config, waId, text, 'comma_question', buttons),
+            startWait: (plan) =>
+              startPhotoRetry(origin, config.appSecret, { waId, wamid: event.wamid, mediaId, lang, at: Date.now(), held: plan }),
+          }),
         }
       : {}),
   });
@@ -443,6 +453,22 @@ async function handleInbound(
     await sendPlanPdf({ db, config, waId, readId: pdfReadId, lang, now });
     if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
     return;
+  }
+
+  // « 195 or 19,5? », asked before the plan (comma-question.ts): a tap, or the
+  // right size typed. The plan waits for it, even while the advisor talks.
+  if (accounts && event.kind === 'text') {
+    const answered = await handleCommaAnswer({
+      db,
+      waId,
+      lang,
+      text: event.text,
+      now,
+      deliver: (text, kind) => deliver(db, config, waId, text, kind),
+      deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
+      offerLogin: loginOfferFor(db, config, waId),
+    });
+    if (answered === 'handled') return;
   }
 
   // A tap on « 🔑 » (under a plan, in the menu) or « دخول » alone: the login

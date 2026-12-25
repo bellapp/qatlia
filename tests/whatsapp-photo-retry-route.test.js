@@ -10,7 +10,7 @@ const { stubModule } = require('./helpers/stub-module');
 const APP_SECRET = 'wa_app_secret_9f3k';
 const state = {};
 function reset() {
-  Object.assign(state, { photoCalls: [], queueCalls: [], examples: [], delivered: [], pictures: [], outcome: 'handled', clientArgs: null, accounts: false });
+  Object.assign(state, { photoCalls: [], unanswered: [], queueCalls: [], examples: [], delivered: [], pictures: [], outcome: 'handled', clientArgs: null, accounts: false });
 }
 reset();
 
@@ -29,6 +29,13 @@ stubModule('@/lib/whatsapp/photo', {
   handlePhoto: async (input) => {
     state.photoCalls.push(input);
     return state.outcome;
+  },
+});
+stubModule('@/lib/whatsapp/comma-question', {
+  commaHold: (input) => Object.assign(async () => true, { input }),
+  sendUnansweredPlan: async (input) => {
+    state.unanswered.push(input);
+    return 'sent';
   },
 });
 stubModule('@/lib/whatsapp/photo-queue', {
@@ -218,6 +225,48 @@ test('a photo waiting for its turn: a first read, not a read again', async () =>
     assert.equal(posted[0].body.together, undefined);
     assert.equal(posted[0].body.mediaId, 'media-1');
   });
+});
+
+// « 195 or 19,5? » before the plan (comma-question.ts): it goes from here when no answer comes.
+test('a plan waiting for an answer: sent after the wait, the photo never read again', async () => {
+  reset();
+  state.accounts = true;
+  await withEnv(async () => {
+    await POST(post(JSON.stringify(job({ held: { readId: 'read-1', code: 'abc' } }))));
+    assert.equal(state.photoCalls.length, 0);
+    assert.equal(state.queueCalls.length, 0);
+    const [plan] = state.unanswered;
+    assert.deepEqual([plan.waId, plan.lang, plan.readId, plan.code], ['212614119121', 'ar', 'read-1', 'abc']);
+    await plan.offerLogin('📂', []);
+    assert.equal(state.delivered[0].kind, 'login_offer');
+  });
+});
+
+test('a photo read here, again or after its turn, asks about its doubtful sizes too', async () => {
+  const at = Date.now();
+  for (const over of [{}, { at, together: { first: 'wamid.A1', since: at - 21_000 } }]) {
+    reset();
+    state.accounts = true;
+    await withEnv(async () => {
+      await POST(post(JSON.stringify(job(over))));
+      const { ask, startWait } = state.photoCalls[0].hold.input;
+      await ask('؟', []);
+      assert.equal(state.delivered[0].kind, 'comma_question');
+      const posted = [];
+      const original = globalThis.fetch;
+      globalThis.fetch = async (url, init) => {
+        posted.push(JSON.parse(init.body));
+        return new Response('ok', { status: 200 });
+      };
+      try {
+        assert.equal(await startWait({ readId: 'read-1', code: 'abc' }), true);
+      } finally {
+        globalThis.fetch = original;
+      }
+      assert.deepEqual(posted[0].held, { readId: 'read-1', code: 'abc' });
+      assert.equal(posted[0].together, undefined);
+    });
+  }
 });
 
 test('no signature, a wrong one, or an old job: refused, nothing read', async () => {
