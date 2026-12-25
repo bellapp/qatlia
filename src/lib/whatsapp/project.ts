@@ -86,7 +86,20 @@ export async function createWhatsappProject(
   }
 }
 
-/** The plan made again on another panel (panel-change.ts): the read's project follows. Never throws. */
+/** One line's sizes corrected after the plan (comma-question.ts): the project's saved piece follows. Never throws. */
+export async function updateWhatsappProjectPiece(db: SupabaseClient, readId: string, line: number, piece: ReadPiece): Promise<void> {
+  try {
+    const read = await db.from('whatsapp_photo_reads').select('project_id').eq('id', readId).maybeSingle();
+    const projectId = (read.data as { project_id?: unknown } | null)?.project_id;
+    if (read.error || typeof projectId !== 'string') return;
+    const updated = await db.from('pieces').update({ width: piece.width, height: piece.height }).eq('project_id', projectId).eq('sort_order', line);
+    if (updated.error) throw new Error(dbError(updated.error));
+  } catch (error) {
+    console.error('[whatsapp] project piece not updated', describe(error));
+  }
+}
+
+/** The plan made again, on another panel (panel-change.ts) or with a size corrected (comma-question.ts): the read's project follows. Never throws. */
 export async function updateWhatsappProjectPanel(
   db: SupabaseClient,
   readId: string,

@@ -21,6 +21,7 @@ import { createWhatsappProject } from '@/lib/whatsapp/project';
 import { lastBotWamid } from '@/lib/whatsapp/store';
 import { sayNoCredits } from '@/lib/whatsapp/no-credits';
 import { coverPlanList, pieceKeys } from '@/lib/billing/plan-list';
+import { lostCommaFields } from '@/lib/vision/doubts';
 import type { ReadPiece, ReadSheet } from '@/lib/vision/read-cut-list';
 import {
   BOT_PLAN_MAX_PIECES,
@@ -89,8 +90,15 @@ async function planWentOut(db: SupabaseClient, waId: string, since: Date): Promi
   }
 }
 
+/** A plan made and stored, about to be sent: `hold` may keep it until the person answers (comma-question.ts). */
+export interface HeldPlan {
+  readId: string;
+  code: string;
+  pieces: ReadPiece[];
+}
+
 /** The account's balance, or null when it cannot be read (the line is then left out). */
-async function balanceOrNull(db: SupabaseClient, userId: string): Promise<number | null> {
+export async function balanceOrNull(db: SupabaseClient, userId: string): Promise<number | null> {
   try {
     return await accountBalance(db, userId);
   } catch (error) {
@@ -100,8 +108,28 @@ async function balanceOrNull(db: SupabaseClient, userId: string): Promise<number
 }
 
 /** The lines under an account's plan: its free credits when just made, and the balance. */
-function accountLines(lang: Lang, account: WhatsappAccount, balance: number | null): string[] {
-  return [...(account.created ? [ACCOUNT_COPY.created[lang]] : []), ...(balance === null ? [] : [ACCOUNT_COPY.balance(lang, balance)])];
+export function accountLines(lang: Lang, created: boolean, balance: number | null): string[] {
+  return [...(created ? [ACCOUNT_COPY.created[lang]] : []), ...(balance === null ? [] : [ACCOUNT_COPY.balance(lang, balance)])];
+}
+
+/**
+ * Under an account's plan, never in the way of it: the button that asks for
+ * the login link and, with 📄, the plan to print of that read
+ * (`pdf:<readId>`), when the bot planned it (spec 2026-12-20-whatsapp-pdf): a
+ * list too long for it has none.
+ */
+export async function offerPlanButtons(
+  offer: ((text: string, buttons: readonly MenuButton[]) => Promise<boolean>) | undefined,
+  lang: Lang,
+  pdf: { readId: string; planned: boolean },
+): Promise<void> {
+  if (!offer) return;
+  const buttons = pdf.planned ? [loginOfferButton(lang), pdfButton(lang, pdf.readId)] : [loginOfferButton(lang)];
+  try {
+    await offer(LOGIN_COPY.offer[lang], buttons);
+  } catch (error) {
+    console.error('[whatsapp] could not offer the login link', describe(error));
+  }
 }
 
 /** The plan's text, caption and card, each with these lines at the end. */
@@ -162,24 +190,21 @@ export async function planAndAnswer<Failed>(input: {
    * (spec 2026-12-19-whatsapp-connexion): the person taps, never types.
    */
   offerLogin?: (text: string, buttons: readonly MenuButton[]) => Promise<boolean>;
+  /**
+   * An account's photo with a size that may have lost its comma: asks before
+   * the plan goes out (comma-question.ts). True when it asked, and the plan
+   * will be sent with the answer, or without it a little later.
+   */
+  hold?: (plan: HeldPlan) => Promise<boolean>;
 }): Promise<Failed | 'handled'> {
   const { db, readId, read, lang, now, deliver, deliverImage, fail } = input;
   const account = input.account && input.waId ? input.account : null;
-  // After the plan (and its project): never in the way of the answer. With
-  // 📄, the plan to print of the read just answered (`pdf:<readId>`), when the
-  // bot planned it (spec 2026-12-20-whatsapp-pdf): a list too long for it has none.
-  const offerLogin = async (pdf: { readId: string; planned: boolean }): Promise<void> => {
-    if (!account || !input.offerLogin) return;
-    const buttons = pdf.planned ? [loginOfferButton(lang), pdfButton(lang, pdf.readId)] : [loginOfferButton(lang)];
-    try {
-      await input.offerLogin(LOGIN_COPY.offer[lang], buttons);
-    } catch (error) {
-      console.error('[whatsapp] could not offer the login link', describe(error));
-    }
-  };
+  // After the plan (and its project).
+  const offerLogin = (pdf: { readId: string; planned: boolean }): Promise<void> => offerPlanButtons(account ? input.offerLogin : undefined, lang, pdf);
 
   let result: PlanMessages;
   let saved: { pieces: ReadPiece[]; sheet: ReadSheet; code: string } | null = null;
+  let doubtful = false;
   let planned = false;
   try {
     // The reader's numbers are not trusted blindly: no line without a usable
@@ -209,7 +234,7 @@ export async function planAndAnswer<Failed>(input: {
           return 'handled';
         }
         const samePlanned = same.pieces.reduce((sum, p) => sum + p.quantity, 0) <= BOT_PLAN_MAX_PIECES;
-        const lines = accountLines(lang, account, await balanceOrNull(db, account.userId));
+        const lines = accountLines(lang, account.created, await balanceOrNull(db, account.userId));
         await sendPlan(withAccountLines(planMessages(lang, same.summary, same.pieces, same.code, samePlanned), lines), deliver, deliverImage);
         await offerLogin({ readId: same.id, planned: samePlanned });
         return 'handled';
@@ -224,10 +249,18 @@ export async function planAndAnswer<Failed>(input: {
     }
 
     const code = newPhotoCode();
-    await completePhotoRead(db, readId, { code, pieces, sheet, summary, now });
+    // Typed measures have their commas as the person wrote them.
+    doubtful = !!input.hold && account !== null && planned && !input.typed && lostCommaFields(pieces).some((fields) => fields.length > 0);
+    await completePhotoRead(db, readId, {
+      code,
+      pieces,
+      sheet,
+      summary: doubtful && account?.created ? { ...summary, newAccount: true } : summary,
+      now,
+    });
     result = planMessages(lang, summary, pieces, code, planned);
     if (account) {
-      result = withAccountLines(result, accountLines(lang, account, await balanceOrNull(db, account.userId)));
+      result = withAccountLines(result, accountLines(lang, account.created, await balanceOrNull(db, account.userId)));
       if (planned) saved = { pieces, sheet: summary.sheet, code };
     }
   } catch (error) {
@@ -235,10 +268,20 @@ export async function planAndAnswer<Failed>(input: {
     return await fail('plan threw', PHOTO_COPY.ourFault[lang]);
   }
 
-  // The read is stored and the number served: a failing send is logged, never undone.
-  await sendPlan(result, deliver, deliverImage);
   // The account's history in the app; never in the way of the answer.
-  if (account && saved) await createWhatsappProject(db, { userId: account.userId, readId, now, ...saved });
+  const save = async () => {
+    if (account && saved) await createWhatsappProject(db, { userId: account.userId, readId, now, ...saved });
+  };
+  if (doubtful && saved && input.hold) {
+    // The project first: a quick answer corrects it (comma-question.ts).
+    await save();
+    if (await input.hold({ readId, code: saved.code, pieces: saved.pieces })) return 'handled';
+    await sendPlan(result, deliver, deliverImage);
+  } else {
+    // The read is stored and the number served: a failing send is logged, never undone.
+    await sendPlan(result, deliver, deliverImage);
+    await save();
+  }
   await offerLogin({ readId, planned });
   return 'handled';
 }

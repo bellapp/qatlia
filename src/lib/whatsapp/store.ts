@@ -350,8 +350,9 @@ export async function firstPhotoSince(db: SupabaseClient, waId: string, since: D
 
 /**
  * When the bot last answered a photo of this contact (its plan, a failed read,
- * a drawing's list, an empty balance) since `since`; null when it did not. A
- * photo sent after that answer is not one of those sent together before it.
+ * a drawing's list, a question about its sizes, an empty balance) since
+ * `since`; null when it did not. A photo sent after that answer is not one of
+ * those sent together before it.
  */
 export async function lastPhotoAnswerAt(db: SupabaseClient, waId: string, since: Date): Promise<Date | null> {
   const { data, error } = await db
@@ -359,7 +360,7 @@ export async function lastPhotoAnswerAt(db: SupabaseClient, waId: string, since:
     .select('created_at')
     .eq('wa_id', waId)
     .eq('direction', 'bot')
-    .in('kind', ['photo_result', 'photo_failed', 'photo_already', 'drawing_proposal', 'no_credits'])
+    .in('kind', ['photo_result', 'photo_failed', 'photo_already', 'drawing_proposal', 'comma_question', 'no_credits'])
     .gte('created_at', since.toISOString())
     .order('id', { ascending: false })
     .limit(1);
