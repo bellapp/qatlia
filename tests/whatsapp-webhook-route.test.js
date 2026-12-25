@@ -111,6 +111,7 @@ function resetState() {
     botSpokeCalls: [],
     // Taps on 📄 (sendPlanPdf): the real one is tested in whatsapp-plan-pdf.test.js.
     pdfCalls: [],
+    commaCalls: [],
   });
 }
 resetState();
@@ -133,6 +134,14 @@ stubModule('@/lib/whatsapp/login-link', {
   sendLoginLink: async (input) => {
     state.loginCalls.push(input);
     return 'sent';
+  },
+});
+// « 195 or 19,5? » before the plan: the real one is tested in whatsapp-comma-question.test.js.
+stubModule('@/lib/whatsapp/comma-question', {
+  commaHold: (input) => Object.assign(async () => true, { input }),
+  handleCommaAnswer: async (input) => {
+    state.commaCalls.push(input);
+    return (input.text ?? '').startsWith('comma:') ? 'handled' : 'none';
   },
 });
 stubModule('@/lib/whatsapp/plan-pdf', {
@@ -2617,6 +2626,10 @@ test('a photo: the read can start again in its own request, signed, on this depl
       const waiting = readRetryJob(posted[3].init.body, posted[3].init.headers['x-qatlia-photo-retry'], APP_SECRET, Date.now());
       assert.deepEqual(waiting.together, { first: 'wamid.rt0', since: since.getTime() });
       assert.equal(waiting.photoAt, call.now.getTime());
+      // « 195 or 19,5? » (comma-question.ts): the plan goes from there when no answer comes.
+      assert.equal(await call.hold.input.startWait({ readId: 'read-1', code: 'abc' }), true);
+      const held = readRetryJob(posted[4].init.body, posted[4].init.headers['x-qatlia-photo-retry'], APP_SECRET, Date.now());
+      assert.deepEqual(held.held, { readId: 'read-1', code: 'abc' });
     } finally {
       globalThis.fetch = original;
     }
@@ -3550,6 +3563,31 @@ test("a tap on 📄 sends that read's plan, even while the advisor talks, with n
     assert.equal(state.sent.length, 0);
     assert.equal(state.loginCalls.length, 0);
   }
+});
+
+// « 195 or 19,5? » (comma-question.ts): the plan waits for this answer.
+test('an answer about a doubtful size is taken before the assistant, even while the advisor talks', async () => {
+  for (const withHuman of [false, true]) {
+    accountState();
+    if (withHuman) state.contacts.get(WA_ID).handoffUntil = new Date(Date.now() + 60 * 60 * 1000);
+    const text = `comma:${PDF_READ_ID}:198>19.8`;
+    await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
+      await POST(signedPost(messagesPayload([buttonTap(`wamid.cq${withHuman}`, WA_ID, text)])));
+      assert.deepEqual(state.commaCalls.map((c) => [c.waId, c.lang, c.text]), [[WA_ID, 'ar', text]]);
+      assert.equal(state.assistantCalls.length, 0);
+      await state.commaCalls[0].deliver('نص', 'comma_edit');
+      assert.equal(state.outbound.at(-1).kind, 'comma_edit');
+    });
+  }
+});
+
+test('outside account mode no size is asked about, nor any answer looked for', async () => {
+  accountState();
+  state.accounts = false;
+  await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.cq9', WA_ID, '19,5')])));
+  });
+  assert.equal(state.commaCalls.length, 0);
 });
 
 test('outside account mode a pdf: text is not taken as a tap', async () => {

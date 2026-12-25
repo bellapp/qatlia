@@ -52,6 +52,12 @@ export interface PhotoRetryJob {
    * when, in ms, a photo is one of them.
    */
   together?: { first: string | null; since: number };
+  /**
+   * Not a read at all: the plan of this photo waits for an answer about its
+   * sizes (comma-question.ts), and goes from here when none comes. `code`: the
+   * plan as it was when asked.
+   */
+  held?: { readId: string; code: string };
 }
 
 /** No plan takes this many lists after it (MAX_FOLLOW_UPS): an odd slot is left out. */
@@ -102,6 +108,12 @@ export function readRetryJob(body: string, signature: string | null, secret: str
     if (first !== null && !nonEmpty(first)) return null;
     if (typeof since !== 'number' || !Number.isFinite(since) || since > job.at || job.at - since > RETRY_MAX_AGE_MS) return null;
     read.together = { first, since };
+  }
+  const { held } = job;
+  if (held !== undefined) {
+    // Odd: refused, never taken for a read again of a photo already read.
+    if (!held || typeof held !== 'object' || !nonEmpty(held.readId) || !nonEmpty(held.code)) return null;
+    read.held = { readId: held.readId, code: held.code };
   }
   return read;
 }

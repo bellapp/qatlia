@@ -221,7 +221,7 @@ test('lastPhotoAnswerAt: when the bot last answered a photo of the number since 
   const [call] = fake.state.fromCalls;
   const op = (name) => call.ops.filter(([o]) => o === name).map(([, args]) => args);
   assert.deepEqual(op('eq'), [['wa_id', WA], ['direction', 'bot']]);
-  assert.deepEqual(op('in'), [['kind', ['photo_result', 'photo_failed', 'photo_already', 'drawing_proposal', 'no_credits']]]);
+  assert.deepEqual(op('in'), [['kind', ['photo_result', 'photo_failed', 'photo_already', 'drawing_proposal', 'comma_question', 'no_credits']]]);
   assert.deepEqual(op('gte'), [['created_at', since.toISOString()]]);
   assert.deepEqual(op('order'), [['id', { ascending: false }]]);
 

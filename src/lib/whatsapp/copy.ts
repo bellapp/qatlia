@@ -102,8 +102,9 @@ export interface MenuButton {
    * `login`: asks for the login link (LOGIN_BUTTON_ID, src/lib/whatsapp/login-link.ts).
    * `link_yes` / `link_no`: answer « link this number to that account? » (link-account.ts).
    * `pdf:<readId>`: sends that read's plan to print (PDF_BUTTON_PREFIX, src/lib/whatsapp/plan-pdf.ts).
+   * `comma:<readId>:…`: answers « 195 or 19,5? » (commaButtons, src/lib/whatsapp/comma-question.ts).
    */
-  id: '1' | '2' | '3' | 'list_ok' | 'list_edit' | 'login' | 'link_yes' | 'link_no' | `pdf:${string}`;
+  id: '1' | '2' | '3' | 'list_ok' | 'list_edit' | 'login' | 'link_yes' | 'link_no' | `pdf:${string}` | `comma:${string}`;
   title: string;
 }
 
@@ -206,6 +207,80 @@ const PDF_TAP = /^pdf:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 /** The read id a 📄 tap names (the tap comes back as the button's id), or null for any other text. */
 export function pdfTapReadId(text: string | null): string | null {
   return PDF_TAP.exec((text ?? '').trim())?.[1] ?? null;
+}
+
+/** A size as the artisans write it (« 19,5 »), kept left to right inside darija. */
+const sizeText = (value: number) => String(value).replace('.', ',');
+const isolated = (lang: Lang, text: string) => (lang === 'ar' ? `\u2066${text}\u2069` : text);
+/** A message stays short: a sheet with more doubtful lines than this shows the first ones. */
+const COMMA_LINES_MAX = 6;
+
+/**
+ * « 195 or 19,5? » before the plan (src/lib/whatsapp/comma-question.ts): the
+ * line as it was read, to find it on the sheet, and one thing to do.
+ */
+export const COMMA_COPY = {
+  question(lang: Lang, lines: readonly { height: number; width: number }[], values: readonly number[]): string {
+    const shown = lines.slice(0, COMMA_LINES_MAX).map((line) => isolated(lang, `${sizeText(line.height)} × ${sizeText(line.width)}`));
+    if (values.length === 1) {
+      const [read, tenth] = [values[0], values[0] / 10].map((value) => isolated(lang, sizeText(value)));
+      return lang === 'ar'
+        ? `✍️ قبل ما نصيفط ليك المخطط، شوف هاد السطر فالورقة ديالك:\n${shown[0]}\nواش ${read} ولا ${tenth}؟`
+        : `✍️ Avant d'envoyer votre plan, regardez cette ligne sur votre feuille :\n${shown[0]}\nC'est ${read} ou ${tenth} ?`;
+    }
+    return lang === 'ar'
+      ? `✍️ قبل ما نصيفط ليك المخطط، شوف هاد القياسات فالورقة ديالك:\n${shown.join('\n')}\nواش صحيحين؟`
+      : `✍️ Avant d'envoyer votre plan, regardez ces mesures sur votre feuille :\n${shown.join('\n')}\nElles sont justes ?`;
+  },
+  /** « ✏️ » tapped: a size alone, never the whole list again. */
+  edit: {
+    ar: `كتب ليا غير القياس الصحيح، مثلا: ${isolated('ar', '19,5')}`,
+    fr: 'Écrivez-moi seulement la bonne mesure, par exemple : 19,5',
+  },
+  /** The first line of the plan made again. */
+  fixed(lang: Lang, read: number, right: number): string {
+    const [from, to] = [read, right].map((value) => isolated(lang, sizeText(value)));
+    return lang === 'ar' ? `✅ صلحتها: ${to} بلاصة ${from}.` : `✅ Corrigé : ${to} au lieu de ${from}.`;
+  },
+  /** The first line of the plan sent without an answer. */
+  unanswered(lang: Lang, values: readonly number[]): string {
+    const list = isolated(lang, values.slice(0, COMMA_LINES_MAX).map(sizeText).join(' · '));
+    return lang === 'ar'
+      ? `✍️ حسبت المخطط كيفما قريت الورقة: ${list}. إلا كان شي قياس غالط، كتب ليا الصحيح ونعاود ليك المخطط.`
+      : `✍️ Plan fait avec ce que j'ai lu : ${list}. Si une mesure est fausse, écrivez-moi la bonne et je refais le plan.`;
+  },
+  /** An answer that changes nothing, once the plan went out. */
+  above: {
+    ar: '👍 مزيان. المخطط ديالك راه الفوق 👆',
+    fr: '👍 Parfait. Votre plan est juste au-dessus 👆',
+  },
+} as const;
+
+/** The answers to the question, each naming its read: a late tap finds its sheet, whatever came after. */
+export function commaButtons(lang: Lang, readId: string, values: readonly number[]): MenuButton[] {
+  const id = (answer: string): MenuButton['id'] => `comma:${readId}:${answer}`;
+  if (values.length === 1) {
+    const [value] = values;
+    return [
+      { id: id('ok'), title: sizeText(value) },
+      { id: id(`${value}>${value / 10}`), title: sizeText(value / 10) },
+      { id: id('edit'), title: lang === 'ar' ? '✏️ قياس آخر' : '✏️ Autre mesure' },
+    ];
+  }
+  return [
+    { id: id('ok'), title: lang === 'ar' ? '✅ صحيحين' : '✅ Tout est juste' },
+    { id: id('edit'), title: lang === 'ar' ? '✏️ كاينة غالطة' : '✏️ Une est fausse' },
+  ];
+}
+
+const COMMA_TAP = /^comma:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(ok|edit|(\d{3,4})>(\d{2,3}(?:\.\d)?))$/i;
+
+/** The answer a tap gives (it comes back as the button's id), or null for any other text. */
+export function parseCommaTap(text: string | null): { readId: string; answer: 'ok' | 'edit' | { from: number; to: number } } | null {
+  const tap = COMMA_TAP.exec((text ?? '').trim());
+  if (!tap) return null;
+  const answer = tap[2].toLowerCase();
+  return { readId: tap[1], answer: answer === 'ok' || answer === 'edit' ? answer : { from: Number(tap[3]), to: Number(tap[4]) } };
 }
 
 /** Words around the ask that change nothing (« بغيت pdf عافاك », « le pdf svp »). */

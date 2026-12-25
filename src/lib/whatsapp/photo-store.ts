@@ -63,6 +63,8 @@ export interface PhotoSummary {
   typed?: true;
   /** The edge banding the sheet marks, in metres, quantities counted (edgeLengthM). Absent when none, and before 12/12/2026. */
   edgeMeters?: number;
+  /** The plan waits for an answer (comma-question.ts) and is the first of an account just made: its send says so. */
+  newAccount?: true;
 }
 
 export type Reservation =
@@ -615,30 +617,20 @@ function storedPanel(value: unknown): ReadSheet | null {
   return typeof height === 'number' && typeof width === 'number' && height > 0 && width > 0 ? { height, width } : null;
 }
 
-/**
- * The number's read while its link is valid, with what a new plan needs; null
- * when there is none, it expired, or its pieces were purged. For a panel size
- * typed after the plan (src/lib/whatsapp/panel-change.ts), and for a list sent
- * soon after it (src/lib/whatsapp/follow-up.ts).
- */
-export async function plannedPhotoRead(db: SupabaseClient, waId: string, now: Date): Promise<PlannedRead | null> {
-  const found = await db
-    .from(TABLE)
-    .select('id, code, expires_at, created_at, pieces, sheet, summary')
-    .eq('wa_id', waId)
-    .eq('status', 'ok')
-    .order('created_at', { ascending: false })
-    .limit(1);
-  check(found.error, 'planned read');
-  const row = ((found.data ?? []) as Array<{
-    id: string;
-    code: string | null;
-    expires_at: string | null;
-    created_at?: string | null;
-    pieces: ReadPiece[] | null;
-    sheet?: unknown;
-    summary: { sheet?: ReadSheet; typed?: unknown } | null;
-  }>)[0];
+const PLANNED_COLUMNS = 'id, code, expires_at, created_at, pieces, sheet, summary';
+
+interface PlannedRow {
+  id: string;
+  code: string | null;
+  expires_at: string | null;
+  created_at?: string | null;
+  pieces: ReadPiece[] | null;
+  sheet?: unknown;
+  summary: { sheet?: ReadSheet; typed?: unknown } | null;
+}
+
+/** Null when there is no read, it expired, or its pieces were purged. */
+function toPlannedRead(row: PlannedRow | null | undefined, now: Date): PlannedRead | null {
   if (!row || !row.code || !row.expires_at || Date.parse(row.expires_at) <= now.getTime()) return null;
   const panel = row.summary?.sheet;
   if (!Array.isArray(row.pieces) || !panel) return null;
@@ -654,6 +646,32 @@ export async function plannedPhotoRead(db: SupabaseClient, waId: string, now: Da
     createdAt,
     summary: row.summary as PhotoSummary,
   };
+}
+
+/** This number's read with this id (a button names it, comma-question.ts), as plannedPhotoRead gives the last one. */
+export async function plannedReadById(db: SupabaseClient, waId: string, readId: string, now: Date): Promise<PlannedRead | null> {
+  if (!UUID.test(readId)) return null;
+  const found = await db.from(TABLE).select(PLANNED_COLUMNS).eq('id', readId).eq('wa_id', waId).eq('status', 'ok').maybeSingle();
+  check(found.error, 'planned read by id');
+  return toPlannedRead(found.data as PlannedRow | null, now);
+}
+
+/**
+ * The number's read while its link is valid, with what a new plan needs; null
+ * when there is none, it expired, or its pieces were purged. For a panel size
+ * typed after the plan (src/lib/whatsapp/panel-change.ts), and for a list sent
+ * soon after it (src/lib/whatsapp/follow-up.ts).
+ */
+export async function plannedPhotoRead(db: SupabaseClient, waId: string, now: Date): Promise<PlannedRead | null> {
+  const found = await db
+    .from(TABLE)
+    .select(PLANNED_COLUMNS)
+    .eq('wa_id', waId)
+    .eq('status', 'ok')
+    .order('created_at', { ascending: false })
+    .limit(1);
+  check(found.error, 'planned read');
+  return toPlannedRead(((found.data ?? []) as PlannedRow[])[0], now);
 }
 
 /**
