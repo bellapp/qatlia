@@ -237,6 +237,11 @@ export const COMMA_COPY = {
     ar: `كتب ليا غير القياس الصحيح، مثلا: ${isolated('ar', '19,5')}`,
     fr: 'Écrivez-moi seulement la bonne mesure, par exemple : 19,5',
   },
+  /** A voice note in answer to it: the size in writing, never guessed from what was said. */
+  editVoice: {
+    ar: `ما قدرتش ناخد القياس من الأوديو 🙏 كتبو ليا بالأرقام، مثلا: ${isolated('ar', '19,5')}`,
+    fr: 'Je ne peux pas prendre la mesure dans un vocal 🙏 Écrivez-la en chiffres, par exemple : 19,5',
+  },
   /** The first line of the plan made again. */
   fixed(lang: Lang, read: number, right: number): string {
     const [from, to] = [read, right].map((value) => isolated(lang, sizeText(value)));
