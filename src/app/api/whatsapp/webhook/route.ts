@@ -31,7 +31,7 @@ import {
   type MenuButton,
 } from '@/lib/whatsapp/copy';
 import { isLoginRequest, sendLoginLink } from '@/lib/whatsapp/login-link';
-import { commaHold, handleCommaAnswer } from '@/lib/whatsapp/comma-question';
+import { commaHold, handleCommaAnswer, handleCommaVoice } from '@/lib/whatsapp/comma-question';
 import { sendPlanPdf } from '@/lib/whatsapp/plan-pdf';
 import { answerLinkConfirmation, askLinkConfirmation, parseLinkRequest } from '@/lib/whatsapp/link-account';
 import {
@@ -604,6 +604,8 @@ async function handleInbound(
   }
 
   if (decision.action === 'voice') {
+    // Said in answer to « write the right size » (comma-question.ts): asked again in writing, not heard.
+    if (accounts && (await handleCommaVoice({ db, waId, lang, deliver: (text, kind) => deliver(db, config, waId, text, kind) })) === 'handled') return;
     await handleVoiceMessage(db, config, event, contact.lang, now, overtakenInBatch, origin, accounts);
     return;
   }

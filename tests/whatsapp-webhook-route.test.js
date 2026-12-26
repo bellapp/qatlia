@@ -112,6 +112,9 @@ function resetState() {
     // Taps on 📄 (sendPlanPdf): the real one is tested in whatsapp-plan-pdf.test.js.
     pdfCalls: [],
     commaCalls: [],
+    // A voice note under « write the right size » (handleCommaVoice): not one unless a test says.
+    commaVoice: 'none',
+    commaVoiceCalls: [],
   });
 }
 resetState();
@@ -142,6 +145,10 @@ stubModule('@/lib/whatsapp/comma-question', {
   handleCommaAnswer: async (input) => {
     state.commaCalls.push(input);
     return (input.text ?? '').startsWith('comma:') ? 'handled' : 'none';
+  },
+  handleCommaVoice: async (input) => {
+    state.commaVoiceCalls.push(input);
+    return state.commaVoice;
   },
 });
 stubModule('@/lib/whatsapp/plan-pdf', {
@@ -3586,8 +3593,37 @@ test('outside account mode no size is asked about, nor any answer looked for', a
   state.accounts = false;
   await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
     await POST(signedPost(messagesPayload([textMessage('wamid.cq9', WA_ID, '19,5')])));
+    await POST(signedPost(messagesPayload([voiceMessage('wamid.cq10', WA_ID)])));
   });
   assert.equal(state.commaCalls.length, 0);
+  assert.equal(state.commaVoiceCalls.length, 0);
+  assert.equal(state.voiceCalls.length, 1);
+});
+
+// champions soualem de boxe, 26/12/2026 10:25: his voice note in answer to
+// « write the right size » was heard and answered by the assistant.
+test('a voice note in answer to « write the right size » is not heard: the size is asked in writing', async () => {
+  accountState();
+  state.commaVoice = 'handled';
+  await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
+    await POST(signedPost(messagesPayload([voiceMessage('wamid.cv1', WA_ID)])));
+    assert.deepEqual(state.commaVoiceCalls.map((c) => [c.waId, c.lang]), [[WA_ID, 'ar']]);
+    assert.equal(state.voiceCalls.length, 0);
+    assert.equal(state.assistantCalls.length, 0);
+    await state.commaVoiceCalls[0].deliver('نص', 'comma_edit_voice');
+    assert.equal(state.outbound.at(-1).kind, 'comma_edit_voice');
+  });
+});
+
+test('any other voice note of an account is heard as before', async () => {
+  accountState();
+  state.voiceResult = () => ({ status: 'heard', text: 'شحال من لوحة خاصني؟' });
+  await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
+    await POST(signedPost(messagesPayload([voiceMessage('wamid.cv2', WA_ID)])));
+  });
+  assert.equal(state.commaVoiceCalls.length, 1);
+  assert.equal(state.voiceCalls.length, 1);
+  assert.equal(state.assistantCalls.length, 1);
 });
 
 test('outside account mode a pdf: text is not taken as a tap', async () => {

@@ -20,7 +20,17 @@ stubModule('@/lib/whatsapp/account', {
   accountBalance: async () => 19,
 });
 
-const { commaHold, commaDoubts, doubtFor, handleCommaAnswer, sendUnansweredPlan, typedSize, COMMA_WAIT_MS } = loadTsModule('src/lib/whatsapp/comma-question.ts');
+const {
+  commaHold,
+  commaDoubts,
+  doubtFor,
+  handleCommaAnswer,
+  handleCommaVoice,
+  sendUnansweredPlan,
+  typedSize,
+  COMMA_WAIT_MS,
+  COMMA_EDIT_WAIT_MS,
+} = loadTsModule('src/lib/whatsapp/comma-question.ts');
 const { planAndAnswer } = loadTsModule('src/lib/whatsapp/plan-answer.ts');
 const { ACCOUNT_COPY, COMMA_COPY, MENU_BUTTON_TITLE_MAX, PDF_COPY, commaButtons, parseCommaTap } = loadTsModule('src/lib/whatsapp/copy.ts');
 const piece = (height, width, quantity = 2) => ({ name: '', height, width, quantity });
@@ -79,7 +89,10 @@ async function sheet(pieces, { readId = READ, ...extra } = {}) {
     ...extra,
   });
 }
-const answer = (text, extra = {}) => handleCommaAnswer({ ...to(extra), text, now: new Date() });
+const MINUTE = 60 * 1000;
+/** The person answers `after` ms from now: ten seconds, the time to look at the sheet. */
+const answer = (text, extra = {}, after = 10_000) => handleCommaAnswer({ ...to(extra), text, now: new Date(Date.now() + after) });
+const voice = () => handleCommaVoice(to());
 const silence = (plan) => sendUnansweredPlan({ ...to(), ...plan, sleep: async (ms) => assert.equal(ms, COMMA_WAIT_MS) });
 const sent = (kind) => state.sent.filter((message) => message.kind === kind);
 const read = (id = READ) => state.memory.rows(READS).find((row) => row.id === id);
@@ -269,10 +282,11 @@ test('the database fails at the end of the wait: the plan still goes', async () 
     reset();
     await sheet(ONE);
     const from = state.db.from;
-    let failed = false;
+    // The messages are looked up twice there: was « ✏️ » tapped, then the claim.
+    let failures = table === 'whatsapp_messages' ? 2 : 1;
     state.db.from = (name) => {
-      if (name === table && !failed) {
-        failed = true;
+      if (name === table && failures > 0) {
+        failures -= 1;
         throw new Error('down');
       }
       return from(name);
@@ -360,6 +374,141 @@ test('a size far from every doubtful one is not guessed: asked again', async () 
   assert.equal(sent('photo_result').length, 0);
 });
 
+// Jamal CHERKAOUI, 25/12/2026 21:50: « ok » to « I am reading your sheet », in
+// the second the question went out, was taken as « 231 is right »: the plan
+// left 11 s later, unchecked.
+test('a yes written as the question goes out is not its answer: nothing sent, the plan still waits', async () => {
+  for (const text of ['ok', 'واخا']) {
+    reset();
+    await sheet(ONE);
+    assert.equal(await answer(text, {}, 1000), 'handled', text);
+    assert.deepEqual(state.sent.map((m) => m.kind), ['comma_question'], text);
+    // The tap, even at once, is an answer; without one the plan goes after the wait.
+    assert.equal(await silence(state.waits[0]), 'sent', text);
+  }
+  reset();
+  await sheet(ONE);
+  assert.equal(await answer(button(0), {}, 1000), 'handled');
+  assert.equal(sent('photo_result').length, 1);
+});
+
+// His « 231 », typed after the plan, went to the assistant (« مسجلة 231 »).
+test('one of the two sizes asked about, typed after the plan went: it answers, whatever was said since', async () => {
+  reset();
+  await sheet(ONE);
+  await silence(state.waits[0]);
+  assert.equal(await answer('198'), 'handled');
+  assert.equal(state.sent.at(-1).text, COMMA_COPY.above.ar);
+  assert.equal(sent('photo_result').length, 1);
+
+  // Something else answered in between: the other size still corrects.
+  await out({ text: 'جواب' }, 'assistant');
+  assert.equal(await answer('19,8'), 'handled');
+  assert.equal(read().pieces[0].height, 19.8);
+  assert.equal(sent('photo_result').length, 2);
+});
+
+test('the question still waiting, something else answered meanwhile: the size typed is its answer', async () => {
+  for (const [text, height] of [['198', 198], ['19,5', 19.5]]) {
+    reset();
+    await sheet(ONE);
+    await out({ text: 'جواب' }, 'assistant');
+    assert.equal(await answer(text), 'handled', text);
+    assert.equal(read().pieces[0].height, height, text);
+    assert.equal(sent('photo_result').length, 1, text);
+    assert.equal(await silence(state.waits[0]), 'silent', text);
+  }
+});
+
+test('ten minutes later a whole number is about something else', async () => {
+  reset();
+  await sheet(ONE);
+  await silence(state.waits[0]);
+  await out({ text: 'جواب' }, 'assistant');
+  for (const text of ['198', '19,8']) assert.equal(await answer(text, {}, 11 * MINUTE), 'none', text);
+  assert.equal(read().pieces[0].height, 198);
+});
+
+// Ouahibi Jalal, 26/12/2026 10:38: « all right », then « one is wrong » 7 s
+// later. « Write the right size » went out, then the plan of the first tap:
+// under it only a size with a comma was taken.
+test('« ✏️ » as the plan goes out: the size written under the plan corrects it, whole or not', async () => {
+  for (const [text, height] of [['159', 159], ['19,5', 19.5]]) {
+    reset();
+    await sheet(SEVERAL);
+    await answer(button(0));
+    await answer(button(1));
+    assert.equal(state.sent.at(-1).text, COMMA_COPY.edit.ar);
+    // The plan of the first tap lands after « write the right size ».
+    await out({ text: 'المخطط' }, 'photo_result');
+    await out({ text: 'الحساب' }, 'login_offer');
+    const plans = sent('photo_result').length;
+
+    assert.equal(await answer(text), 'handled', text);
+    assert.deepEqual(read().pieces.map((p) => p.height), [height, 245, 60], text);
+    assert.equal(sent('photo_result').length, plans + 1, text);
+    assert.ok(sent('photo_result').at(-1).text.startsWith(COMMA_COPY.fixed('ar', 195, height)), text);
+    assert.equal(state.charges.length, 1, text);
+  }
+});
+
+test('« write the right size » asked long ago: a whole number is no longer that size', async () => {
+  reset();
+  await sheet(SEVERAL);
+  await answer(button(0));
+  await answer(button(1));
+  await out({ text: 'المخطط' }, 'photo_result');
+  assert.equal(await answer('159', {}, 11 * MINUTE), 'none');
+  assert.equal(read().pieces[0].height, 195);
+});
+
+test('« ✏️ » during the wait: the plan waits longer for the size, then goes as it was read', async () => {
+  reset();
+  await sheet(ONE);
+  await answer(button(2));
+  const sleeps = [];
+  const wait = (plan) => sendUnansweredPlan({ ...to(), ...plan, sleep: async (ms) => void sleeps.push(ms) });
+  assert.equal(await wait(state.waits[0]), 'sent');
+  assert.deepEqual(sleeps, [COMMA_WAIT_MS, COMMA_EDIT_WAIT_MS]);
+  assert.ok(sent('photo_result')[0].text.startsWith(COMMA_COPY.unanswered('ar', [198])));
+  // The two waits fit in the request that holds them (photo-retry: 300 s), with time to send.
+  assert.ok(COMMA_WAIT_MS + COMMA_EDIT_WAIT_MS <= 240 * 1000);
+
+  // The size written during the longer wait: its plan, and nothing at the end.
+  reset();
+  await sheet(ONE);
+  await answer(button(2));
+  await answer('19,5');
+  assert.equal(await wait(state.waits[0]), 'silent');
+  assert.equal(sent('photo_result').length, 1);
+});
+
+// champions soualem de boxe, 26/12/2026 10:25: a voice note in answer to
+// « write the right size » went to the assistant, which spoke of the panels.
+test('a voice note in answer to « write the right size »: asked again, in writing, once', async () => {
+  reset();
+  await sheet(SEVERAL);
+  await answer(button(0));
+  await answer(button(1));
+  assert.equal(await voice(), 'handled');
+  assert.equal(state.sent.at(-1).text, COMMA_COPY.editVoice.ar);
+  assert.equal(state.sent.at(-1).kind, 'comma_edit_voice');
+  // A second voice note is heard as any other.
+  assert.equal(await voice(), 'none');
+  // The size written then is that size.
+  assert.equal(await answer('24,5'), 'handled');
+  assert.deepEqual(read().pieces.map((p) => p.height), [195, 24.5, 60]);
+});
+
+test('a voice note under anything else is heard as usual', async () => {
+  reset();
+  await sheet(ONE);
+  assert.equal(await voice(), 'none');
+  await silence(state.waits[0]);
+  assert.equal(await voice(), 'none');
+  assert.equal(sent('comma_edit_voice').length, 0);
+});
+
 test('the plan expired: a tap is told where to find it', async () => {
   reset();
   await sheet(ONE);
@@ -402,6 +551,7 @@ test('the texts: simple words, no cost, in both languages', () => {
     COMMA_COPY.question(lang, [ONE[0]], [198]),
     COMMA_COPY.question(lang, SEVERAL.slice(0, 2), [195, 245]),
     COMMA_COPY.edit[lang],
+    COMMA_COPY.editVoice[lang],
     COMMA_COPY.fixed(lang, 198, 19.5),
     COMMA_COPY.unanswered(lang, [198]),
     COMMA_COPY.above[lang],

@@ -17,6 +17,18 @@
  *
  * One claim per read (claimPlan) keeps an answer and the end of the wait from
  * both sending the plan. Account mode only (migration 032).
+ *
+ * What the first day showed (25-26/12/2026), each with its test:
+ * - « ok » to « I am reading your sheet », in the second the question went
+ *   out, was taken as « it is right » (Jamal CHERKAOUI): TOO_SOON_MS;
+ * - his « 231 », typed after the plan, went to the assistant: for
+ *   STILL_ABOUT_MS a size typed alone is about the question, whatever the bot
+ *   said since;
+ * - « all right » then « one is wrong » (Ouahibi Jalal): the plan of the first
+ *   tap landed under « write the right size », and a whole number was no longer
+ *   taken: the note of that ask says so (`edit`);
+ * - a voice note in answer to « write the right size » went to the assistant
+ *   (champions soualem de boxe): handleCommaVoice.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -36,22 +48,36 @@ import { lastBotKind, lastBotWamid, recordOutbound } from '@/lib/whatsapp/store'
 
 /** How long the plan waits for the answer: time to look at the sheet, not to go and do something else. */
 export const COMMA_WAIT_MS = 2 * 60 * 1000;
+/**
+ * « ✏️ » tapped during the wait: this much longer for the size to be written.
+ * Both waits and the send fit in the request that holds them (photo-retry: 300 s).
+ */
+export const COMMA_EDIT_WAIT_MS = 90 * 1000;
 const LOOKUP_AGAIN_MS = 5_000;
 /** The question, and « write the right size »: a size typed right under them is the answer. */
 export const COMMA_QUESTION_KIND = 'comma_question';
 export const COMMA_EDIT_KIND = 'comma_edit';
-/** Never sent: which read the last question is about, in its wamid. */
+/** « Write it, do not say it », to a voice note under « write the right size »: once, a second one is heard as usual. */
+export const COMMA_EDIT_VOICE_KIND = 'comma_edit_voice';
+/** Never sent: which read the last question is about, when, and whether it was « write the right size », in its wamid. */
 export const COMMA_ABOUT_KIND = 'comma_about';
 const ABOUT_PREFIX = 'claim:comma_about:';
 /** How long a size typed after other messages can still answer the question. */
 const LATE_ANSWER_MS = 24 * 60 * 60 * 1000;
+/**
+ * How long a size typed alone is about the question or « write the right
+ * size », whatever the bot said since (the plan, most often).
+ */
+const STILL_ABOUT_MS = 10 * 60 * 1000;
+/** A yes typed this soon after the question was written before it could be read: it answers what came before. */
+const TOO_SOON_MS = 5_000;
 /** A typed size this close (relative) to a doubtful one, or to its tenth, is about it. */
 const NEAR = 0.1;
 const FAR = 0.5;
 /** A sheet in millimetres gives sizes over 1000. */
 const MAX_SIZE = 4000;
 
-type Deliver = (text: string, kind: PhotoMessageKind | typeof COMMA_EDIT_KIND) => Promise<boolean>;
+type Deliver = (text: string, kind: PhotoMessageKind | typeof COMMA_EDIT_KIND | typeof COMMA_EDIT_VOICE_KIND) => Promise<boolean>;
 type DeliverImage = (link: string, caption: string, kind: PhotoMessageKind, card: PlanCard) => Promise<boolean>;
 type OfferLogin = (text: string, buttons: readonly MenuButton[]) => Promise<boolean>;
 
@@ -118,8 +144,25 @@ async function claimPlan(db: SupabaseClient, waId: string, readId: string): Prom
   return recordOutbound(db, { waId, wamid: `claim:comma_plan:${readId}`, direction: 'bot', kind: 'comma_plan_claim', body: null });
 }
 
-async function noteAbout(db: SupabaseClient, waId: string, readId: string, at: number): Promise<void> {
-  await recordOutbound(db, { waId, wamid: `${ABOUT_PREFIX}${readId}:${at}`, direction: 'bot', kind: COMMA_ABOUT_KIND, body: null });
+/** `edit`: the note of « write the right size », not of the question. */
+async function noteAbout(db: SupabaseClient, waId: string, readId: string, at: number, edit = false): Promise<void> {
+  const wamid = `${ABOUT_PREFIX}${readId}:${at}${edit ? ':edit' : ''}`;
+  await recordOutbound(db, { waId, wamid, direction: 'bot', kind: COMMA_ABOUT_KIND, body: null });
+}
+
+interface AboutNote {
+  readId: string;
+  /** When it was asked, in ms; 0 when the note does not say. */
+  at: number;
+  edit: boolean;
+}
+
+/** The last thing asked of this number about a size, in the last LATE_ANSWER_MS. */
+async function lastAbout(db: SupabaseClient, waId: string, now: Date): Promise<AboutNote | null> {
+  const wamid = await lastBotWamid(db, waId, COMMA_ABOUT_KIND, new Date(now.getTime() - LATE_ANSWER_MS));
+  if (!wamid?.startsWith(ABOUT_PREFIX)) return null;
+  const [readId, at, flag] = wamid.slice(ABOUT_PREFIX.length).split(':');
+  return readId ? { readId, at: Number(at) || 0, edit: flag === 'edit' } : null;
 }
 
 /**
@@ -195,6 +238,19 @@ async function correct(db: SupabaseClient, read: PlannedRead, doubt: CommaDoubt,
 }
 
 /**
+ * How far a size typed without a tap may be from the doubtful one it corrects:
+ * - `under`: right under the question or « write the right size »: up to FAR,
+ *   and the size is asked again when none fits;
+ * - `edit`: « write the right size » was asked in the last STILL_ABOUT_MS and
+ *   the bot spoke since (the plan of an earlier tap): up to FAR;
+ * - `near`: a size with its comma, under the plan sent since (« 18 » may be a
+ *   thickness) or in the last STILL_ABOUT_MS: up to NEAR;
+ * - `exact`: a whole number in the last STILL_ABOUT_MS: only the size as it was
+ *   read, what the first button says.
+ */
+type Reach = 'under' | 'edit' | 'near' | 'exact';
+
+/**
  * A tap under the question, or the right size typed: 'none' when the message is
  * neither (it is then routed as usual). Reads nothing for an ordinary message.
  */
@@ -206,7 +262,7 @@ export async function handleCommaAnswer(input: Send & { text: string | null; now
   if (!tap && typed === null && !yes) return 'none';
 
   const askSize = async (readId: string): Promise<'handled'> => {
-    await noteAbout(db, waId, readId, now.getTime());
+    await noteAbout(db, waId, readId, now.getTime(), true);
     await deliver(COMMA_COPY.edit[lang], COMMA_EDIT_KIND);
     return 'handled';
   };
@@ -215,17 +271,31 @@ export async function handleCommaAnswer(input: Send & { text: string | null; now
   let read: PlannedRead | null = null;
   try {
     let readId = tap?.readId ?? null;
-    let last: string | null = null;
-    let under = true;
+    let reach: Reach = 'under';
+    let underEdit = false;
     if (!readId) {
-      last = await lastBotKind(db, waId);
-      under = last === COMMA_QUESTION_KIND || (last === COMMA_EDIT_KIND && typed !== null);
-      // Under the plan sent since: only a size with its comma (« 18 » may be a thickness).
-      const late = typeof typed === 'number' && !Number.isInteger(typed) && (last === 'photo_result' || last === 'login_offer');
-      if (!under && !late) return 'none';
-      const about = await lastBotWamid(db, waId, COMMA_ABOUT_KIND, new Date(now.getTime() - LATE_ANSWER_MS));
-      readId = about?.startsWith(ABOUT_PREFIX) ? about.slice(ABOUT_PREFIX.length).split(':')[0] : null;
-      if (!readId) return 'none';
+      const last = await lastBotKind(db, waId);
+      underEdit = last === COMMA_EDIT_KIND || last === COMMA_EDIT_VOICE_KIND;
+      const under = last === COMMA_QUESTION_KIND || (underEdit && typed !== null);
+      if (!under && typeof typed !== 'number') return 'none';
+      const about = await lastAbout(db, waId, now);
+      if (!about) return 'none';
+      const since = now.getTime() - about.at;
+      if (under) {
+        // Written before the question could be read: it stays open, with its buttons.
+        if (yes && since < TOO_SOON_MS) {
+          console.log('[whatsapp] comma question: a yes written as it went out is not its answer');
+          return 'handled';
+        }
+      } else {
+        const fresh = since <= STILL_ABOUT_MS;
+        const whole = Number.isInteger(typed);
+        if (fresh && about.edit) reach = 'edit';
+        else if (!whole && (fresh || last === 'photo_result' || last === 'login_offer')) reach = 'near';
+        else if (whole && fresh) reach = 'exact';
+        else return 'none';
+      }
+      readId = about.readId;
     }
     read = await plannedReadById(db, waId, readId, now);
     if (!read) {
@@ -246,8 +316,10 @@ export async function handleCommaAnswer(input: Send & { text: string | null; now
     } else if (typeof typed === 'number') {
       size = typed;
       // « Write the right size », for the only doubtful one: whatever was typed is that size.
-      doubt = last === COMMA_EDIT_KIND && doubts.length === 1 ? doubts[0] : doubtFor(doubts, size, under ? FAR : NEAR);
-      if (!doubt) return under && doubts.length > 0 ? await askSize(readId) : 'none';
+      if ((underEdit || reach === 'edit') && doubts.length === 1) doubt = doubts[0];
+      else if (reach === 'exact') doubt = doubts.find((d) => same(d.value, size)) ?? null;
+      else doubt = doubtFor(doubts, size, reach === 'near' ? NEAR : FAR);
+      if (!doubt) return reach === 'under' && doubts.length > 0 ? await askSize(readId) : 'none';
     }
 
     claimed = await claimPlan(db, waId, readId);
@@ -283,18 +355,45 @@ export async function handleCommaAnswer(input: Send & { text: string | null; now
 }
 
 /**
+ * A voice note right under « write the right size » (champions soualem de
+ * boxe, 26/12/2026: the assistant answered it with the number of panels): the
+ * size is asked again, in writing. Once: under that ask a voice note is heard
+ * as usual ('none'), like any other one.
+ */
+export async function handleCommaVoice(input: Pick<Send, 'db' | 'waId' | 'lang' | 'deliver'>): Promise<'handled' | 'none'> {
+  const { db, waId, lang, deliver } = input;
+  try {
+    if ((await lastBotKind(db, waId)) !== COMMA_EDIT_KIND) return 'none';
+    return (await deliver(COMMA_COPY.editVoice[lang], COMMA_EDIT_VOICE_KIND)) ? 'handled' : 'none';
+  } catch (error) {
+    console.error('[whatsapp] comma voice failed, heard as usual', describe(error));
+    return 'none';
+  }
+}
+
+/**
  * The end of the wait: the plan as it was read, with the sizes to check. Nothing
  * when it was answered, or made again on another panel meanwhile (`code`): that
  * plan went out. It was charged: a lookup that fails is tried again, and a claim
- * that cannot be written sends it, twice rather than never.
+ * that cannot be written sends it, twice rather than never. « ✏️ » tapped
+ * meanwhile: it waits COMMA_EDIT_WAIT_MS more for the size.
  */
 export async function sendUnansweredPlan(
   input: Send & { readId: string; code: string; now?: () => Date; sleep?: (ms: number) => Promise<void> },
 ): Promise<'sent' | 'silent'> {
   const { db, waId, lang, readId, code } = input;
   const sleep = input.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const clock = input.now ?? (() => new Date());
   await sleep(COMMA_WAIT_MS);
-  const lookup = () => plannedReadById(db, waId, readId, (input.now ?? (() => new Date()))());
+  const writing = await lastAbout(db, waId, clock()).then(
+    (about) => about?.readId === readId && about.edit,
+    (error: unknown) => {
+      console.error('[whatsapp] held plan: « write the right size » lookup failed, no longer wait', describe(error));
+      return false;
+    },
+  );
+  if (writing) await sleep(COMMA_EDIT_WAIT_MS);
+  const lookup = () => plannedReadById(db, waId, readId, clock());
   const read = await lookup().catch(async (error: unknown) => {
     console.error('[whatsapp] held plan lookup failed, tried again', describe(error));
     await sleep(LOOKUP_AGAIN_MS);
