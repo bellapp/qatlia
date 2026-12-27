@@ -10,6 +10,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ReadPiece, ReadSheet } from '@/lib/vision/read-cut-list';
+import { keepSheetPhoto } from '@/lib/whatsapp/kept-photo';
 import { photoDraftToAtelierDraft, previewPlanFor } from '@/lib/whatsapp/photo-summary';
 
 const describe = (error: unknown) => (error instanceof Error ? error.message : 'unknown error');
@@ -29,22 +30,54 @@ export function projectName(now: Date): string {
   return `WhatsApp ${part('day')}/${part('month')} ${part('hour')}:${part('minute')}`;
 }
 
-/** What the project keeps: the atelier's job for these pieces on this panel, with the bot's plan. */
-export function projectOptions(pieces: ReadPiece[], sheet: ReadSheet, code: string, now: Date): Record<string, unknown> {
+/** Where a bot project's list came from: a photo the bot read, or measures typed, said or confirmed from a drawing. */
+export type WhatsappOrigin = 'photo' | 'typed';
+
+/**
+ * What the project keeps: the atelier's job for these pieces on this panel,
+ * with the bot's plan. `photoKept`: its photo is sheet 1 of the project, and
+ * every piece was read from it (scanIndex, as on the site).
+ */
+export function projectOptions(pieces: ReadPiece[], sheet: ReadSheet, code: string, now: Date, photoKept = false): Record<string, unknown> {
   const draft = { pieces, sheet };
   const { photoPreview: _preview, ...project } = photoDraftToAtelierDraft(draft, now.getTime(), 'cm', previewPlanFor(draft)).project as Record<string, unknown>;
   void _preview;
   const sheets = project.sheets as unknown[];
-  return { ...project, sheet: sheets[0], projectName: projectName(now), source: 'whatsapp', whatsappCode: code };
+  const lines = project.pieces as Record<string, unknown>[];
+  return {
+    ...project,
+    pieces: photoKept ? lines.map((piece) => ({ ...piece, scanIndex: 1 })) : lines,
+    sheet: sheets[0],
+    projectName: projectName(now),
+    source: 'whatsapp',
+    whatsappCode: code,
+  };
 }
 
 /** The project of a sheet, its pieces, and its id on the read; null when it could not be saved. */
 export async function createWhatsappProject(
   db: SupabaseClient,
-  input: { userId: string; readId: string; pieces: ReadPiece[]; sheet: ReadSheet; code: string; now: Date },
+  input: {
+    userId: string;
+    readId: string;
+    pieces: ReadPiece[];
+    sheet: ReadSheet;
+    code: string;
+    now: Date;
+    origin?: WhatsappOrigin;
+    /** The sheet's photo as the reader saw it (a data URL): kept with the project. */
+    photo?: string;
+  },
 ): Promise<string | null> {
   try {
-    const options = projectOptions(input.pieces, input.sheet, input.code, input.now);
+    // Stored first, so the project is written once, whole: a quick answer to
+    // the comma question rewrites its data (updateWhatsappProjectPanel).
+    const scan = input.photo ? await keepSheetPhoto(db, input.userId, input.photo) : null;
+    const options = {
+      ...projectOptions(input.pieces, input.sheet, input.code, input.now, scan !== null),
+      ...(input.origin ? { whatsappOrigin: input.origin } : {}),
+      ...(scan ? { scans: [scan] } : {}),
+    };
     const inserted = await db
       .from('projects')
       .insert({
@@ -115,7 +148,8 @@ export async function updateWhatsappProjectPanel(
     const current = await db.from('projects').select('options_json').eq('id', projectId).maybeSingle();
     if (current.error) throw new Error(dbError(current.error));
     const saved = ((current.data as { options_json?: Record<string, unknown> | null } | null)?.options_json ?? {}) as Record<string, unknown>;
-    const options = projectOptions(plan.pieces, plan.sheet, plan.code, new Date());
+    const photoKept = Array.isArray(saved.scans) && saved.scans.length > 0;
+    const options = projectOptions(plan.pieces, plan.sheet, plan.code, new Date(), photoKept);
     // The name stays the sheet's (or the one the person gave it in the app).
     const name = typeof saved.projectName === 'string' ? saved.projectName : options.projectName;
     const updated = await db

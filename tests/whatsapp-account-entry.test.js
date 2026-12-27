@@ -123,6 +123,8 @@ test('a photo reserves on the account, with the WhatsApp name, and hands the acc
   assert.equal(state.planCalls.length, 1);
   assert.deepEqual(state.planCalls[0].account, { userId: 'u1', created: false });
   assert.equal(state.planCalls[0].waId, WA);
+  // Kept with the account's project (kept-photo.ts).
+  assert.equal(state.planCalls[0].photo, 'data:image/jpeg;base64,AAA');
 });
 
 test('a photo with an empty balance gets the « recharge » text, even when read again', async () => {
@@ -148,6 +150,7 @@ test('without account mode a photo reserves as before, and no account reaches th
   await photo({ accounts: undefined });
   assert.deepEqual(state.reserveCalls[0].options, {});
   assert.equal('account' in state.planCalls[0], false);
+  assert.equal('photo' in state.planCalls[0], false);
 });
 
 test('typed measures from a number already served are planned on the account', async () => {

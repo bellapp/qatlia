@@ -106,6 +106,17 @@ function createFakeSupabase() {
           if (state.storageError) return { data: null, error: state.storageError };
           return { data: { signedUrl: `https://signed.test/${bucket}/${path}?ttl=${expiresIn}` }, error: null };
         },
+        upload: async (path, bytes, options) => {
+          state.rpcCalls.push({ name: 'storage.upload', args: { bucket, path, bytes, options } });
+          if (state.storageError) return { data: null, error: state.storageError };
+          return { data: { path }, error: null };
+        },
+        // `state.moveError(from, to)` may return an error for one move only.
+        move: async (from, to) => {
+          state.rpcCalls.push({ name: 'storage.move', args: { bucket, from, to } });
+          const error = state.storageError ?? state.moveError?.(from, to) ?? null;
+          return error ? { data: null, error } : { data: { message: 'moved' }, error: null };
+        },
         remove: async (paths) => {
           state.rpcCalls.push({ name: 'storage.remove', args: { bucket, paths } });
           if (state.storageError) return { data: null, error: state.storageError };

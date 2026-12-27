@@ -218,8 +218,21 @@ export function readProjectDetail(row: ProjectDetailRow): ProjectDetail {
   };
 }
 
+/**
+ * Where a project with no kept photo came from: the site, a photo read by the
+ * bot, measures sent to the bot in writing (or by voice, or from a drawing), or
+ * the bot without knowing which. The bot keeps its photos since 27/12/2026.
+ */
+export type ProjectOrigin = 'site' | 'whatsapp_photo' | 'whatsapp_typed' | 'whatsapp';
+
 export type ClientProjectResult =
-  | { status: 'ok'; project: ProjectDetail; /** One per scan, in order: a short-lived link, or null. */ scanUrls: (string | null)[] }
+  | {
+      status: 'ok';
+      project: ProjectDetail;
+      /** One per scan, in order: a short-lived link, or null. */
+      scanUrls: (string | null)[];
+      origin: ProjectOrigin;
+    }
   | { status: 'not_found' }
   | { status: 'error' };
 
@@ -232,6 +245,28 @@ async function signScan(db: SupabaseClient, path: string | null, ownerId: string
     return data.signedUrl;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Said by the project since 27/12/2026 (whatsappOrigin). Before, the credit
+ * tells: only a photo read is charged under its own key « whatsapp:<read> »
+ * (whatsapp_charge_read, migration 032). Any doubt is plain « whatsapp »: the
+ * page never says a photo when it is not known.
+ */
+async function originOf(db: SupabaseClient, projectId: string, optionsJson: unknown): Promise<ProjectOrigin> {
+  const options = asRecord(optionsJson) ?? {};
+  if (options.source !== 'whatsapp') return 'site';
+  if (options.whatsappOrigin === 'photo') return 'whatsapp_photo';
+  if (options.whatsappOrigin === 'typed') return 'whatsapp_typed';
+  try {
+    const read = await db.from('whatsapp_photo_reads').select('id').eq('project_id', projectId).limit(1).maybeSingle();
+    const readId = asRecord(read.data)?.id;
+    if (read.error || typeof readId !== 'string') return 'whatsapp';
+    const charge = await db.from('credit_transactions').select('id').eq('stripe_payment_id', `whatsapp:${readId}`).limit(1).maybeSingle();
+    return !charge.error && asRecord(charge.data) ? 'whatsapp_photo' : 'whatsapp';
+  } catch {
+    return 'whatsapp';
   }
 }
 
@@ -256,6 +291,9 @@ export async function getClientProject(db: SupabaseClient, userId: string, proje
   if (!row) return { status: 'not_found' };
 
   const project = readProjectDetail(row as unknown as ProjectDetailRow);
-  const scanUrls = await Promise.all(project.scans.map((scan) => signScan(db, scan.path, userId)));
-  return { status: 'ok', project, scanUrls };
+  const [scanUrls, origin] = await Promise.all([
+    Promise.all(project.scans.map((scan) => signScan(db, scan.path, userId))),
+    originOf(db, projectId, row.options_json),
+  ]);
+  return { status: 'ok', project, scanUrls, origin };
 }
