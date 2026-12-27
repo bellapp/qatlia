@@ -7,7 +7,8 @@ import type { WhatsAppConfig } from '@/lib/whatsapp/config';
  * next step takes comes back, as a data URL: an image the cut-list reader
  * takes (JPEG, PNG, WebP, up to MAX_MEDIA_BYTES), or audio Gemini takes (Ogg,
  * MP3, AAC, up to MAX_VOICE_BYTES). Never throws; the file is held in memory
- * only.
+ * only. The photo of a sheet planned for an account is then kept with its
+ * project (kept-photo.ts); a voice note never is.
  */
 
 export const MAX_MEDIA_BYTES = 5 * 1024 * 1024;
