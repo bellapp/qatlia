@@ -70,6 +70,7 @@ import { PHOTO_COPY } from '@/lib/whatsapp/copy';
 import { handlePhoto, type PhotoBurst } from '@/lib/whatsapp/photo';
 import { startPhotoRetry } from '@/lib/whatsapp/photo-retry';
 import { ACK_NUDGE_KIND, ADVISOR_LINK_KIND, deliver, deliverPicture, describeError } from '@/lib/whatsapp/deliver';
+import { planOfferFor } from '@/lib/whatsapp/app-offer';
 import { deliverExample } from '@/lib/whatsapp/deliver-example';
 import {
   WhatsAppTablesMissingError,
@@ -251,7 +252,7 @@ async function handlePhotoMessage(
     config,
     event,
     accounts,
-    offerLogin: loginOfferFor(db, config, waId),
+    offerLogin: planOfferFor(db, config, waId, lang),
     lang,
     now,
     // What the messages before this one, in the same delivery, took of the request's 60 s.
@@ -437,7 +438,7 @@ async function handleInbound(
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
       accounts,
-      offerLogin: loginOfferFor(db, config, waId),
+      offerLogin: planOfferFor(db, config, waId, lang),
     });
     if (answered === 'handled') {
       if (contact.greetedAt === null) await updateContact(db, waId, { greetedAt: now });
@@ -466,7 +467,7 @@ async function handleInbound(
       now,
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
-      offerLogin: loginOfferFor(db, config, waId),
+      offerLogin: planOfferFor(db, config, waId, lang),
     });
     if (answered === 'handled') return;
   }
@@ -727,11 +728,6 @@ async function menuButtonsFor(
     console.error('[whatsapp] account lookup for the menu failed', describeError(error));
     return buttons;
   }
-}
-
-/** The button under an account's plan that asks for the login link (plan-answer.ts offerLogin). */
-function loginOfferFor(db: SupabaseClient, config: WhatsAppConfig, waId: string) {
-  return (text: string, buttons: readonly MenuButton[]) => deliver(db, config, waId, text, 'login_offer', buttons);
 }
 
 /**
@@ -1015,7 +1011,7 @@ async function answerWithAssistant(
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
       ...(readTimeoutMs !== undefined ? { readTimeoutMs } : {}),
       accounts,
-      offerLogin: loginOfferFor(db, config, waId),
+      offerLogin: planOfferFor(db, config, waId, lang),
     });
     if (outcome !== 'fallback') return;
   }

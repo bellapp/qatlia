@@ -797,7 +797,14 @@ test('lastBotKind reads the newest bot message that went out', async () => {
   assert.equal(await lastBotKind(db, '1'), 'drawing_proposal');
   const q = db.queries[0];
   assert.equal(q.table, 'whatsapp_messages');
-  assert.deepEqual(q.filters, [['eq', 'wa_id', '1'], ['eq', 'direction', 'bot'], ['neq', 'kind', 'send_failed']]);
+  // The offer of the app asks nothing: what came before it is still the last question.
+  assert.deepEqual(q.filters, [
+    ['eq', 'wa_id', '1'],
+    ['eq', 'direction', 'bot'],
+    ['neq', 'kind', 'send_failed'],
+    ['neq', 'kind', 'android_app_offer'],
+    ['neq', 'kind', 'android_app_claim'],
+  ]);
   assert.equal(q.orders[0][0], 'created_at');
   assert.equal(q.orders[0][1].ascending, false);
   assert.equal(q.limit, 1);

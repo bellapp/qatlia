@@ -185,6 +185,8 @@ export const en: Catalog = {
   androidApp: {
     cta: 'Get the app on Google Play',
     link: 'Android app',
+    planOffer: 'Open your plans faster with the Android app.',
+    install: 'Install',
   },
   common: {
     cancel: 'Cancel',

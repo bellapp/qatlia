@@ -19,8 +19,8 @@ import { accountsEnabled } from '@/lib/whatsapp/account';
 import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig } from '@/lib/whatsapp/config';
 import { commaHold, sendUnansweredPlan } from '@/lib/whatsapp/comma-question';
-import type { MenuButton } from '@/lib/whatsapp/copy';
 import { deliver, deliverPicture, describeError, type DeliverKind } from '@/lib/whatsapp/deliver';
+import { planOfferFor } from '@/lib/whatsapp/app-offer';
 import { deliverExample } from '@/lib/whatsapp/deliver-example';
 import { handlePhoto, type PhotoMessageKind } from '@/lib/whatsapp/photo';
 import { panelAsker } from '@/lib/whatsapp/panel-model';
@@ -78,8 +78,8 @@ export async function POST(request: Request): Promise<Response> {
     // and the photos marked during its first read, count from then.
     ...(job.photoAt !== undefined ? { photosSince: new Date(job.photoAt) } : {}),
     deliver: (text: string, kind: DeliverKind) => deliver(db, config, waId, text, kind),
-    // The button under an account's plan that asks for the login link (plan-answer.ts).
-    offerLogin: (text: string, buttons: readonly MenuButton[]) => deliver(db, config, waId, text, 'login_offer', buttons),
+    // The buttons under an account's plan, then the app once (app-offer.ts).
+    offerLogin: planOfferFor(db, config, waId, job.lang),
     deliverImage: (link: string, _caption: string, kind: PhotoMessageKind, card: PlanCard) => deliverPicture(db, config, waId, link, kind, now, card),
     askPanel: panelAsker(config),
     // « 195 or 19,5? » before the plan, as in the webhook.
@@ -103,7 +103,7 @@ export async function POST(request: Request): Promise<Response> {
         deliver: (text, kind) => deliver(db, config, waId, text, kind),
         // The picture's time counts from its send, not from before the wait.
         deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, new Date(), card),
-        offerLogin: (text, buttons) => deliver(db, config, waId, text, 'login_offer', buttons),
+        offerLogin: planOfferFor(db, config, waId, job.lang),
       });
       return new Response('ok', { status: 200 });
     }
