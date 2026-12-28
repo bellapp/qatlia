@@ -92,6 +92,11 @@ test('limited stock: a piece the direction keeps off the last offcut is turned o
   assert.equal(result.placedPieces.find((p) => p.pieceId.startsWith('part')).width, 150);
 });
 
+test('a big list is searched again fewer times, to stay within the time of a run', () => {
+  const { directionRetries } = loadTsModule('src/lib/cutting/binpacking.ts');
+  assert.deepEqual([1, 200, 201, 400, 401, 2000].map(directionRetries), [2, 2, 1, 1, 0, 0]);
+});
+
 test('one sheet only: no more pieces left out than in the optimised plan, with their typed measures', () => {
   const list = [piece('a', 90, 130, 3), piece('b', 40, 100, 9), piece('c', 70, 60, 6)];
   const optimised = run(list, { singleSheetOnly: true });

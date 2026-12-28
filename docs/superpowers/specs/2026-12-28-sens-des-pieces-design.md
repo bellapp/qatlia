@@ -35,7 +35,9 @@ Exceptions :
 | Traits de scie dans un seul sens, pièces libres | 1 sur 21 | 0 sur 21 |
 | Bandes d'une seule largeur, pièces libres | 8 sur 21 | 8 sur 21 |
 
-L'écart n'a jamais dépassé un panneau avec la règle retenue. La durée du calcul reste du même ordre.
+L'écart n'a jamais dépassé un panneau avec la règle retenue sur ces listes, de 4 panneaux au plus. Il grandit avec la liste : sur 300 pièces tirées au hasard, 26 panneaux en Vertical et 27 en Horizontal, contre 23 en Optimisé.
+
+Durée : comparable, sauf quand le stock limité ne suffit pas et que le calcul est refait. Pour rester sous les 60 secondes du serveur, il est refait deux fois jusqu'à 200 pièces, une fois jusqu'à 400, jamais au-delà ; sur ces très grandes listes, une pièce peut alors rester de côté à cause du sens, et l'alerte la montre.
 
 ## Approches
 
@@ -62,7 +64,8 @@ Vertical : 4 panneaux, 1 de plus qu'Optimisé
 - **Pendant le calcul**, les boutons sont inactifs. En cas d'échec, l'ancien plan et l'ancien choix restent.
 - **Toutes les pièces sont fixées** par le ramage : les boutons Vertical et Horizontal sont inactifs, avec « Le ramage fixe déjà le sens des pièces ».
 - **Panneau J et barres (1D)** : les boutons ne sont pas affichés. Sur un panneau J, les poignées fixent déjà le sens.
-- Textes en français, anglais, arabe et darija, en mots simples. Les icônes ne sont pas inversées en arabe.
+- **Nouveau travail** : le choix revient en Optimisé.
+- Textes en français, anglais et arabe (l'atelier n'a pas de version en darija), en mots simples. Les icônes ne sont pas inversées en arabe.
 
 ## Crédits
 

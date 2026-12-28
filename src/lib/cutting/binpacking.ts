@@ -3228,11 +3228,24 @@ function withoutDirection(item: ExpandedPiece): ExpandedPiece {
   return { ...rest, ...(directed === 'turned' ? { height: item.width, width: item.height } : {}), rotatable: true };
 }
 
+// How many times a plan with a direction may be made again. Pieces are left out
+// on limited stock (or one sheet) only, whose search is the slow one: by piece
+// count, like its orders (`limitedSearchBreadth`), so the whole stays within
+// the 60 s of the route. Measured on 2026-12-28 with half the stock missing:
+// three searches of 200 pieces take 16 s, two of 600 took 62 s.
+const DIRECTION_TWO_RETRIES_MAX_PIECES = 200;
+const DIRECTION_ONE_RETRY_MAX_PIECES = 400;
+export function directionRetries(pieceCount: number): 0 | 1 | 2 {
+  if (pieceCount <= DIRECTION_TWO_RETRIES_MAX_PIECES) return 2;
+  return pieceCount <= DIRECTION_ONE_RETRY_MAX_PIECES ? 1 : 0;
+}
+
 /**
  * The plan of `items` with the direction chosen. No piece is left out because
  * of it: when one that a panel could take finds no place, the pieces left out
- * are freed and the plan made again, then every piece is freed. The plan
- * leaving the fewest out wins, the most aligned one on a tie.
+ * are freed and the plan made again, then every piece is freed (that last try
+ * alone on a big list, none on a very big one: see `directionRetries`). The
+ * plan leaving the fewest out wins, the most aligned one on a tie.
  */
 function searchWithDirection(
   items: ExpandedPiece[],
@@ -3250,9 +3263,10 @@ function searchWithDirection(
     if (next.plan.unplacedPieces.length < best.plan.unplacedPieces.length) best = next;
   };
 
+  const retries = directionRetries(items.length);
   const left = new Set(best.plan.unplacedPieces.filter((piece) => piece.directed).map((piece) => piece.id));
-  if (left.size > 0) tryWith(aligned.map((piece) => (left.has(piece.id) ? withoutDirection(piece) : piece)));
-  if (leavesPlaceablePiece()) tryWith(items);
+  if (retries > 1 && left.size > 0) tryWith(aligned.map((piece) => (left.has(piece.id) ? withoutDirection(piece) : piece)));
+  if (retries > 0 && leavesPlaceablePiece()) tryWith(items);
   return { ...best, plan: { ...best.plan, unplacedPieces: best.plan.unplacedPieces.map(withoutDirection) } };
 }
 

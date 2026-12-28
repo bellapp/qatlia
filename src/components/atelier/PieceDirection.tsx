@@ -22,7 +22,7 @@ function DirectionIcon({ choice }: { choice: DirectionChoice }) {
   if (choice === 'optimised') return null;
   const size = choice === 'vertical' ? { x: 5, y: 1.5, width: 6, height: 13 } : { x: 1.5, y: 5, width: 13, height: 6 };
   return (
-    <svg viewBox="0 0 16 16" className="w-4 h-4 shrink-0" aria-hidden="true">
+    <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true">
       <rect {...size} rx="1" fill="none" stroke="currentColor" strokeWidth="1.75" />
     </svg>
   );
@@ -53,7 +53,7 @@ export function PieceDirectionPicker({ state, value, busy, sheetsUsed, optimised
               aria-pressed={active}
               disabled={busy || (state === 'locked' && choice !== 'optimised')}
               onClick={() => onChange(choice)}
-              className={`min-h-11 min-w-0 flex items-center justify-center gap-1.5 rounded-lg border px-1.5 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`min-h-11 min-w-0 flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg border px-1 text-[11px] sm:text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                 active
                   ? 'bg-brand-400 border-brand-400 text-slate-950'
                   : 'bg-studio-panel border-studio-border text-slate-700 dark:text-slate-200 hover:border-brand-400/60'
