@@ -6,7 +6,7 @@ const { renderComponent } = require('./helpers/render-component');
 // « Sens des pièces » above the plan: when the buttons show, what a click does
 // (never a debit), and what the choice costs in panels.
 
-const { directionState, optionsWithDirection, directionStep, createPlanMemory } = loadTsModule('src/lib/plan-direction.ts');
+const { directionState, optionsWithDirection, directionStep, createPlanMemory, sameShown } = loadTsModule('src/lib/plan-direction.ts');
 
 const SHEET = { height: 278, width: 208 };
 const free = { height: 100, width: 40, quantity: 1 };
@@ -53,6 +53,10 @@ test('plans are remembered for one piece list, with the prices they were shown w
   assert.deepEqual(memory.recall(list, 'a'), { plan, shown: ['price'] });
   assert.equal(memory.recall(list, 'b'), null);
   assert.equal(memory.recall([free], 'a'), null, 'another list, even with the same sizes');
+  const sheets = [SHEET];
+  assert.equal(sameShown([sheets, 450, 'MAD'], [sheets, 450, 'MAD']), true);
+  assert.equal(sameShown([sheets, 450, 'MAD'], [sheets, 500, 'MAD']), false, 'a price changed since');
+  assert.equal(sameShown([sheets], [[SHEET]]), false, 'the panel was edited since');
   memory.remember([free], 'b', plan, []);
   assert.equal(memory.recall(list, 'a'), null, 'the old list is forgotten');
 });

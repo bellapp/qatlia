@@ -3203,10 +3203,11 @@ function limitedHandleUnplaced(item: ExpandedPiece, sheets: Sheet[], options: Op
 // The pieces are laid and fixed before the search, the way a grained piece is,
 // so every packer and every pass keeps the direction without knowing of it.
 
+/** The panels a piece of this material may be cut from. */
+type SheetsForMaterial = (material: MaterialType | null) => Sheet[];
+
 /** The free pieces with their long side in `direction`, fixed that way when a panel of theirs takes them so. A square has no direction. */
-function alignPieces(
-  items: ExpandedPiece[], direction: PieceDirection, sheetsFor: (material: MaterialType) => Sheet[],
-): ExpandedPiece[] {
+function alignPieces(items: ExpandedPiece[], direction: PieceDirection, sheetsFor: SheetsForMaterial): ExpandedPiece[] {
   return items.map((item) => {
     if (!item.rotatable || item.height === item.width) return item;
     const turned = (item.height > item.width) !== (direction === 'vertical');
@@ -3236,7 +3237,7 @@ function withoutDirection(item: ExpandedPiece): ExpandedPiece {
 function searchWithDirection(
   items: ExpandedPiece[],
   direction: PieceDirection,
-  sheetsFor: (material: MaterialType) => Sheet[],
+  sheetsFor: SheetsForMaterial,
   search: (items: ExpandedPiece[]) => StrategySearchOutcome,
 ): StrategySearchOutcome {
   const aligned = alignPieces(items, direction, sheetsFor);
@@ -3262,8 +3263,8 @@ export function optimizeCutting2D(
   const mergedOptions: OptimizationOptions = { ...OPTIONS_DEFAULTS, ...options };
   const defaultMat: MaterialType = mergedOptions.defaultMaterial || 'mdf';
   // With materials kept apart, a piece only meets the panels of its material.
-  const sheetsFor = (material: MaterialType) => (
-    mergedOptions.considerMaterial ? sheets.filter((s) => (s.material || defaultMat) === material) : sheets
+  const sheetsFor: SheetsForMaterial = (material) => (
+    mergedOptions.considerMaterial ? sheets.filter((s) => (s.material || defaultMat) === (material || defaultMat)) : sheets
   );
   const panelGrainFor = (material: MaterialType) => panelGrainOf(sheetsFor(material));
   const handleSheet = sheets.find((s) => s.hasHandleProfile);

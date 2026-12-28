@@ -67,6 +67,7 @@ import { PiecesManager } from '@/components/PiecesManager';
 import { SheetTabs } from '@/components/SheetTabs';
 import { StockRows } from '@/components/atelier/StockRows';
 import { PanelPicker } from '@/components/atelier/PanelPicker';
+import { PieceDirectionPicker } from '@/components/atelier/PieceDirection';
 import { panelCount } from '@/lib/cutting/half-panel';
 import { mixedPlanSheetSizes, planSheetSizeOf } from '@/lib/cutting/plan-sheet-size';
 import { restoreStock, stockForRun, stockInUse, stockWasInUse, withoutQuantity, type StockRow } from '@/lib/cutting/stock-rows';
@@ -145,6 +146,7 @@ import { shouldPlanAfterPhoto } from '@/lib/photo-auto-plan';
 import { fileNameFromContentDisposition } from '@/lib/document-filename';
 import { piecesOnlyOnScreen } from '@/lib/new-job';
 import { planInputsKey, planShortcut } from '@/lib/plan-inputs';
+import { createPlanMemory, directionState, directionStep, optionsWithDirection, sameShown, type DirectionChoice } from '@/lib/plan-direction';
 import { PlanBar, PlanHeaderButton } from '@/components/PlanShortcut';
 import { useTyping } from '@/components/WhatsAppContact';
 import {
@@ -390,6 +392,10 @@ export default function Dashboard() {
   // The plan on screen came from the photo: says so and asks to check the pieces.
   const [planFromPhoto, setPlanFromPhoto] = useState(false);
   const stockCardRef = useRef<HTMLDivElement>(null);
+  // « Sens des pièces »: the choice just clicked, run from the next render,
+  // which holds it; and the plans already computed for this list.
+  const [directionRequest, setDirectionRequest] = useState<{ choice: DirectionChoice; previous: DirectionChoice } | null>(null);
+  const planMemoryRef = useRef(createPlanMemory<OptimizationResult>());
   // A resumed scan or run spends a credit: at most one per page load.
   const resumingRef = useRef(false);
   // A project opened from history wins over older kept work.
@@ -718,6 +724,8 @@ const commitPanelName = () => {
     setPieces([]);
     setResult(null);
     setPlanKey(null);
+    // A direction answers one client's request: the next job starts optimised.
+    setOptions((prev) => optionsWithDirection(prev, 'optimised'));
     plannedPiecesRef.current = null;
     photoPreviewRef.current = false;
     previewAutoRunRef.current = false;
@@ -1341,6 +1349,27 @@ const commitPanelName = () => {
   }, [result, planKey]);
   const inputsKey = useMemo(() => planInputsKey({ pieces, sheets: stockRun.sheets, options: limitOptions, cutMode }), [pieces, stockRun, limitOptions, cutMode]);
   const planIsStale = !!result && planKey !== null && planKey !== inputsKey;
+
+  const direction: DirectionChoice = options.pieceDirection ?? 'optimised';
+  /** The plan key of this list with another direction. */
+  const directionKey = (choice: DirectionChoice) =>
+    planInputsKey({ pieces, sheets: stockRun.sheets, options: optionsWithDirection(limitOptions, choice), cutMode });
+  // What the plan on screen is named and priced with, and its key leaves out.
+  const planShown = [stockRun.sheets, edgePrice, currency];
+  /** Kept to come back to and to compare with. Never the free preview: put back, it would pass for a paid plan. */
+  const rememberPlanOnScreen = () => {
+    if (!result || photoPreviewRef.current || result.halfPanel || planKey !== inputsKey) return;
+    planMemoryRef.current.remember(pieces, inputsKey, result, planShown);
+  };
+  const chooseDirection = (choice: DirectionChoice) => {
+    if (choice === direction || isOptimizing) return;
+    rememberPlanOnScreen();
+    setOptions((prev) => optionsWithDirection(prev, choice));
+    setDirectionRequest({ choice, previous: direction });
+  };
+  // Compared only with the plan of the same list, and when both leave out as many pieces.
+  const optimisedPlan = direction === 'optimised' || planIsStale ? null : planMemoryRef.current.recall(pieces, directionKey('optimised'))?.plan ?? null;
+  const optimisedSheets = optimisedPlan && optimisedPlan.unplacedPieces.length === result?.unplacedPieces.length ? optimisedPlan.sheetsUsed : null;
   // A J plan computed with the old, wrong handle side: it never leaves as a file.
   const planIsOutdatedHandle = !!result && isOutdatedHandlePlan(result);
   // A click on an export of such a plan brings the notice into view and marks it.
@@ -1385,9 +1414,18 @@ const commitPanelName = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOptimizing]);
 
-  const handleRunOptimization = async ({ resumed = false, fromPhoto = false }: { resumed?: boolean; fromPhoto?: boolean } = {}) => {
+  const handleRunOptimization = async ({ resumed = false, fromPhoto = false, direction }: {
+    resumed?: boolean;
+    fromPhoto?: boolean;
+    /** A click on « Sens des pièces » asked for this run. */
+    direction?: { previous: DirectionChoice };
+  } = {}) => {
     // Taken now: the pieces can still be edited while the answer is on its way.
     const runKey = planInputsKey({ pieces, sheets: stockRun.sheets, options: limitOptions, cutMode });
+    // A run that failed leaves the plan and the choice as they were.
+    const putDirectionBack = () => {
+      if (direction) setOptions((prev) => optionsWithDirection(prev, direction.previous));
+    };
     setIsOptimizing(true);
     setOptimizeError(null);
     try {
@@ -1411,7 +1449,8 @@ const commitPanelName = () => {
           analysisPass: readAnalysisPass() ?? undefined,
           // The plan after a photo is free or does not happen: the server
           // refuses it (409) rather than charge a pass it does not accept.
-          ...(fromPhoto ? { onlyIfCovered: true } : {}),
+          // So is a change of direction.
+          ...(fromPhoto || direction ? { onlyIfCovered: true } : {}),
         }),
       });
       const data = await res.json().catch(() => null);
@@ -1420,8 +1459,12 @@ const commitPanelName = () => {
       // covered, signed out meanwhile), nothing is said and « Calculer »
       // stays there for them.
       if (fromPhoto && (res.status === 409 || res.status === 401)) return;
+      // A direction that is not covered: the choice stays, and the notice above
+      // the plan offers to recalculate.
+      if (direction && (res.status === 409 || res.status === 401)) return;
 
       if (!res.ok || !data?.success) {
+        putDirectionBack();
         // Any answer but 401 means the server saw a signed-in user: the
         // sign-up banner no longer applies (the preview stays gated).
         if (res.status !== 401) setShowPhotoBanner(false);
@@ -1448,7 +1491,8 @@ const commitPanelName = () => {
       setRestoredAt(null);
       setPlanKey(runKey);
       // A run the artisan starts replaces the photo's plan and its notice.
-      setPlanFromPhoto(fromPhoto);
+      // Another direction of it keeps the notice: the pieces are still to check.
+      setPlanFromPhoto(fromPhoto || (!!direction && planFromPhoto));
       // A paid plan now: no longer the free preview of a WhatsApp link.
       photoPreviewRef.current = false;
       setShowPhotoBanner(false);
@@ -1459,11 +1503,31 @@ const commitPanelName = () => {
       if (typeof data.typedListsLeft === 'number') setTypedListsLeft(data.typedListsLeft);
       void persistProject(optResult, 'optimize');
     } catch {
+      putDirectionBack();
       setOptimizeError(t('atelier.optimize.network'));
     } finally {
       setIsOptimizing(false);
     }
   };
+
+  // A click on « Sens des pièces », from the render that holds the choice.
+  useEffect(() => {
+    if (!directionRequest) return;
+    const { choice } = directionRequest;
+    const kept = planMemoryRef.current.recall(pieces, inputsKey);
+    const step = directionStep({ planKey, keyOf: directionKey, choice, remembered: !!kept && sameShown(kept.shown, planShown) });
+    if (step === 'run') void handleRunOptimization({ direction: directionRequest });
+    else if (step === 'recall' && kept) {
+      setOptimizeError(null);
+      setResult(kept.plan);
+      setPlanKey(inputsKey);
+      setRestoredAt(null);
+      setActiveSheetIndex(0);
+      // Saved like a run: the history reopens the plan last on screen.
+      void persistProject(kept.plan, 'optimize');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [directionRequest]);
 
   /**
    * The free preview of a WhatsApp link never leaves as a file
@@ -3014,6 +3078,15 @@ const commitPanelName = () => {
                     </ul>
                   </div>
                 )}
+
+                <PieceDirectionPicker
+                  state={directionState({ cutMode, pieces, sheets: stockRun.sheets, options })}
+                  value={direction}
+                  busy={isOptimizing}
+                  sheetsUsed={result.sheetsUsed}
+                  optimisedSheets={optimisedSheets}
+                  onChange={chooseDirection}
+                />
 
                 {/* 2D Visualizer — the hero of the workshop: framed blueprint
                     panel with a stronger shadow so it reads as the primary

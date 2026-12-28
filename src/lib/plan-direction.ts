@@ -57,6 +57,11 @@ export function directionStep({ planKey, keyOf, choice, remembered }: {
   return remembered ? 'recall' : 'run';
 }
 
+/** Whether a remembered plan was shown with the very same panels and prices. */
+export function sameShown(kept: readonly unknown[], now: readonly unknown[]): boolean {
+  return kept.length === now.length && kept.every((value, index) => Object.is(value, now[index]));
+}
+
 /**
  * The plans computed for one piece list, by plan key. The list is compared by
  * identity: a plan names its pieces by id, colour and rank, which the key
