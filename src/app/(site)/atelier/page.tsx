@@ -89,6 +89,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { AccountMenu } from '@/components/AccountMenu';
 import { CREDIT_BADGE_TONES, useCreditLevel } from '@/components/useCreditLevel';
 import { AndroidAppBanner } from '@/components/AndroidAppBanner';
+import { IphoneHomeScreenBanner } from '@/components/IphoneHomeScreenBanner';
 import { LowCreditsBanner } from '@/components/LowCreditsBanner';
 import { ReferralRewardBanner } from '@/components/ReferralRewardBanner';
 import { useStoreApp } from '@/components/useStoreApp';
@@ -3358,8 +3359,13 @@ const commitPanelName = () => {
                   )}
                 </div>
 
-                {/* The Android app, under a plan just made: never a preview, a saved plan or a stale one. */}
-                {userCredits !== null && !restoredAt && !planIsStale && !planIsOutdatedHandle && !showPhotoBanner && <AndroidAppBanner />}
+                {/* The Android app, or the iPhone home screen, under a plan just made: never a preview, a saved plan or a stale one. */}
+                {userCredits !== null && !restoredAt && !planIsStale && !planIsOutdatedHandle && !showPhotoBanner && (
+                  <>
+                    <AndroidAppBanner />
+                    <IphoneHomeScreenBanner />
+                  </>
+                )}
 
                 {/* Sheet Breakdown */}
                 {currentSheet && (

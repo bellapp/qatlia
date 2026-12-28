@@ -10,17 +10,17 @@ const KEY = 'qatlia_android_app_offer_closed';
 /** A getter: merely reading `window.localStorage` throws when the browser blocks it. */
 export type OfferStorage = () => Pick<Storage, 'getItem' | 'setItem'>;
 
-export function readOfferClosed(storage: OfferStorage): boolean {
+export function readOfferClosed(storage: OfferStorage, key = KEY): boolean {
   try {
-    return storage().getItem(KEY) === '1';
+    return storage().getItem(key) === '1';
   } catch {
     return false;
   }
 }
 
-export function closeOffer(storage: OfferStorage): void {
+export function closeOffer(storage: OfferStorage, key = KEY): void {
   try {
-    storage().setItem(KEY, '1');
+    storage().setItem(key, '1');
   } catch {
     /* blocked storage: the offer simply comes back with the next plan */
   }

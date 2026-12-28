@@ -28,7 +28,7 @@ export const sharedMetadata: Metadata = {
     ],
     apple: "/apple-touch-icon.png",
   },
-  appleWebApp: { capable: true, title: "QatliA", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "QatliA", statusBarStyle: "default" },
   // Proves to Meta that the QatliA business portfolio owns qatlia.ma.
   verification: { other: { "facebook-domain-verification": "w739k3ckib7axcvs2dho307xo7djgs" } },
 };
