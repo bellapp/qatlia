@@ -128,6 +128,11 @@ test('the banner says it in every language, and can be closed', () => {
   }
 });
 
+// Orange is the page's main action, « Optimiser le plan » (owner, 28/12/2026).
+test('the banner leaves the orange to the main button of the page', () => {
+  assert.doesNotMatch(renderComponent(FILE, 'AppUpdateBannerView', { onUpdate() {}, onClose() {} }), /bg-brand-/);
+});
+
 test('nothing is rendered on the server, and every page mounts it', () => {
   const stubs = { 'next/navigation': { usePathname: () => '/atelier' } };
   const { loadComponentModule } = require('./helpers/render-component');
