@@ -189,6 +189,8 @@ export const ar: Catalog = {
   androidApp: {
     cta: 'حمّل التطبيق من Google Play',
     link: 'تطبيق أندرويد',
+    planOffer: 'افتح مخططاتك بسرعة من تطبيق أندرويد.',
+    install: 'تثبيت',
   },
   common: {
     cancel: 'إلغاء',

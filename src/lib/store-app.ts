@@ -24,6 +24,11 @@ export const STORE_APP_PACKAGE = 'com.qatlia.app';
  */
 export const STORE_APP_URL = `https://play.google.com/store/apps/details?id=${STORE_APP_PACKAGE}`;
 
+/** The listing, saying where the link was: Play Console counts the installs of each `utm_source` apart. */
+export function storeAppUrl(source: 'site_plan' | 'whatsapp_bot'): string {
+  return `${STORE_APP_URL}&referrer=${encodeURIComponent(`utm_source=${source}&utm_medium=qatlia`)}`;
+}
+
 /** The app opens `/atelier?app=android`. */
 export const STORE_APP_PARAM = 'app';
 export const STORE_APP_VALUE = 'android';

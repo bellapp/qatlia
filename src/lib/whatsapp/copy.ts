@@ -169,6 +169,18 @@ export const LOGIN_COPY = {
   },
 } as const satisfies Record<string, Record<Lang, string>>;
 
+/**
+ * The Android app, offered once per number (app-offer.ts), with a link button.
+ * WhatsApp does not say which phone is there, so the text names Android.
+ */
+export const APP_OFFER_COPY = {
+  text: {
+    ar: '📱 خويا، إلا كان التيليفون ديالك أندرويد، حمّل تطبيق QatliA: كتلقى فيه المشاريع ديالك كاملين.',
+    fr: "📱 Si votre téléphone est un Android, installez l'application QatliA : vous y retrouvez tous vos projets.",
+  },
+  button: { ar: 'حمّل التطبيق', fr: "Installer l'appli" },
+} as const satisfies Record<string, Record<Lang, string>>;
+
 /** The button under each plan of an account. */
 export function loginOfferButton(lang: Lang): MenuButton {
   return { id: LOGIN_BUTTON_ID, title: lang === 'ar' ? '🔑 افتح الحساب ديالي' : '🔑 Ouvrir mon compte' };

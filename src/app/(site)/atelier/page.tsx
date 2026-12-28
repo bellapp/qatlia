@@ -88,6 +88,7 @@ import { ScanViewer, useScanViewer } from '@/components/ScanViewer';
 import { EmptyState } from '@/components/EmptyState';
 import { AccountMenu } from '@/components/AccountMenu';
 import { CREDIT_BADGE_TONES, useCreditLevel } from '@/components/useCreditLevel';
+import { AndroidAppBanner } from '@/components/AndroidAppBanner';
 import { LowCreditsBanner } from '@/components/LowCreditsBanner';
 import { ReferralRewardBanner } from '@/components/ReferralRewardBanner';
 import { useStoreApp } from '@/components/useStoreApp';
@@ -3356,6 +3357,9 @@ const commitPanelName = () => {
                     </button>
                   )}
                 </div>
+
+                {/* The Android app, under a plan just made: never a preview, a saved plan or a stale one. */}
+                {userCredits !== null && !restoredAt && !planIsStale && !planIsOutdatedHandle && !showPhotoBanner && <AndroidAppBanner />}
 
                 {/* Sheet Breakdown */}
                 {currentSheet && (

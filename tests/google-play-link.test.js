@@ -54,6 +54,8 @@ test('the wording names Google Play in every language', () => {
   };
   for (const [locale, texts] of Object.entries(expected)) {
     const messages = loadTsModule(path.join(ROOT, `src/i18n/messages/${locale}.ts`))[locale];
-    assert.deepEqual(messages.androidApp, texts, locale);
+    // The banner under a plan has its own words (tests/android-app-offer.test.js).
+    const { cta, link } = messages.androidApp;
+    assert.deepEqual({ cta, link }, texts, locale);
   }
 });

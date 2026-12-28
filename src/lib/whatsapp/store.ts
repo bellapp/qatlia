@@ -21,6 +21,10 @@ const CONTACT_COLUMNS = 'wa_id, profile_name, lang, greeted_at, handoff_until, r
  */
 export const SEND_FAILED_KIND = 'send_failed';
 
+/** The Android app offered once per number (app-offer.ts), and the claim that keeps it to once (never sent). */
+export const ANDROID_APP_OFFER_KIND = 'android_app_offer';
+export const ANDROID_APP_CLAIM_KIND = 'android_app_claim';
+
 /** Postgres unique violation. */
 const UNIQUE_VIOLATION = '23505';
 
@@ -246,7 +250,11 @@ export async function recentHistory(
     .map((row) => ({ direction: row.direction, body: text(row) as string }));
 }
 
-/** The kind of the last bot message this contact received (failed sends left out); null when none. */
+/**
+ * The kind of the last bot message this contact received (failed sends left
+ * out); null when none. The offer of the app is left out too: it asks nothing,
+ * and a size typed after it still corrects the plan above (comma-question.ts).
+ */
 export async function lastBotKind(db: SupabaseClient, waId: string): Promise<string | null> {
   const { data, error } = await db
     .from(MESSAGES)
@@ -254,6 +262,8 @@ export async function lastBotKind(db: SupabaseClient, waId: string): Promise<str
     .eq('wa_id', waId)
     .eq('direction', 'bot')
     .neq('kind', SEND_FAILED_KIND)
+    .neq('kind', ANDROID_APP_OFFER_KIND)
+    .neq('kind', ANDROID_APP_CLAIM_KIND)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(1);

@@ -214,6 +214,8 @@ export const fr = {
   androidApp: {
     cta: 'App Android sur Google Play',
     link: 'Application Android',
+    planOffer: "Retrouvez vos plans plus vite avec l'application Android.",
+    install: 'Installer',
   },
   common: {
     cancel: 'Annuler',
