@@ -6,6 +6,7 @@ import { PwaShell } from '@/components/PwaShell';
 import { StoreAppGuard } from '@/components/StoreAppGuard';
 import { LocaleProvider } from '@/components/LocaleProvider';
 import { WhatsAppFloating } from '@/components/WhatsAppContact';
+import { IphoneInstallHomeCard } from '@/components/IphoneInstall';
 import { ReferralAutoAttach } from '@/components/ReferralAutoAttach';
 import { AnalyticsTracker } from '@/components/AnalyticsTracker';
 import { recordBrowserVisit, withoutTracking } from '@/lib/acquisition';
@@ -63,6 +64,8 @@ export function ClientShell({
           <AnalyticsTracker />
           {/* The WhatsApp button, on the pages where it covers nothing (src/lib/whatsapp/site-contact.ts). */}
           <WhatsAppFloating />
+          {/* On an iPhone, how to install QatliA, above that button on the home pages. */}
+          <IphoneInstallHomeCard />
         </PwaShell>
       </ThemeProvider>
     </LocaleProvider>
