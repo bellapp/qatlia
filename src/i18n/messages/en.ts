@@ -188,6 +188,13 @@ export const en: Catalog = {
     planOffer: 'Open your plans faster with the Android app.',
     install: 'Install',
   },
+  appUpdate: {
+    text: 'A new version of QatliA is available.',
+    kept: 'Your pieces are kept.',
+    cta: 'Update',
+    offline: 'No connection. Try again in a moment.',
+    notKept: 'Your work cannot be kept on this device. Finish it before updating.',
+  },
   iphoneHomeScreen: {
     title: 'Put QatliA on your iPhone screen.',
     cardText: 'Install QatliA on your iPhone to open it in one tap.',

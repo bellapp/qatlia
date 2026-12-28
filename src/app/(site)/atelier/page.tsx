@@ -131,6 +131,7 @@ import {
   readAtelierDraft,
   writeAtelierDraft,
 } from '@/lib/atelier-draft';
+import { setWorkOnScreen } from '@/lib/app-update';
 import { pickRestorableResult, readRestoredProjectDate, restoredOptions, restoredPlanKey } from '@/lib/projects/restore';
 import { downscaleDataUrl } from '@/lib/image-downscale';
 import { toDoubts, withoutDoubts } from '@/lib/vision/doubts';
@@ -1071,6 +1072,33 @@ const commitPanelName = () => {
     };
   }, []);
 
+  // A new version is offered while the atelier is open (AppUpdateBanner): its
+  // reload keeps the job as leaving does, and waits for what it would cut short.
+  // A plan's save still running, its photo included, after the plan is shown.
+  const savesRunningRef = useRef(0);
+  const updateMustWait = () =>
+    isOptimizing
+    || isProcessingVision
+    || isDownloadingPdf
+    || isSavingPreset
+    || isQuotationDialogOpen
+    || isAuthModalOpen
+    || resumeOffer !== null
+    || resumeRequest !== null
+    || nameSaveState === 'saving'
+    || savesRunningRef.current > 0
+    // A photo not stored yet is in this page only: reloaded, just its thumbnail would come back.
+    || scanSheetsRef.current.some((sheet) => sheet.keeper.freshImage() !== null && sheet.keeper.knownPath() === null);
+  const updateMustWaitRef = useRef(updateMustWait);
+  updateMustWaitRef.current = updateMustWait;
+  useEffect(
+    () => setWorkOnScreen({
+      isBusy: () => updateMustWaitRef.current(),
+      save: () => writeAtelierDraft(window.sessionStorage, leaveDraftRef.current()),
+    }),
+    []
+  );
+
   const handleDisplayUnitChange = (unit: DisplayUnit) => {
     setDisplayUnit(unit);
     if (typeof window !== 'undefined') {
@@ -1457,7 +1485,12 @@ const commitPanelName = () => {
       if (typeof data.creditsRemaining === 'number') setUserCredits(data.creditsRemaining);
       // Sent only when this run counted as a new typed list.
       if (typeof data.typedListsLeft === 'number') setTypedListsLeft(data.typedListsLeft);
-      void persistProject(optResult, 'optimize');
+      savesRunningRef.current += 1;
+      void persistProject(optResult, 'optimize')
+        .then(() => settledWithin(scanAttachRef.current))
+        .finally(() => {
+          savesRunningRef.current -= 1;
+        });
     } catch {
       setOptimizeError(t('atelier.optimize.network'));
     } finally {

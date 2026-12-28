@@ -7,6 +7,7 @@ import { StoreAppGuard } from '@/components/StoreAppGuard';
 import { LocaleProvider } from '@/components/LocaleProvider';
 import { WhatsAppFloating } from '@/components/WhatsAppContact';
 import { IphoneInstallHomeCard } from '@/components/IphoneInstall';
+import { AppUpdateBanner } from '@/components/AppUpdateBanner';
 import { ReferralAutoAttach } from '@/components/ReferralAutoAttach';
 import { AnalyticsTracker } from '@/components/AnalyticsTracker';
 import { recordBrowserVisit, withoutTracking } from '@/lib/acquisition';
@@ -66,6 +67,8 @@ export function ClientShell({
           <WhatsAppFloating />
           {/* On an iPhone, how to install QatliA, above that button on the home pages. */}
           <IphoneInstallHomeCard />
+          {/* A new version is out while this page was left open: offered, never forced. */}
+          <AppUpdateBanner />
         </PwaShell>
       </ThemeProvider>
     </LocaleProvider>
