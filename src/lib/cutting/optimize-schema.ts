@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MATERIAL_TYPE_VALUES, OPTIMIZATION_PRIORITY_VALUES } from './binpacking';
+import { PIECE_DIRECTIONS } from './piece-direction';
 import { HALF_CUTS } from './half-panel';
 
 // Reasonable upper bounds on request geometry/cardinality so a malformed or
@@ -126,6 +127,8 @@ export const OptimizeSchema = z.object({
     halfLastPanel: z.enum(HALF_CUTS).optional(),
     // The stock is a hard limit (see OptimizationOptions.stockLimits).
     stockLimits: z.boolean().optional(),
+    // The way the long side of the pieces runs (see OptimizationOptions.pieceDirection).
+    pieceDirection: z.enum(PIECE_DIRECTIONS).optional(),
   }).passthrough().optional(),
 }).refine((data) => data.sheet !== undefined || (data.sheets !== undefined && data.sheets.length > 0), {
   message: 'Either `sheet` or a non-empty `sheets` array must be provided',

@@ -81,6 +81,9 @@ const IDENTICAL_IN_ENGLISH = new Set([
   // The two directions of the half panel: the same word in French and English.
   'atelier.stock.halfHorizontal',
   'atelier.stock.halfVertical',
+  // And the two directions of the pieces.
+  'atelier.direction.vertical',
+  'atelier.direction.horizontal',
 ]);
 
 function loadI18n() {

@@ -1,0 +1,94 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadTsModule } = require('./helpers/load-ts-module');
+const { renderComponent } = require('./helpers/render-component');
+
+// « Sens des pièces » above the plan: when the buttons show, what a click does
+// (never a debit), and what the choice costs in panels.
+
+const { directionState, optionsWithDirection, directionStep, createPlanMemory } = loadTsModule('src/lib/plan-direction.ts');
+
+const SHEET = { height: 278, width: 208 };
+const free = { height: 100, width: 40, quantity: 1 };
+const state = (extra = {}) => directionState({ cutMode: '2d', pieces: [free], sheets: [SHEET], options: {}, ...extra });
+
+test('the buttons are hidden for bars and on a handle panel', () => {
+  assert.equal(state(), 'open');
+  assert.equal(state({ cutMode: '1d' }), 'hidden');
+  assert.equal(state({ sheets: [{ ...SHEET, hasHandleProfile: true }] }), 'hidden');
+});
+
+test('the direction is locked only when no piece may turn', () => {
+  const grained = [{ ...SHEET, hasGrain: true, grainOrientation: 'vertical' }];
+  assert.equal(state({ sheets: grained }), 'locked');
+  assert.equal(state({ options: { grainDirection: true } }), 'locked');
+  assert.equal(state({ pieces: [{ ...free, rotatable: false }, { ...free, grain: 'vertical' }] }), 'locked');
+  assert.equal(state({ sheets: grained, pieces: [free, { ...free, grain: 'none' }] }), 'open', 'one piece freed from the grain');
+  assert.equal(state({ pieces: [] }), 'open');
+});
+
+test('the optimised choice leaves no trace in the settings', () => {
+  assert.deepEqual(optionsWithDirection({ kerfWidth: 3 }, 'vertical'), { kerfWidth: 3, pieceDirection: 'vertical' });
+  const back = optionsWithDirection({ kerfWidth: 3, pieceDirection: 'vertical' }, 'optimised');
+  assert.deepEqual(back, { kerfWidth: 3 });
+  assert.equal('pieceDirection' in back, false);
+});
+
+test('a click runs only for the list of the plan on screen', () => {
+  const keyOf = (choice) => `list-${choice}`;
+  const step = (planKey, choice, remembered = false) => directionStep({ planKey, keyOf, choice, remembered });
+  assert.equal(step('list-optimised', 'vertical'), 'run');
+  assert.equal(step('list-vertical', 'horizontal'), 'run');
+  assert.equal(step('list-optimised', 'vertical', true), 'recall');
+  assert.equal(step('list-vertical', 'vertical'), 'none', 'the plan on screen is already that one');
+  assert.equal(step('older-list', 'vertical'), 'wait', 'the pieces changed since the plan: the artisan recalculates');
+  assert.equal(step(null, 'vertical'), 'wait');
+});
+
+test('plans are remembered for one piece list, with the prices they were shown with', () => {
+  const memory = createPlanMemory();
+  const list = [free];
+  const plan = { sheetsUsed: 3 };
+  memory.remember(list, 'a', plan, ['price']);
+  assert.deepEqual(memory.recall(list, 'a'), { plan, shown: ['price'] });
+  assert.equal(memory.recall(list, 'b'), null);
+  assert.equal(memory.recall([free], 'a'), null, 'another list, even with the same sizes');
+  memory.remember([free], 'b', plan, []);
+  assert.equal(memory.recall(list, 'a'), null, 'the old list is forgotten');
+});
+
+const render = (props, locale) => renderComponent('src/components/atelier/PieceDirection.tsx', 'PieceDirectionPicker', {
+  state: 'open', value: 'optimised', busy: false, sheetsUsed: 4, optimisedSheets: 3, onChange: () => {}, ...props,
+}, locale);
+const buttons = (html) => html.match(/<button[^>]*>/g) || [];
+const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ');
+
+test('three buttons, the choice pressed, in the three languages', () => {
+  for (const [locale, words] of Object.entries({
+    fr: ['Optimisé', 'Vertical', 'Horizontal'], en: ['Optimized','Vertical', 'Horizontal'], ar: ['محسَّن', 'عمودي', 'أفقي'],
+  })) {
+    const html = render({ value: 'vertical' }, locale);
+    assert.equal(buttons(html).length, 3);
+    assert.deepEqual(buttons(html).map((b) => b.includes('aria-pressed="true"')), [false, true, false]);
+    for (const word of words) assert.ok(text(html).includes(word), `${locale} ${word}`);
+  }
+  assert.equal(render({ state: 'hidden' }), '');
+});
+
+test('what the direction costs in panels', () => {
+  assert.match(text(render({ value: 'vertical' })), /Vertical : 4 panneaux, 1 de plus qu'en Optimisé/);
+  assert.match(text(render({ value: 'horizontal', sheetsUsed: 3 })), /Horizontal : 3 panneaux, autant qu'en Optimisé/);
+  assert.match(text(render({ value: 'vertical', sheetsUsed: 2 })), /Vertical : 2 panneaux, 1 de moins qu'en Optimisé/);
+  assert.match(text(render({ value: 'vertical' }, 'en')), /Vertical: 4 panels, 1 more than Optimized/);
+  assert.match(text(render({ value: 'vertical' }, 'ar')), /4 ألواح/);
+  for (const props of [{}, { value: 'vertical', optimisedSheets: null }]) {
+    assert.ok(!render(props).includes('piece-direction-cost'), 'nothing to compare');
+  }
+});
+
+test('locked: the two directions are off and it says why; busy: all three are off', () => {
+  const locked = render({ state: 'locked' });
+  assert.deepEqual(buttons(locked).map((b) => b.includes('disabled=""')), [false, true, true]);
+  assert.match(text(locked), /Le ramage fixe déjà le sens des pièces/);
+  assert.ok(buttons(render({ busy: true })).every((b) => b.includes('disabled=""')));
+});

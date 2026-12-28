@@ -12,6 +12,7 @@ import {
 import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
 import { clipToProfileZone, handleHalfProfiles, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleProfiles, type HandleSide } from '@/lib/cutting/handle-panel';
 import { HALF_CUTS, halfPanelPrice, halfPanelSize, isHalfCut, type HalfCut } from '@/lib/cutting/half-panel';
+import { isPieceDirection, type PieceDirection } from '@/lib/cutting/piece-direction';
 import { stockRowPrice } from '@/lib/cutting/stock-rows';
 import type { DoubtField } from '@/lib/vision/doubts';
 
@@ -259,13 +260,6 @@ export interface OptimizationOptions {
    * Absent: the engine turns pieces as it needs, as before.
    */
   pieceDirection?: PieceDirection;
-}
-
-/** The ways « Sens des pièces » can lay the long side of the pieces, as drawn on screen. */
-export const PIECE_DIRECTIONS = ['vertical', 'horizontal'] as const;
-export type PieceDirection = (typeof PIECE_DIRECTIONS)[number];
-export function isPieceDirection(value: unknown): value is PieceDirection {
-  return (PIECE_DIRECTIONS as readonly unknown[]).includes(value);
 }
 const DEFAULT_LABOR_PRICING: LaborPricing = { mode: 'fixed', value: 0 };
 // The saw kerf and the edge margin both start at zero (user request,

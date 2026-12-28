@@ -64,6 +64,8 @@ export function planInputsKey({ pieces, sheets, options, cutMode }: PlanInputs):
     ...(options.halfLastPanel ? ['half', options.halfLastPanel] : []),
     // Only when true: the key of a run without limits does not change.
     ...(options.stockLimits ? ['stockLimits'] : []),
+    // Only when chosen: the key of an optimised plan does not change.
+    ...(options.pieceDirection ? ['direction', options.pieceDirection] : []),
   ];
   return digest(JSON.stringify([pieceKeys.sort(), sheetKeys, optionKey, cutMode]));
 }
