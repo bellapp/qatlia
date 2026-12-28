@@ -134,7 +134,7 @@ export const legalEn: LegalCatalog = {
           '- Credits and payments: balance, credit history, manual orders (number, pack, payment method, status). For a card payment, Creem confirms the transaction to us; your card details stay with Creem.\n' +
           '- Referrals: the account that invited you and the accounts you invited. Your referrer sees your first name (or your company name, otherwise your masked email), whether you bought and the credits your purchases gave them; never your full email, your phone or the amounts paid.\n' +
           '- Support: the messages you send us by email.\n' +
-          '- WhatsApp: your WhatsApp number (or the identifier WhatsApp gives us instead if you hid it behind a username), your profile name, the messages exchanged with our assistant and our team, and the measurements read from the cut-list photos you send there. If you open a cut-list link received on WhatsApp and then create an account, we link that number to your account.\n' +
+          '- WhatsApp: your WhatsApp number (or the identifier WhatsApp gives us instead if you hid it behind a username), your profile name, the messages exchanged with our assistant and our team, the cut-list photos you send there and the measurements read from them. When our assistant makes the plan of a photo, it saves a project in your account with a copy of that photo. If you open a cut-list link received on WhatsApp and then create an account, we link that number to your account.\n' +
           '- Technical data: connection logs (IP address, browser) kept by our providers for security.',
       },
       s3: {
@@ -180,7 +180,7 @@ export const legalEn: LegalCatalog = {
           '- Photos: the reduced copy kept with a saved project stays while your account is open, then is deleted with it. A photo analysed without saving a project is not kept.\n' +
           '- Payments and credit history: for the period required by accounting and tax obligations.\n' +
           '- Support messages: for as long as it takes to handle your request and its follow-up.\n' +
-          '- WhatsApp: the measurements of a read cut list are erased after its link expires (24 h); your number and your messages are kept while they serve support and follow-up, and deleted on simple request.',
+          '- WhatsApp: the link to a plan expires after 24 h. The project our assistant saves for a cut list (measurements, plan and photo) stays in your account like your other projects, and is deleted with it. Your number and your messages are kept while they serve support and follow-up, and deleted on simple request.',
       },
       s7: {
         title: 'Security',

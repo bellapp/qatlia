@@ -180,6 +180,8 @@ export async function planAndAnswer<Failed>(input: {
   fail: (reason: string, text?: string) => Promise<Failed>;
   /** Measurements typed here, not a photo: stored as such (PHOTO_COPY.already). */
   typed?: boolean;
+  /** The photo this list was read from (a data URL, upright), kept with the account's project (kept-photo.ts). */
+  photo?: string;
   /**
    * Account mode (spec 2026-12-19-whatsapp-comptes): the account the read was
    * reserved for. The plan is charged before it goes out, carries the
@@ -272,7 +274,15 @@ export async function planAndAnswer<Failed>(input: {
 
   // The account's history in the app; never in the way of the answer.
   const save = async () => {
-    if (account && saved) await createWhatsappProject(db, { userId: account.userId, readId, now, ...saved });
+    if (!account || !saved) return;
+    await createWhatsappProject(db, {
+      userId: account.userId,
+      readId,
+      now,
+      ...saved,
+      origin: input.typed ? 'typed' : 'photo',
+      ...(input.photo && !input.typed ? { photo: input.photo } : {}),
+    });
   };
   if (doubtful && saved && input.hold) {
     // The project first: a quick answer corrects it (comma-question.ts).

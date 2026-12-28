@@ -530,6 +530,8 @@ export async function handlePhoto(input: {
   const readDeadlineMs = retry ? RETRY_READ_DEADLINE_MS : READ_DEADLINE_MS;
 
   let read: { pieces: ReadPiece[]; sheet: ReadSheet | null };
+  // The photo as it was read, for the account's project (kept-photo.ts).
+  let sheetPhoto: string | undefined;
   try {
     if (!retry) {
       // One « كنقرا » for photos sent together: the others are announced by it.
@@ -609,6 +611,7 @@ export async function handlePhoto(input: {
     // A photo of the example (other bytes): the read is freed, never their plan.
     if (looksLikeExampleSheet(answer.pieces)) return await fail('example sheet', PHOTO_COPY.example[lang]);
     read = answer;
+    sheetPhoto = photo.dataUrl;
   } catch (error) {
     console.error('[whatsapp] photo read threw', describe(error));
     return await failOurs('threw');
@@ -629,6 +632,7 @@ export async function handlePhoto(input: {
     deliverImage,
     fail,
     ...(account ? { account, waId: event.waId } : {}),
+    ...(account && sheetPhoto ? { photo: sheetPhoto } : {}),
     ...(input.offerLogin ? { offerLogin: input.offerLogin } : {}),
     ...(input.hold ? { hold: input.hold } : {}),
   });

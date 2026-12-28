@@ -10,6 +10,7 @@
 import { randomInt } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LINK_COPY, type Lang, type MenuButton } from '@/lib/whatsapp/copy';
+import { moveScans, moveScansBack, withMovedScans } from '@/lib/whatsapp/kept-photo';
 
 export const LINK_CODE_TTL_MS = 15 * 60 * 1000;
 /** No 0/O, 1/I/L: read aloud or copied by hand without a mistake. */
@@ -186,6 +187,59 @@ export async function answerLinkConfirmation(input: {
 
 export type SiteLinkOutcome = 'linked' | 'merged' | 'already' | 'refused' | 'has_scans' | 'invalid' | 'declined';
 
+type LinkResult = { ok?: boolean; result?: string; error?: string };
+
+async function linkNumber(db: SupabaseClient, waId: string, code: string): Promise<LinkResult> {
+  const { data, error } = await db.rpc('whatsapp_link_number', { p_wa_id: waId, p_code: code });
+  if (error) throw new Error(error.code ?? 'rpc failed');
+  return (data ?? {}) as LinkResult;
+}
+
+/**
+ * The number's bot account holds photos of its sheets (kept-photo.ts), which
+ * the site account could not open: HAS_SCANS, answered once everything else
+ * about the link was checked, with the code still good (migration 033). They
+ * are moved to the site account's folder first, then the link is asked again
+ * and the projects brought in follow their photos. When they cannot move, or
+ * the link is still refused, they go back and `refused` stands: the advisor
+ * does it by hand, as before.
+ */
+async function linkWithPhotos(db: SupabaseClient, waId: string, code: string, target: string, refused: LinkResult): Promise<LinkResult> {
+  const linked = await db.from('whatsapp_accounts').select('user_id').eq('wa_id', waId).maybeSingle();
+  const bot = (linked.data as { user_id?: unknown } | null)?.user_id;
+  if (linked.error || typeof bot !== 'string' || bot === target) return refused;
+  const projects = await db.from('projects').select('id, options_json').eq('user_id', bot);
+  if (projects.error) return refused;
+
+  const names = await moveScans(db, bot, target);
+  if (!names) return refused;
+  let result: LinkResult;
+  try {
+    result = await linkNumber(db, waId, code);
+  } catch (error) {
+    // No answer is not a no: the link may have been made before the connection broke.
+    const now = await db.from('whatsapp_accounts').select('user_id').eq('wa_id', waId).maybeSingle();
+    if ((now.data as { user_id?: unknown } | null)?.user_id !== target) {
+      await moveScansBack(db, bot, target, names);
+      throw error;
+    }
+    result = { ok: true, result: 'merged' };
+  }
+  if (!result.ok) {
+    await moveScansBack(db, bot, target, names);
+    return result;
+  }
+  for (const project of (projects.data as Array<{ id: string; options_json: unknown }> | null) ?? []) {
+    const options = withMovedScans(project.options_json, bot, target);
+    if (!options) continue;
+    // eslint-disable-next-line no-await-in-loop
+    const { error } = await db.from('projects').update({ options_json: options }).eq('id', project.id).eq('user_id', target);
+    // Linked all the same: the project shows its small picture only.
+    if (error) console.error('[whatsapp] project photo not followed', error.code ?? 'error');
+  }
+  return result;
+}
+
 /**
  * « Confirmer » / « Refuser » on the site, by the signed-in account that made
  * the code, once its number tapped ✅: links or merges (whatsapp_link_number).
@@ -208,9 +262,8 @@ export async function confirmLinkOnSite(input: {
     await db.from(CODES).update({ used_at: now.toISOString() }).eq('code', code);
     return 'declined';
   }
-  const { data, error } = await db.rpc('whatsapp_link_number', { p_wa_id: row.wa_id, p_code: code });
-  if (error) throw new Error(error.code ?? 'rpc failed');
-  const result = (data ?? {}) as { ok?: boolean; result?: string; error?: string };
+  let result = await linkNumber(db, row.wa_id, code);
+  if (result.error === 'HAS_SCANS') result = await linkWithPhotos(db, row.wa_id, code, userId, result);
   if (result.ok && (result.result === 'linked' || result.result === 'merged' || result.result === 'already')) return result.result;
   if (result.error === 'OTHER_ACCOUNT') return 'refused';
   if (result.error === 'HAS_SCANS') return 'has_scans';

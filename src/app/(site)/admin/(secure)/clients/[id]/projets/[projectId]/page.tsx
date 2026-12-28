@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireAdminPage } from '@/lib/admin/auth';
 import { getAdminDb } from '@/lib/admin/db';
-import { getClientProject } from '@/lib/admin/project-detail';
+import { getClientProject, type ProjectOrigin } from '@/lib/admin/project-detail';
 import { formatDateTime } from '@/lib/admin/format';
 import { Badge, Field, Notice, Section } from '../../../../ui';
 import { PlanSheet } from '../../../../PlanSheet';
@@ -21,6 +21,14 @@ const PRIORITY_LABELS: Record<string, string> = {
   min_waste: 'Minimiser les chutes',
   min_sheets: 'Minimiser les panneaux',
   balanced: 'Équilibré',
+};
+
+/** With no kept photo: why there is none, and where each line came from. */
+const ORIGIN_WORDS: Record<ProjectOrigin, { noPhoto: string; line: string }> = {
+  site: { noPhoto: 'Pas de photo : la liste a été saisie à la main, ou la photo n’a pas été gardée.', line: 'ajoutée à la main' },
+  whatsapp_photo: { noPhoto: 'Photo reçue sur WhatsApp, non gardée : elle est dans la conversation YCloud.', line: 'lue sur la photo' },
+  whatsapp_typed: { noPhoto: 'Pas de photo : mesures envoyées au bot WhatsApp (écrites, dites ou tirées d’un dessin).', line: 'reçue sur WhatsApp' },
+  whatsapp: { noPhoto: 'Liste reçue sur WhatsApp : si elle venait d’une photo, celle-ci n’a pas été gardée ici.', line: 'reçue sur WhatsApp' },
 };
 
 /** Panels drawn on the page; the count above always says how many there are. */
@@ -42,6 +50,7 @@ export default async function ClientProjectPage({ params }: { params: { id: stri
   }
 
   const { project, scanUrls } = res;
+  const words = ORIGIN_WORDS[res.origin];
   const { result } = project;
   const pieceTotal = project.pieces.reduce((sum, piece) => sum + piece.quantity, 0);
   const fromSheets = project.pieces.some((piece) => piece.scanIndex !== null);
@@ -66,7 +75,7 @@ export default async function ClientProjectPage({ params }: { params: { id: stri
         aside={project.scans.length > 1 ? `${project.scans.length} fiches` : undefined}
       >
         {project.scans.length === 0 ? (
-          <p className="text-xs text-slate-500">Pas de photo : la liste a été saisie à la main, ou la photo n’a pas été gardée.</p>
+          <p className="text-xs text-slate-500">{words.noPhoto}</p>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             {project.scans.map((scan, index) => {
@@ -127,7 +136,7 @@ export default async function ClientProjectPage({ params }: { params: { id: stri
                 cm(piece.width),
                 cm(piece.height),
                 piece.quantity,
-                piece.scanIndex !== null ? `Fiche ${piece.scanIndex}` : <span className="text-slate-500">ajoutée à la main</span>,
+                piece.scanIndex !== null ? `Fiche ${piece.scanIndex}` : <span className="text-slate-500">{project.scans.length === 0 ? words.line : 'ajoutée à la main'}</span>,
                 piece.edges ?? '—',
                 piece.grain ?? '—',
               ],

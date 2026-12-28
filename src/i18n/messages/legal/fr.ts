@@ -144,7 +144,7 @@ export const legalFr = {
           '- Crédits et paiements : solde, historique des crédits, commandes manuelles (numéro, pack, mode de paiement, statut). Pour un paiement par carte, Creem nous confirme la transaction ; vos données de carte restent chez Creem.\n' +
           '- Parrainage : le compte qui vous a invité et ceux que vous avez invités. Votre parrain voit votre prénom (ou le nom de votre entreprise, sinon votre e-mail masqué), si vous avez acheté et les crédits que vos achats lui ont donnés ; jamais votre e-mail complet, votre téléphone ni les montants payés.\n' +
           '- Support : les messages que vous nous envoyez par e-mail.\n' +
-          '- WhatsApp : votre numéro WhatsApp (ou l’identifiant que WhatsApp nous donne à sa place si vous l’avez masqué derrière un nom d’utilisateur), votre nom de profil, les messages échangés avec notre assistant et notre équipe, et les mesures lues sur les photos de fiches de débit que vous y envoyez. Si vous ouvrez le lien d’une fiche reçu sur WhatsApp puis créez un compte, nous associons ce numéro à votre compte.\n' +
+          '- WhatsApp : votre numéro WhatsApp (ou l’identifiant que WhatsApp nous donne à sa place si vous l’avez masqué derrière un nom d’utilisateur), votre nom de profil, les messages échangés avec notre assistant et notre équipe, les photos de fiches de débit que vous y envoyez et les mesures lues dessus. Quand notre assistant fait le plan d’une photo, il enregistre un projet dans votre compte avec une copie de cette photo. Si vous ouvrez le lien d’une fiche reçu sur WhatsApp puis créez un compte, nous associons ce numéro à votre compte.\n' +
           '- Données techniques : journaux de connexion (adresse IP, navigateur) tenus par nos prestataires pour la sécurité.',
       },
       s3: {
@@ -190,7 +190,7 @@ export const legalFr = {
           '- Photos : la version réduite gardée avec un projet enregistré est conservée tant que votre compte est ouvert, puis supprimée avec lui. Une photo analysée sans enregistrer de projet n’est pas conservée.\n' +
           '- Paiements et historique des crédits : pendant la durée imposée par les obligations comptables et fiscales.\n' +
           '- Messages de support : le temps de traiter votre demande et son suivi.\n' +
-          '- WhatsApp : les mesures d’une fiche lue sont effacées après l’expiration de son lien (24 h) ; votre numéro et vos messages sont gardés tant qu’ils servent au support et au suivi, et supprimés sur simple demande.',
+          '- WhatsApp : le lien d’un plan expire après 24 h. Le projet que notre assistant enregistre pour une fiche (mesures, plan et photo) reste dans votre compte comme vos autres projets, et il est supprimé avec lui. Votre numéro et vos messages sont gardés tant qu’ils servent au support et au suivi, et supprimés sur simple demande.',
       },
       s7: {
         title: 'Sécurité',
