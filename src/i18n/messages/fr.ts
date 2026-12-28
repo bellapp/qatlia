@@ -217,6 +217,10 @@ export const fr = {
     planOffer: "Retrouvez vos plans plus vite avec l'application Android.",
     install: 'Installer',
   },
+  iphoneHomeScreen: {
+    title: 'Mettez QatliA sur l’écran de votre iPhone.',
+    steps: 'Dans le menu du navigateur, touchez « Partager », puis « Sur l’écran d’accueil ».',
+  },
   common: {
     cancel: 'Annuler',
     add: 'Ajouter',

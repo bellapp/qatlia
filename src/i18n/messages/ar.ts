@@ -192,6 +192,10 @@ export const ar: Catalog = {
     planOffer: 'افتح مخططاتك بسرعة من تطبيق أندرويد.',
     install: 'تثبيت',
   },
+  iphoneHomeScreen: {
+    title: 'ضع QatliA على شاشة iPhone.',
+    steps: 'من قائمة المتصفح، اضغط «مشاركة» ثم «إضافة إلى الشاشة الرئيسية».',
+  },
   common: {
     cancel: 'إلغاء',
     add: 'إضافة',

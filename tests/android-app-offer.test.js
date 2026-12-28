@@ -88,7 +88,7 @@ test('nothing is rendered on the server', () => {
 
 test('the atelier shows it under a plan just made by a signed-in customer', () => {
   const page = read('src/app/(site)/atelier/page.tsx');
-  assert.match(page, /\{userCredits !== null && !restoredAt && !planIsStale && !planIsOutdatedHandle && !showPhotoBanner && <AndroidAppBanner \/>\}/);
+  assert.match(page, /\{userCredits !== null && !restoredAt && !planIsStale && !planIsOutdatedHandle && !showPhotoBanner && \(\s*<>\s*<AndroidAppBanner \/>/);
   assert.ok(page.indexOf('<AndroidAppBanner />') > page.indexOf('data-testid="cut-plan-svg"'), 'below the plan');
 });
 

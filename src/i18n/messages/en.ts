@@ -188,6 +188,10 @@ export const en: Catalog = {
     planOffer: 'Open your plans faster with the Android app.',
     install: 'Install',
   },
+  iphoneHomeScreen: {
+    title: 'Put QatliA on your iPhone screen.',
+    steps: 'In the browser menu, tap “Share”, then “Add to Home Screen”.',
+  },
   common: {
     cancel: 'Cancel',
     add: 'Add',
