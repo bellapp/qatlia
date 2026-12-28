@@ -90,6 +90,7 @@ import { AccountMenu } from '@/components/AccountMenu';
 import { CREDIT_BADGE_TONES, useCreditLevel } from '@/components/useCreditLevel';
 import { AndroidAppBanner } from '@/components/AndroidAppBanner';
 import { IphoneHomeScreenBanner } from '@/components/IphoneHomeScreenBanner';
+import { IphoneInstallCard } from '@/components/IphoneInstall';
 import { LowCreditsBanner } from '@/components/LowCreditsBanner';
 import { ReferralRewardBanner } from '@/components/ReferralRewardBanner';
 import { useStoreApp } from '@/components/useStoreApp';
@@ -3649,6 +3650,8 @@ const commitPanelName = () => {
       </main>
 
       {shortcut.bar && <PlanBar onRun={runFromShortcut} busy={isOptimizing} hasPlan={!!result} stale={planIsStale} outdated={planIsOutdatedHandle} />}
+      {/* Never over the plan bar; once there is a plan, IphoneHomeScreenBanner takes over. */}
+      {!result && !shortcut.bar && <IphoneInstallCard />}
 
       <AuthModal
         isOpen={isAuthModalOpen}

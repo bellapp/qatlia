@@ -1,13 +1,12 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Share, X } from 'lucide-react';
 import { useLocale } from '@/components/LocaleProvider';
-import { closeHomeScreenOffer, readHomeScreenClosed, shouldOfferHomeScreen } from '@/lib/iphone-home-screen';
+import { IphoneInstallGuide, browserStorage, useHomeScreenOffer } from '@/components/IphoneInstall';
+import { closeHomeScreenOffer, readHomeScreenClosed } from '@/lib/iphone-home-screen';
 
-const browserStorage = () => window.localStorage;
-
-export function IphoneHomeScreenBannerView({ onClose }: { onClose: () => void }) {
+export function IphoneHomeScreenBannerView({ onClose, onHow }: { onClose: () => void; onHow: () => void }) {
   const { t } = useLocale();
   return (
     <div
@@ -18,7 +17,13 @@ export function IphoneHomeScreenBannerView({ onClose }: { onClose: () => void })
       <Share className="w-5 h-5 mt-0.5 shrink-0 text-brand-600 dark:text-brand-400" aria-hidden="true" />
       <div className="flex-1 min-w-0 text-sm text-slate-900 dark:text-white">
         <p className="font-bold">{t('iphoneHomeScreen.title')}</p>
-        <p className="mt-0.5">{t('iphoneHomeScreen.steps')}</p>
+        <button
+          type="button"
+          onClick={onHow}
+          className="mt-2 min-h-11 px-4 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-sm font-black transition-colors"
+        >
+          {t('iphoneHomeScreen.how')}
+        </button>
       </div>
       <button
         type="button"
@@ -32,24 +37,22 @@ export function IphoneHomeScreenBannerView({ onClose }: { onClose: () => void })
   );
 }
 
-/** Explains the home screen under a plan (src/lib/iphone-home-screen.ts). */
+/** Offers the home screen under a plan (src/lib/iphone-home-screen.ts). */
 export function IphoneHomeScreenBanner() {
-  const [shown, setShown] = useState(false);
-
-  useEffect(() => {
-    const standalone =
-      (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-      window.matchMedia('(display-mode: standalone)').matches;
-    setShown(shouldOfferHomeScreen({ userAgent: navigator.userAgent, standalone, closed: readHomeScreenClosed(browserStorage) }));
-  }, []);
+  const [shown, hide] = useHomeScreenOffer(readHomeScreenClosed);
+  const [guide, setGuide] = useState(false);
 
   if (!shown) return null;
   return (
-    <IphoneHomeScreenBannerView
-      onClose={() => {
-        closeHomeScreenOffer(browserStorage);
-        setShown(false);
-      }}
-    />
+    <>
+      <IphoneHomeScreenBannerView
+        onHow={() => setGuide(true)}
+        onClose={() => {
+          closeHomeScreenOffer(browserStorage);
+          hide();
+        }}
+      />
+      {guide && <IphoneInstallGuide onClose={() => setGuide(false)} />}
+    </>
   );
 }
