@@ -200,7 +200,7 @@ export function ManualZonesLayer({ session, onChange }: SessionProps) {
           key={`${zone.x}-${zone.y}-${zone.width}-${zone.height}`}
           data-testid="manual-zone"
           x={zone.x} y={zone.y} width={zone.width} height={zone.height}
-          fill="#10B981" fillOpacity="0.28" stroke="#059669" strokeWidth="0.8" strokeDasharray="3 2"
+          fill="#10B981" fillOpacity="0.38" stroke="#059669" strokeWidth="0.8" strokeDasharray="3 2"
           className="cursor-pointer"
           onClick={put}
         />
