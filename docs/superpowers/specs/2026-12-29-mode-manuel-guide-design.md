@@ -1,6 +1,6 @@
 # Mode manuel guidé : design
 
-Date : 2026-12-29. Demandé par le propriétaire. Seconde étape, après « Sens des pièces » (en ligne depuis le 2026-12-29). En attente de son accord : aucun code avant.
+Date : 2026-12-29. Demandé par le propriétaire. Seconde étape, après « Sens des pièces » (en ligne depuis le 2026-12-29). Approuvé par le propriétaire le 2026-12-29.
 
 ## Intention
 
