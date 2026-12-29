@@ -2378,8 +2378,9 @@ const commitPanelName = () => {
 
   return (
     <div className="min-h-screen bg-studio-canvas text-slate-900 dark:text-slate-100 font-sans antialiased selection:bg-brand-400 selection:text-black">
-      {/* Top Navbar Studio */}
-      <header className="sticky top-0 z-40 border-b border-studio-border/70 bg-studio-canvas/70 backdrop-blur-2xl backdrop-saturate-150">
+      {/* Top Navbar Studio. Less see-through than on the other screens: the
+          plan's strong colours pass under it (owner, 2026-12-29). */}
+      <header className="sticky top-0 z-40 border-b border-studio-border/70 bg-studio-canvas/95 backdrop-blur-2xl backdrop-saturate-150">
         <div className="absolute inset-0 -z-10 bg-gradient-to-b from-brand-500/[0.04] to-transparent pointer-events-none" />
         {/* No overflow clipping on this row: the account menu's dropdown is
             absolutely positioned under its chip and must escape the header. */}
@@ -3327,7 +3328,7 @@ const commitPanelName = () => {
                     />
                   </div>
 
-                  {manual && <ManualModeTop session={manual} onChange={setManual} />}
+                  {manual && <ManualModeTop session={manual} displayUnit={displayUnit} onChange={setManual} />}
 
                   {/* « Voir sur le plan »: which piece, how many, on which panels. */}
                   {located !== null && (
@@ -3517,7 +3518,7 @@ const commitPanelName = () => {
                           const edgePath = (showEdges ? edgeLines(p) : []).map((l) => `M${l.x1} ${l.y1}L${l.x2} ${l.y2}`).join('');
                           return (
                             // A tap finds the piece's line in the list (« Voir sur le plan » the other way).
-                            <g key={`${p.sheetIndex}_${p.pieceNumber}`} onClick={() => (manual ? setManual(tapPiece(manual, p.pieceNumber)) : locateFromPlan(p.pieceId))} className={manual || locatable.size > 0 ? 'cursor-pointer' : undefined}>
+                            <g key={`${p.sheetIndex}_${p.pieceNumber}`} onClick={() => (manual ? setManual(tapPiece(manual, p.pieceNumber)) : locateFromPlan(p.pieceId))} data-manual-piece={manual ? p.pieceNumber : undefined} className={manual ? 'cursor-grab' : locatable.size > 0 ? 'cursor-pointer' : undefined}>
                               <defs>
                                 <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
                                   <stop offset="0%" stopColor={col} stopOpacity="0.85"/><stop offset="100%" stopColor={col} stopOpacity="0.6"/>
@@ -3586,7 +3587,7 @@ const commitPanelName = () => {
                     </div>
                     </div>
                   </div>
-                  {manual && <ManualModeBottom session={manual} displayUnit={displayUnit} onChange={setManual} onCancel={() => cancelManual()} onFinish={finishManual} />}
+                  {manual && <ManualModeBottom session={manual} onChange={setManual} onCancel={() => cancelManual()} onFinish={finishManual} />}
                   {/* Any banded panel: the switch stays in reach from a panel without chants, and once off. */}
                   {hasEdgeLines(result.placedPieces) && (
                     <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-studio-border px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">

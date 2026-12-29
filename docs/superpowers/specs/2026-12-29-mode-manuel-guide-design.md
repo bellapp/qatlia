@@ -37,18 +37,18 @@ Sous les boutons de sens, un bouton **« Modifier à la main »**. Il ouvre le m
 
 ```
 [Annuler]  [Tourner]  [Mettre à côté]
+À côté (2) : [ 60×40 ] [ 38×42 ]
 ┌──────────────────────────────┐
 │ pièces │ pièce    │░░░░░░░░░│   ░ place possible
 │        │ choisie  │░░░░░░░░░│
 └──────────────────────────────┘
-À côté (2) : [ 60×40 ] [ 38×42 ]
 [ + Nouveau panneau ]
 [ Tout annuler ]          [ Terminer ]
 ```
 
 - **Toucher une pièce** la choisit. Les places où elle tient s'allument sur ce panneau, et les onglets des autres panneaux qui ont une place sont marqués.
 - **Toucher une place** y pose la pièce, calée dans le coin permis le plus proche du doigt.
-- **Mettre à côté** enlève la pièce choisie du plan. Elle attend sous le panneau ; la toucher la reprend.
+- **Mettre à côté** enlève la pièce choisie du plan. Elle attend dans la barre au-dessus du panneau, qui suit l'écran ; la toucher la reprend. (D'abord sous le panneau : le propriétaire ne la trouvait pas, 2026-12-29.)
 - **Tourner** montre les places de la pièce dans l'autre sens. Inactif si le ramage ou « ne pas tourner » la fixe.
 - **Nouveau panneau** pose la pièce choisie sur un panneau neuf : le panneau principal, ou celui de la matière de la pièce quand les matières sont séparées. Avec un stock limité : le panneau principal s'il en reste, sinon le plus petit panneau restant où la pièce tient ; inactif s'il n'y en a pas.
 - **Un panneau vidé** disparaît du plan.
@@ -85,7 +85,7 @@ Textes en français, anglais et arabe, en mots simples, comme le reste de l'atel
 ## Livraison
 
 1. **Au doigt et au clic** : tout ce qui précède. Cela marche aussi à la souris.
-2. **Glisser à la souris sur ordinateur**, dans une seconde PR, une fois la première en ligne : les mêmes places s'allument, la pièce se cale au lâcher.
+2. **Glisser à la souris sur ordinateur**, dans une seconde PR, une fois la première en ligne : les mêmes places s'allument, la pièce se cale au lâcher. Depuis le panneau ou depuis « À côté », sur le panneau affiché ; pour un autre panneau, on passe par le clic. Le plan défile quand la souris approche d'un bord.
 
 ## Hors de cette étape
 

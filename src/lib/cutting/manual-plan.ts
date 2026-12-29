@@ -116,7 +116,8 @@ export function openManualBoard(base: OptimizationResult | null, setup: ManualSe
 
 // ─── Reading a step ────────────────────────────────────────────────
 
-const unitOf = (state: ManualState, pieceNumber: number): PlacedPiece | null => (
+/** A piece, on the panel or waiting. */
+export const unitOf = (state: ManualState, pieceNumber: number): PlacedPiece | null => (
   state.plan.placedPieces.find((p) => p.pieceNumber === pieceNumber) ?? state.aside.find((p) => p.pieceNumber === pieceNumber) ?? null
 );
 
@@ -141,7 +142,8 @@ export function mayTurnUnit(board: ManualBoard, state: ManualState, pieceNumber:
   return pieceMayTurn(line, panelGrainOf(stockFor(board, unit).map(({ sheet }) => sheet)), !!board.setup.options.grainDirection);
 }
 
-const sizeOf = (unit: PlacedPiece, turned: boolean) => (
+/** The room a piece takes. `turned`: lying the other way than now. */
+export const sizeOf = (unit: PlacedPiece, turned: boolean) => (
   turned ? { width: unit.height, height: unit.width } : { width: unit.width, height: unit.height }
 );
 

@@ -18,8 +18,8 @@ function session(pieces, options = {}, sheets = [MAIN]) {
 const two = () => session([piece('a', 100, 50), piece('b', 60, 40)]);
 const render = (name, props, locale = 'fr') => renderComponent(SOURCE, name, props, locale);
 const nothing = () => {};
-const top = (s, locale) => render('ManualModeTop', { session: s, onChange: nothing }, locale);
-const bottom = (s, extra = {}) => render('ManualModeBottom', { session: s, displayUnit: 'cm', onChange: nothing, onCancel: nothing, onFinish: nothing, ...extra });
+const top = (s, locale) => render('ManualModeTop', { session: s, displayUnit: 'cm', onChange: nothing }, locale);
+const bottom = (s, extra = {}) => render('ManualModeBottom', { session: s, onChange: nothing, onCancel: nothing, onFinish: nothing, ...extra });
 /** The opening tag of the button that reads `label`. */
 const button = (html, label) => {
   const found = [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].find(([, , inner]) => inner.replace(/<[^>]+>/g, ' ').includes(label));
@@ -65,17 +65,19 @@ test('« Annuler », « Tourner » and « Mettre à côté » are active when th
   assert.match(button(top(turnSelected(tapPiece(s, 1))), 'Tourner'), /aria-pressed="true"/);
 });
 
-test('the waiting pieces show under the panel, with their size', () => {
+test('the waiting pieces show in the bar that follows the screen, with their size', () => {
+  // Under the panel they were out of sight (owner, 2026-12-29).
   const s = two();
-  assert.doesNotMatch(bottom(s), /À côté/);
+  assert.doesNotMatch(top(s), /À côté \(/);
   const n = stateOf(s).plan.placedPieces.find((p) => p.pieceId === 'b_0').pieceNumber;
-  const html = bottom(setSelectedAside(tapPiece(s, n)));
+  const html = top(setSelectedAside(tapPiece(s, n)));
   assert.match(html, /À côté \(1\)/);
   assert.match(html, new RegExp(`#${n}`));
   assert.match(html, /60\.0 × 40\.0/, 'as in the list, whichever way it lay');
   const turned = tapPlan(turnSelected(tapPiece(s, n)), { x: 207, y: 277 });
-  assert.match(bottom(setSelectedAside(tapPiece(turned, n))), /60\.0 × 40\.0/);
-  assert.match(button(bottom(tapPiece(setSelectedAside(tapPiece(s, n)), n)), `#${n}`), /aria-pressed="true"/);
+  assert.match(top(setSelectedAside(tapPiece(turned, n))), /60\.0 × 40\.0/);
+  assert.match(button(top(tapPiece(setSelectedAside(tapPiece(s, n)), n)), `#${n}`), /aria-pressed="true"/);
+  assert.doesNotMatch(bottom(setSelectedAside(tapPiece(s, n))), /data-testid="manual-aside"/, 'in one place only');
 });
 
 test('« Terminer » waits for every piece of the plan, and says why', () => {
@@ -107,7 +109,15 @@ test('the places are drawn once each; the piece chosen lies above them, so a sec
   assert.doesNotMatch(html.slice(html.indexOf('data-testid="manual-selected"')), /pointer-events="none"/);
   const turned = render('ManualZonesLayer', { session: turnSelected(s), onChange: nothing });
   assert.match(turned.slice(turned.indexOf('data-testid="manual-selected"')), /pointer-events="none"/, 'turned, it may be laid where it is');
-  assert.equal(render('ManualZonesLayer', { session: two(), onChange: nothing }), '');
+  assert.doesNotMatch(render('ManualZonesLayer', { session: two(), onChange: nothing }), /<rect/, 'no piece chosen, nothing drawn');
+});
+
+test('the mouse can take the piece chosen, and a waiting one', () => {
+  const s = tapPiece(two(), 1);
+  const held = (html) => [...html.matchAll(/data-manual-piece="(\d+)"/g)].map(([, n]) => Number(n));
+  assert.deepEqual(held(render('ManualZonesLayer', { session: s, onChange: nothing })), [1]);
+  assert.deepEqual(held(top(setSelectedAside(s))), [1]);
+  assert.match(top(two()), /<span class="hidden \[@media\(pointer:fine\)\]:inline">[^<]*souris/, 'said only where there is a mouse');
 });
 
 test('the three buttons over the panel share one line on a phone', () => {

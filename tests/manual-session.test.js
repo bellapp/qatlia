@@ -4,7 +4,7 @@ const { loadTsModule } = require('./helpers/load-ts-module');
 
 // What the taps of « Modifier à la main » do: a piece chosen, a place, and back.
 
-const { openSession, stateOf, placesOf, tapPiece, turnSelected, tapPlan, setSelectedAside, openNewPanel, showSheet, undo, hasMoved } = loadTsModule('src/lib/manual-session.ts');
+const { openSession, stateOf, placesOf, tapPiece, turnSelected, tapPlan, setSelectedAside, openNewPanel, showSheet, undo, hasMoved, holdPiece, dropSpot, dropPiece } = loadTsModule('src/lib/manual-session.ts');
 const { openManualBoard } = loadTsModule('src/lib/cutting/manual-plan.ts');
 const { optimizeCutting2D } = loadTsModule('src/lib/cutting/binpacking.ts');
 
@@ -97,6 +97,54 @@ test('« Annuler », step by step, back to the very plan of the start', () => {
   assert.equal(stateOf(now).plan, s.board.base);
   assert.equal(hasMoved(now), false);
   assert.equal(undo(now), now);
+});
+
+/** The piece let go with its corner at (x, y), held by its middle. */
+const drop = (hold, x, y) => dropSpot(hold, { x, y }, { x: x + hold.size.width / 2, y: y + hold.size.height / 2 });
+
+test('a piece dragged with the mouse goes where a tap would put it', () => {
+  const s = session([piece('a', 100, 50), piece('b', 60, 40)]);
+  const n = numberOf(s, 'b');
+  const [, x, y, width, height] = where(s, n);
+  const hold = holdPiece(s, n);
+  assert.equal(hold.session.selected, n, 'its places light up');
+  assert.deepEqual(hold.size, { width, height });
+  assert.equal(drop(hold, x + 2, y + 2), null, 'let go where it was');
+  const moved = dropPiece(hold, drop(hold, 208 - width - 5, 278 - height - 5));
+  assert.deepEqual(stateOf(moved), stateOf(tapPlan(tapPiece(s, n), { x: 207, y: 277 })));
+  assert.equal(moved.selected, null);
+  assert.equal(stateOf(undo(moved)).plan, s.board.base);
+  assert.equal(holdPiece(s, 99), null, 'no such piece');
+});
+
+test('a piece let go half out of the panel is set against its edge', () => {
+  const s = session([piece('a', 100, 50), piece('b', 60, 40)]);
+  const n = numberOf(s, 'b');
+  const hold = holdPiece(s, n);
+  const { width, height } = hold.size;
+  const spot = drop(hold, 208 - width / 3, 278 - height / 3);
+  assert.ok(Math.abs(spot.x + width - 208) < 1e-6 && Math.abs(spot.y + height - 278) < 1e-6);
+});
+
+test('a waiting piece is dragged back into the plan', () => {
+  const s = session([piece('a', 100, 50), piece('b', 60, 40)]);
+  const n = numberOf(s, 'b');
+  const waiting = setSelectedAside(tapPiece(s, n));
+  const hold = holdPiece(waiting, n);
+  const back = dropPiece(hold, drop(hold, 150, 200));
+  assert.ok(where(back, n));
+  assert.deepEqual(stateOf(back).aside, []);
+});
+
+test('a piece turned stays turned while it is dragged, and may be laid where it is', () => {
+  const s = session([piece('a', 100, 50), piece('b', 60, 40)]);
+  const n = numberOf(s, 'b');
+  const [, x, y, width, height] = where(s, n);
+  const hold = holdPiece(turnSelected(tapPiece(s, n)), n);
+  assert.deepEqual(hold.size, { width: height, height: width });
+  const there = dropPiece(hold, drop(hold, x, y));
+  assert.deepEqual(where(there, n).slice(1), [x, y, height, width]);
+  assert.equal(holdPiece(turnSelected(tapPiece(s, n)), numberOf(s, 'a')).session.turned, false, 'another piece starts as it lies');
 });
 
 test('« Annuler » with a piece chosen lets it go', () => {

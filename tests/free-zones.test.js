@@ -6,7 +6,7 @@ const { seededLists, HEAVY_LIST, tooClose, inside } = require('./helpers/seeded-
 // Where a piece may go on a panel (« Modifier à la main »): the empty places
 // that light up, and the corner a tap puts the piece in.
 
-const { freeZones, spotNear } = loadTsModule('src/lib/cutting/free-zones.ts');
+const { freeZones, spotNear, spotUnder } = loadTsModule('src/lib/cutting/free-zones.ts');
 const { isCuttable } = loadTsModule('src/lib/cutting/saw-cuts.ts');
 const { optimizeCutting2D } = loadTsModule('src/lib/cutting/binpacking.ts');
 
@@ -60,6 +60,28 @@ test('a tap takes the nearest allowed corner of the zones under the finger', () 
   assert.deepEqual(at(5, 110), [0, 100.3]);
   assert.deepEqual(at(200, 270), [148, 238], 'both zones have this corner');
   assert.equal(at(50, 50), null, 'on the piece, outside every zone');
+});
+
+test('a piece let go over a zone takes the corner nearest to where it is held', () => {
+  const zones = freeZones([rect(0, 0, 100, 278)], PANEL, 0.3, { width: 60, height: 40 });
+  // Held by its middle unless said otherwise.
+  const drop = (x, y, point = { x: x + 30, y: y + 20 }, own = null) => {
+    const s = spotUnder(zones, rect(x, y, 60, 40), point, own);
+    return s && [s.x, s.y];
+  };
+  assert.deepEqual(drop(110, 10), [100.3, 0]);
+  assert.deepEqual(drop(140, 220), [148, 238]);
+  assert.deepEqual(drop(95, 5, { x: 98, y: 8 }), [100.3, 0], 'held by its corner: its middle is over the zone');
+  assert.deepEqual(drop(60, 5, { x: 118, y: 8 }), [100.3, 0], 'or the mouse is');
+  assert.equal(drop(20, 10), null, 'neither is');
+});
+
+test('a piece let go nearest to its own place stays there', () => {
+  const own = { x: 0, y: 0 };
+  const zones = freeZones([], PANEL, 0.3, { width: 60, height: 40 }, own);
+  const drop = (x, y) => spotUnder(zones, rect(x, y, 60, 40), { x: x + 30, y: y + 20 }, own);
+  assert.equal(drop(3, 2), null, 'a hand that shakes moves nothing');
+  assert.deepEqual([drop(140, 4).x, drop(140, 4).y], [148, 0]);
 });
 
 const sheetsOf = (pieces, kerf, margin) => optimizeCutting2D(

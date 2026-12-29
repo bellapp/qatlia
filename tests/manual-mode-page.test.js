@@ -137,13 +137,24 @@ test('a tap on a piece chooses it in the mode, and finds its line otherwise', ()
   assert.ok(svg.indexOf('<ManualZonesLayer') > svg.indexOf('result.placedPieces.filter'), 'over the pieces');
 });
 
+test('in the mode, the mouse can take each piece of the plan', () => {
+  assert.match(page, /data-manual-piece=\{manual \? p\.pieceNumber : undefined\}/);
+  assert.match(page, /className=\{manual \? 'cursor-grab' : locatable\.size > 0 \? 'cursor-pointer' : undefined\}/);
+});
+
 test('on a phone, every place can be touched and the buttons stay in reach', () => {
   // The zoom buttons float over the bottom of the panel: it is lifted clear of them.
   assert.match(page, /data-testid="cut-plan-viewport" className=\{`[^`]*p-5 \$\{manual \? 'pb-16' : ''\} flex/);
-  // The bar with « Tourner » follows the screen, under the page's own header (128 px): the card must not hold it.
+  // The bar with « Tourner » follows the screen: the card must not hold it. The page's own bars end at 117 px
+  // (64, then 12 + 40 + 1): it slides under them, or the panel shows between the two (owner, 2026-12-29).
   assert.match(page, /<div ref=\{planCardRef\} className="[^"]*\bdata-\[editing\]:overflow-clip\b[^"]*" data-editing=\{manual \? '' : undefined\}>/);
   const component = fs.readFileSync(path.join(__dirname, '..', 'src/components/atelier/ManualMode.tsx'), 'utf8');
-  assert.match(component, /data-testid="manual-mode-top"[^>]*className="sticky top-32 z-30 /);
+  assert.match(component, /data-testid="manual-mode-top"[^>]*className="sticky top-28 z-20 /);
+  const nav = fs.readFileSync(path.join(__dirname, '..', 'src/components/WorkspaceNav.tsx'), 'utf8');
+  assert.match(nav, /className="sticky top-16 z-30 [^"]*\bbg-studio-canvas\/95 /, 'above it, and hardly see-through');
+  assert.match(page, /<header className="sticky top-0 z-40 [^"]*\bbg-studio-canvas\/95 /);
+  assert.match(nav, /py-1\.5"/);
+  assert.match(nav, /inline-flex min-h-10 /);
 });
 
 test('« Tout annuler » asks once a piece has moved', () => {
