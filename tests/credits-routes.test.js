@@ -507,6 +507,30 @@ test('invalid Vision input costs no credit', async () => {
   });
 });
 
+test('a refused photo leaves its format in the logs, and nothing of its content', async () => {
+  resetState();
+  state.user = { id: UUID, email: 'artisan@example.ma' };
+  const warned = [];
+  const original = console.warn;
+  console.warn = (...args) => warned.push(args.join(' '));
+  try {
+    await withEnv({ ...CONFIGURED, OPENROUTER_API_KEY: 'or_real' }, async () => {
+      const { POST } = loadTsModule('src/app/api/vision/route.ts');
+      for (const imageBase64 of ['data:image/heic;base64,U0VDUkVU', 'SECRET', undefined, `data:image/png;base64,${'a'.repeat(8 * 1024 * 1024)}`]) {
+        assert.equal((await POST(visionRequest({ imageBase64 }))).status, 400);
+      }
+    });
+  } finally {
+    console.warn = original;
+  }
+  assert.deepEqual(warned, [
+    'Photo refused: image/heic',
+    'Photo refused: no type',
+    'Photo refused: no type',
+    'Photo refused: image/png, too large',
+  ]);
+});
+
 test('an upstream Vision failure costs no credit', async () => {
   resetState();
   state.user = { id: UUID, email: 'artisan@example.ma' };
