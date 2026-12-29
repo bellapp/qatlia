@@ -193,6 +193,13 @@ export const ar: Catalog = {
     cardText: 'ثبّت QatliA على هاتفك لفتحه بلمسة واحدة.',
     install: 'تثبيت',
   },
+  appUpdate: {
+    text: 'تتوفر نسخة جديدة من QatliA.',
+    kept: 'قطعك محفوظة.',
+    cta: 'تحديث',
+    offline: 'لا يوجد اتصال. حاول بعد قليل.',
+    notKept: 'لا يمكن حفظ عملك على هذا الجهاز. أكمله قبل التحديث.',
+  },
   iphoneHomeScreen: {
     title: 'ضع QatliA على شاشة iPhone.',
     cardText: 'ثبّت QatliA على iPhone لفتحه بلمسة واحدة.',

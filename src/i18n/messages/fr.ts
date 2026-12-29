@@ -218,6 +218,14 @@ export const fr = {
     cardText: 'Installez QatliA sur votre téléphone pour l’ouvrir en un geste.',
     install: 'Installer',
   },
+  // The app left open while a new version came out (AppUpdateBanner).
+  appUpdate: {
+    text: 'Une nouvelle version de QatliA est disponible.',
+    kept: 'Vos pièces sont gardées.',
+    cta: 'Mettre à jour',
+    offline: 'Pas de connexion. Réessayez dans un moment.',
+    notKept: 'Votre travail ne peut pas être gardé sur cet appareil. Terminez-le avant de mettre à jour.',
+  },
   iphoneHomeScreen: {
     title: 'Mettez QatliA sur l’écran de votre iPhone.',
     cardText: 'Installez QatliA sur votre iPhone pour l’ouvrir en un geste.',

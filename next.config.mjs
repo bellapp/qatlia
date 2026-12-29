@@ -25,6 +25,10 @@ const GULF_CAMPAIGN_REDIRECT = {
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Written into the pages and into /api/version by the same build, so a page
+  // left open can tell a new version is out (src/lib/app-update.ts). Never a
+  // date: this file is read several times per build, the two would differ.
+  env: { NEXT_PUBLIC_APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA ?? '' },
   async redirects() {
     return [...WHATSAPP_SHORT_LINKS.map((link) => ({ ...link, permanent: false })), GULF_CAMPAIGN_REDIRECT];
   },
