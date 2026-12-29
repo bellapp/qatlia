@@ -4,6 +4,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import { Share, SquarePlus, TextAlignStart, X } from 'lucide-react';
+import { INSTALL_BUTTON, InstallCard } from '@/components/InstallCard';
 import { useLocale } from '@/components/LocaleProvider';
 import { useTyping } from '@/components/WhatsAppContact';
 import type { OfferStorage } from '@/lib/android-app-offer';
@@ -171,42 +172,15 @@ export function IphoneInstallGuide({ onClose }: { onClose: () => void }) {
 export function IphoneInstallCardView({ onClose, onHow, aboveWhatsApp = false }: {
   onClose: () => void;
   onHow: () => void;
-  /** The home pages have the round WhatsApp button in the corner; the atelier does not. */
   aboveWhatsApp?: boolean;
 }) {
   const { t } = useLocale();
-  const bottom = aboveWhatsApp
-    ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))]'
-    : 'bottom-[calc(1rem+env(safe-area-inset-bottom))]';
   return (
-    <div
-      data-testid="iphone-install-card"
-      className={`fixed inset-x-4 z-40 mx-auto max-w-sm rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl shadow-black/20 dark:border-studio-border dark:bg-studio-panel print:hidden ${bottom}`}
-    >
-      <div className="flex items-start gap-3">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icons/icon-192.png" alt="" width={44} height={44} className="shrink-0 rounded-xl" />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-black text-slate-900 dark:text-white">QatliA</p>
-          <p className="text-sm text-slate-700 dark:text-slate-200">{t('iphoneHomeScreen.cardText')}</p>
-        </div>
-        <button
-          type="button"
-          aria-label={t('common.close')}
-          onClick={onClose}
-          className="-me-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 dark:text-slate-400"
-        >
-          <X className="h-5 w-5" aria-hidden="true" />
-        </button>
-      </div>
-      <button
-        type="button"
-        onClick={onHow}
-        className="mt-3 min-h-11 w-full rounded-xl bg-brand-400 px-4 text-sm font-black text-slate-950 transition-colors hover:bg-brand-500"
-      >
+    <InstallCard data-testid="iphone-install-card" text={t('iphoneHomeScreen.cardText')} onClose={onClose} aboveWhatsApp={aboveWhatsApp}>
+      <button type="button" onClick={onHow} className={INSTALL_BUTTON}>
         {t('iphoneHomeScreen.how')}
       </button>
-    </div>
+    </InstallCard>
   );
 }
 

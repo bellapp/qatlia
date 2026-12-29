@@ -215,6 +215,7 @@ export const fr = {
     cta: 'App Android sur Google Play',
     link: 'Application Android',
     planOffer: "Retrouvez vos plans plus vite avec l'application Android.",
+    cardText: 'Installez QatliA sur votre téléphone pour l’ouvrir en un geste.',
     install: 'Installer',
   },
   iphoneHomeScreen: {
