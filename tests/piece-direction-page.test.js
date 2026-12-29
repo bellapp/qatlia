@@ -21,7 +21,7 @@ test('the buttons sit right above the plan card', () => {
   const picker = page.indexOf('<PieceDirectionPicker');
   const card = page.indexOf('<div ref={planCardRef}');
   assert.ok(picker > page.indexOf('data-testid="unplaced-alert"') && picker < card);
-  assert.match(page.slice(picker, card), /busy=\{isOptimizing \|\| !!directionRequest\}/);
+  assert.match(page.slice(picker, card), /busy=\{isOptimizing \|\| !!directionRequest \|\| !!manual\}/);
 });
 
 test('a click sets the choice, and the run starts from the next render, which holds it', () => {
@@ -30,11 +30,11 @@ test('a click sets the choice, and the run starts from the next render, which ho
   assert.match(click, /setDirectionRequest\(\{ choice, previous: direction \}\)/);
   assert.ok(!click.includes('handleRunOptimization'));
   assert.match(effect(), /directionStep\(\{ planKey, keyOf: directionKey, choice/);
-  assert.match(effect(), /handleRunOptimization\(\{ direction: directionRequest \}\)/);
+  assert.match(effect(), /handleRunOptimization\(\{ direction: directionRequest, confirmed: true \}\)/);
 });
 
 test('a direction is never charged, and stays quiet when it is not covered', () => {
-  assert.match(run(), /\.\.\.\(fromPhoto \|\| direction \? \{ onlyIfCovered: true \} : \{\}\)/);
+  assert.match(run(), /\.\.\.\(fromPhoto \|\| direction \|\| back \? \{ onlyIfCovered: true \} : \{\}\)/);
   const quiet = run().indexOf('if (direction && (res.status === 409 || res.status === 401)) return;');
   assert.ok(quiet > 0 && quiet < run().indexOf('askSignInKeepingWork('), 'before the sign-in prompt');
 });
@@ -46,16 +46,19 @@ test('a failed run puts the previous choice back', () => {
 });
 
 test('the pieces read from a photo are still to check after a change of direction', () => {
-  assert.match(run(), /setPlanFromPhoto\(fromPhoto \|\| \(!!direction && planFromPhoto\)\)/);
+  assert.match(run(), /setPlanFromPhoto\(fromPhoto \|\| \(\(!!direction \|\| back\) && planFromPhoto\)\)/);
 });
 
 test('the plan is not called outdated while its new direction is computed, and is once it is refused', () => {
   assert.match(page, /const planIsStale = !!result && planKey !== null && planKey !== inputsKey && !directionRequest;/);
-  assert.match(effect(), /handleRunOptimization\(\{ direction: directionRequest \}\)\.finally\(\(\) => setDirectionRequest\(null\)\)/);
+  assert.match(effect(), /handleRunOptimization\(\{ direction: directionRequest, confirmed: true \}\)\.finally\(\(\) => setDirectionRequest\(null\)\)/);
   assert.equal((effect().match(/setDirectionRequest\(null\)/g) || []).length, 2, 'after the run, and at once for every other step');
   // Meanwhile the plan on screen is still the previous one: nothing to compare, nothing to click.
   assert.match(page, /const optimisedPlan = direction === 'optimised' \|\| planKey !== inputsKey \? null/);
-  assert.match(page, /if \(choice === direction \|\| isOptimizing \|\| directionRequest\) return;/);
+  const click = between('const chooseDirection =', '\n  };');
+  assert.match(click, /if \(isOptimizing \|\| directionRequest\) return;/);
+  // The direction already marked: nothing, unless the plan was changed by hand (tests/manual-mode-page.test.js).
+  assert.match(click, /if \(choice === direction\) \{[^}]*return;\s*\}/);
 });
 
 test('two saves in a row are written one after the other', () => {
@@ -66,7 +69,7 @@ test('two saves in a row are written one after the other', () => {
 
 test('only a paid, current plan made here is remembered, never the free preview of a WhatsApp link', () => {
   const remember = between('const rememberPlanOnScreen =', '\n  };');
-  assert.match(remember, /if \(!result \|\| photoPreviewRef\.current \|\| restoredAt \|\| result\.halfPanel \|\| planKey !== inputsKey\) return;/);
+  assert.match(remember, /if \(!planResult \|\| planResult\.handEdited \|\| photoPreviewRef\.current \|\| restoredAt \|\| planResult\.halfPanel \|\| planKey !== inputsKey\) return;/);
   const click = between('const chooseDirection =', '\n  };');
   assert.ok(click.indexOf('rememberPlanOnScreen()') < click.indexOf('setOptions('), 'before the choice makes it another plan');
 });

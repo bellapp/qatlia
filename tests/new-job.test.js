@@ -124,7 +124,7 @@ test('a question left unanswered goes away on its own', () => {
 
 test('no new job is started while a scan or an optimization is running', () => {
   // Its answer would land on the emptied atelier.
-  assert.ok(newJobButton().includes('disabled={isOptimizing || isProcessingVision || !hasJobOnScreen}'));
+  assert.ok(newJobButton().includes('disabled={isOptimizing || isProcessingVision || !!manual || !hasJobOnScreen}'));
 });
 
 test('the button is named in the three languages', () => {

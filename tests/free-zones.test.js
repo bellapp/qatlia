@@ -45,6 +45,13 @@ test('the place the piece already has is not offered again', () => {
   assert.deepEqual(freeZones([], PANEL, 0.3, { width: 208, height: 278 }, { x: 0, y: 0 }), []);
 });
 
+test('a place a few millimetres from its own is not offered: it would lie under the piece', () => {
+  const wall = [rect(0, 0, 147.5, 278)];
+  const own = { x: 147.8, y: 0 };
+  const zones = freeZones(wall, PANEL, 0.3, { width: 60, height: 40 }, own);
+  assert.deepEqual(places(zones[0]), ['147.8,238', '148,238'], 'only at the other end of the strip');
+});
+
 test('a tap takes the nearest allowed corner of the zones under the finger', () => {
   const zones = freeZones([rect(0, 0, 100, 100)], PANEL, 0.3, { width: 60, height: 40 });
   assert.equal(zones.length, 2, 'beside the piece and under it, overlapping in the far corner');

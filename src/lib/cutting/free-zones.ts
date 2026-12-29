@@ -23,6 +23,8 @@ export interface FreeZone extends PanelRect { spots: Spot[] }
 const EPS = 1e-6;
 /** Two places this close are the same one. */
 const SAME_PLACE_CM = 0.01;
+/** Closer to where the piece lies, a place is under it: nothing to see, nothing to touch. */
+const OWN_PLACE_CM = 1;
 
 interface Box { x0: number; y0: number; x1: number; y1: number }
 
@@ -56,8 +58,8 @@ function emptyBoxes(pieces: readonly PanelRect[], area: PanelRect, kerf: number)
   return boxes;
 }
 
-const samePlace = (a: { x: number; y: number }, b: { x: number; y: number }) => (
-  Math.abs(a.x - b.x) < SAME_PLACE_CM && Math.abs(a.y - b.y) < SAME_PLACE_CM
+const samePlace = (a: { x: number; y: number }, b: { x: number; y: number }, within = SAME_PLACE_CM) => (
+  Math.abs(a.x - b.x) < within && Math.abs(a.y - b.y) < within
 );
 
 /**
@@ -90,7 +92,7 @@ export function freeZones(
     const spots: Spot[] = [];
     for (const [x, cornerX] of [[box.x0, box.x0], [Math.max(box.x0, box.x1 - width), box.x1]]) {
       for (const [y, cornerY] of [[box.y0, box.y0], [Math.max(box.y0, box.y1 - height), box.y1]]) {
-        if ((own && samePlace(own, { x, y })) || spots.some((spot) => samePlace(spot, { x, y }))) continue;
+        if ((own && samePlace(own, { x, y }, OWN_PLACE_CM)) || spots.some((spot) => samePlace(spot, { x, y }))) continue;
         if (allowed(x, y)) spots.push({ x, y, cornerX, cornerY });
       }
     }
