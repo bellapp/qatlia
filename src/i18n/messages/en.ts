@@ -480,6 +480,16 @@ export const en: Catalog = {
       handlePanel: 'Panel with J handle',
       halfPanel: 'Half panel',
     },
+    direction: {
+      label: 'Direction of the pieces',
+      optimised: 'Optimized',
+      vertical: 'Vertical',
+      horizontal: 'Horizontal',
+      same: '{choice}: {panels}, the same as Optimized',
+      more: '{choice}: {panels}, {count} more than Optimized',
+      less: '{choice}: {panels}, {count} fewer than Optimized',
+      locked: 'The wood grain already sets the direction of the pieces',
+    },
     locate: {
       barAria: 'Piece found on the plan',
       title: 'Piece {number} · {name} · {copies}',

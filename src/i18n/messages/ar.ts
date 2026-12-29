@@ -485,6 +485,16 @@ export const ar: Catalog = {
       handlePanel: 'لوحة بمقبض J',
       halfPanel: 'نص لوح',
     },
+    direction: {
+      label: 'اتجاه القطع',
+      optimised: 'محسَّن',
+      vertical: 'عمودي',
+      horizontal: 'أفقي',
+      same: '{choice}: {panels}، نفس عدد «محسَّن»',
+      more: '{choice}: {panels}، أكثر من «محسَّن» بـ {count}',
+      less: '{choice}: {panels}، أقل من «محسَّن» بـ {count}',
+      locked: 'عروق الخشب تحدد اتجاه القطع',
+    },
     locate: {
       barAria: 'القطعة اللي كتقلب عليها فالخطة',
       title: 'القطعة {number} · {name} · {copies}',

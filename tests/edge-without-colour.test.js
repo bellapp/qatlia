@@ -78,7 +78,16 @@ test('the atelier says it under the cost, with the way to count them', () => {
   assert.match(atelier, /data-testid="uncounted-edges"/);
   // A price of zero is a choice: nothing to say.
   assert.match(atelier, /edgePrice !== 0/);
-  assert.match(atelier, /placedPieces: current\.placedPieces/);
+  // Setting the price counts them at once, from the pieces of the plan.
+  assert.match(atelier, /repricedPlan\(current, /);
+  const { optimizeCutting2D } = load('src/lib/cutting/binpacking.ts');
+  const { repricedPlan } = load('src/lib/plan-direction.ts');
+  const plan = optimizeCutting2D(
+    [{ id: 'a', name: 'A', height: 100, width: 40, quantity: 1, edges: { left: true } }],
+    [{ id: 's', height: 278, width: 208, kerf: 0, margin: 0, material: 'mdf' }],
+  );
+  assert.equal(plan.costBreakdown.edgeCost, 0);
+  assert.equal(repricedPlan(plan, { edgeBandPricePerM: 8 }).costBreakdown.edgeCost, 8, '1 m at 8');
   for (const [locale, word] of [['fr', 'Mettre le prix du chant'], ['en', 'Set the edge banding price'], ['ar', 'ضع ثمن الحافة']]) {
     assert.equal(load(`src/i18n/messages/${locale}.ts`)[locale].atelier.cost.uncountedSet, word);
   }

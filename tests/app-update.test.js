@@ -148,11 +148,14 @@ test('the atelier holds the update while anything would be lost, saves included'
   const start = atelier.indexOf('const updateMustWait = () =>');
   assert.ok(start > 0);
   const hold = atelier.slice(start, atelier.indexOf('useEffect(', start));
-  for (const reason of ['isOptimizing', 'isProcessingVision', 'isDownloadingPdf', 'isSavingPreset', 'isQuotationDialogOpen', 'isAuthModalOpen', 'resumeOffer', 'resumeRequest', "nameSaveState === 'saving'", 'savesRunningRef.current > 0']) {
+  for (const reason of ['isOptimizing', 'isProcessingVision', 'isDownloadingPdf', 'isSavingPreset', 'isQuotationDialogOpen', 'isAuthModalOpen', 'resumeOffer', 'resumeRequest', 'directionRequest !== null', "nameSaveState === 'saving'", 'savesRunningRef.current > 0']) {
     assert.ok(hold.includes(reason), reason);
   }
   // A photo read but not stored yet lives in this page only.
   assert.match(hold, /keeper\.freshImage\(\) !== null && sheet\.keeper\.knownPath\(\) === null/);
   assert.match(atelier, /save: \(\) => writeAtelierDraft\(window\.sessionStorage, leaveDraftRef\.current\(\)\)/);
-  assert.match(atelier, /savesRunningRef\.current \+= 1;\s*void persistProject\(optResult, 'optimize'\)/);
+  // Counted where every plan is saved: a run, and a direction put back from memory (« Sens des pièces »).
+  const savePlan = atelier.slice(atelier.indexOf('const savePlan = '), atelier.indexOf('const handleRunOptimization = '));
+  assert.match(savePlan, /savesRunningRef\.current \+= 1;[^]*persistProject\(plan, 'optimize'\)[^]*savesRunningRef\.current -= 1;/);
+  assert.equal(atelier.match(/persistProject\([^)]*'optimize'\)/g).length, 1);
 });

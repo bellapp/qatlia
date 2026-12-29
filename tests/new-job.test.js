@@ -96,9 +96,13 @@ test('a new job is no longer the project that was on screen', () => {
 });
 
 test('a new job keeps the panel, the cut settings and the unit', () => {
+  // The direction of the pieces is one client's request, not a setting of the
+  // saw: it alone goes back to optimised (default of the 2026-12-28 spec).
+  const direction = "setOptions((prev) => optionsWithDirection(prev, 'optimised'));";
   const body = startNewJob();
+  assert.ok(body.includes(direction));
 
-  assert.doesNotMatch(body, /setSheets|setOptions|setCutMode|setDisplayUnit/);
+  assert.doesNotMatch(body.replace(direction, ''), /setSheets|setOptions|setCutMode|setDisplayUnit/);
 });
 
 test('pieces that exist only on screen are not dropped on the first click', () => {

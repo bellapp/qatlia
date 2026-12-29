@@ -414,7 +414,8 @@ test('page.tsx: the run and its key are built from stockForRun, stockLimits sent
   assert.match(src, /setPlanKey\(planInputsKey\(\{ pieces: plannedPiecesRef\.current \?\? pieces, sheets: stockRun\.sheets, options: limitOptions, cutMode \}\)\)/);
   // No key or run reads the bare `sheets` state any more.
   assert.ok(!/planInputsKey\(\{[^}]*[{,] sheets, /.test(src));
-  assert.equal(count(src, 'planInputsKey({'), 3, 'the restored plan, the screen and the run');
+  assert.match(src, /planInputsKey\(\{ pieces, sheets: stockRun\.sheets, options: optionsWithDirection\(limitOptions, choice\), cutMode \}\)/);
+  assert.equal(count(src, 'planInputsKey({'), 4, 'the restored plan, the screen, the run and the other directions');
 });
 
 test('page.tsx: save, draft and kept work carry the run stock, its flag and the rows', () => {

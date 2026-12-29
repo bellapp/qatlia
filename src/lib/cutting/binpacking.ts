@@ -12,6 +12,7 @@ import {
 import { catalogPriceIn, type AppCurrency } from '@/lib/currency';
 import { clipToProfileZone, handleHalfProfiles, handleProfileWidthOf, handleSideEdges, layoutHandleSheets, type HandleLayout, type HandleProfiles, type HandleSide } from '@/lib/cutting/handle-panel';
 import { HALF_CUTS, halfPanelPrice, halfPanelSize, isHalfCut, type HalfCut } from '@/lib/cutting/half-panel';
+import { isPieceDirection, type PieceDirection } from '@/lib/cutting/piece-direction';
 import { stockRowPrice } from '@/lib/cutting/stock-rows';
 import type { DoubtField } from '@/lib/vision/doubts';
 
@@ -252,6 +253,13 @@ export interface OptimizationOptions {
    * repeats as needed, as before.
    */
   stockLimits?: boolean;
+  /**
+   * « Sens des pièces »: the long side of every free piece runs up the panel
+   * ('vertical') or across it ('horizontal'), see `alignPieces`. Ignored on a
+   * handle panel (J), whose handles already say which way a piece lies.
+   * Absent: the engine turns pieces as it needs, as before.
+   */
+  pieceDirection?: PieceDirection;
 }
 const DEFAULT_LABOR_PRICING: LaborPricing = { mode: 'fixed', value: 0 };
 // The saw kerf and the edge margin both start at zero (user request,
@@ -492,6 +500,8 @@ export interface ExpandedPiece extends Required<Pick<Piece, 'height' | 'width' |
   grain?: 'vertical' | 'horizontal';
   /** True for a piece without a handle laid out on a handle panel (see `Piece.noHandle`). Absent otherwise. */
   noHandle?: boolean;
+  /** Set by `alignPieces`: the piece is fixed in the direction chosen, as it came or turned for it. */
+  directed?: 'kept' | 'turned';
   /** Set when a piece was never attempted for packing (e.g. no compatible stock). */
   unplacedReasonCode?: UnplacedReasonCode;
   /** Customer-safe, human-readable explanation of `unplacedReasonCode`. */
@@ -522,6 +532,11 @@ function effectivePieceGrain(p: Piece, panelGrain: 'vertical' | 'horizontal' | n
   if (p.grain === 'vertical' || p.grain === 'horizontal') return p.grain;
   if (p.grain === 'none') return null;
   return panelGrain ? 'vertical' : null;
+}
+
+/** Whether the plan may turn this piece on a plain panel: no setting and no grain fixes it. */
+export function pieceMayTurn(p: Piece, panelGrain: 'vertical' | 'horizontal' | null, globalGrain: boolean): boolean {
+  return p.rotatable !== false && !(p.grainDirection || globalGrain) && effectivePieceGrain(p, panelGrain) === null;
 }
 
 function expandPieces(
@@ -575,10 +590,7 @@ function expandPieces(
         originalHeight: p.height, originalWidth: p.width,
         // A grain-constrained piece may never rotate: its grain axis must stay
         // parallel to the sheet's grain, so orientation is fixed at expansion.
-        rotatable: !handleLocked
-          && p.rotatable !== false
-          && !(p.grainDirection || globalGrain)
-          && !grainConstrained,
+        rotatable: !handleLocked && pieceMayTurn(p, panelGrain, globalGrain),
         edges: p.edges,
         color: p.color,
         // As placed, the piece's grain runs along the panel's.
@@ -1012,7 +1024,7 @@ function packSheetWithFreeRects(
       width: placement.width,
       x: placement.x,
       y: placement.y,
-      rotated: placement.rotated,
+      rotated: placement.rotated || item.directed === 'turned',
       sheetIndex,
       material: item.material,
       color: item.color,
@@ -1179,7 +1191,7 @@ function packSheetWithSharedWidthBands(
           width: member.length,
           x: cursorX,
           y: cursorY,
-          rotated: member.rotated,
+          rotated: member.rotated || member.item.directed === 'turned',
           sheetIndex,
           material: member.item.material,
           color: member.item.color,
@@ -1433,7 +1445,7 @@ function packSheetWithFilledBands(
         width: alongWidth ? member.length : band.size,
         x: alongWidth ? runCursor : stackCursor,
         y: alongWidth ? stackCursor : runCursor,
-        rotated: member.rotated,
+        rotated: member.rotated || member.item.directed === 'turned',
         sheetIndex,
         material: member.item.material,
         color: member.item.color,
@@ -3186,6 +3198,79 @@ function limitedHandleUnplaced(item: ExpandedPiece, sheets: Sheet[], options: Op
   return probes[0].unplacedPieces[0];
 }
 
+// ─── Piece direction (« Sens des pièces », spec 2026-12-28) ────────
+//
+// The pieces are laid and fixed before the search, the way a grained piece is,
+// so every packer and every pass keeps the direction without knowing of it.
+
+/** The panels a piece of this material may be cut from. */
+type SheetsForMaterial = (material: MaterialType | null) => Sheet[];
+
+/** The free pieces with their long side in `direction`, fixed that way when a panel of theirs takes them so. A square has no direction. */
+function alignPieces(items: ExpandedPiece[], direction: PieceDirection, sheetsFor: SheetsForMaterial): ExpandedPiece[] {
+  return items.map((item) => {
+    if (!item.rotatable || item.height === item.width) return item;
+    const turned = (item.height > item.width) !== (direction === 'vertical');
+    const aligned: ExpandedPiece = {
+      ...item,
+      ...(turned ? { height: item.width, width: item.height } : {}),
+      rotatable: false,
+      directed: turned ? 'turned' : 'kept',
+    };
+    return sheetsFor(item.material).some((sheet) => fitsStockEntry(aligned, sheet)) ? aligned : item;
+  });
+}
+
+/** The piece as it was before `alignPieces`: its own measures, free to turn. */
+function withoutDirection(item: ExpandedPiece): ExpandedPiece {
+  if (!item.directed) return item;
+  const { directed, ...rest } = item;
+  return { ...rest, ...(directed === 'turned' ? { height: item.width, width: item.height } : {}), rotatable: true };
+}
+
+// How many times a plan with a direction may be made again. Pieces are left out
+// on limited stock (or one sheet) only, whose search is the slow one: by piece
+// count, like its orders (`limitedSearchBreadth`), so the whole stays within
+// the 60 s of the route on a server slower than the PC it was measured on
+// (2026-12-29, half the stock missing, two stock rows): three searches of 200
+// pieces took 37 s, two of 300 took 50 s.
+const DIRECTION_TWO_RETRIES_MAX_PIECES = 100;
+const DIRECTION_ONE_RETRY_MAX_PIECES = 200;
+export function directionRetries(pieceCount: number): 0 | 1 | 2 {
+  if (pieceCount <= DIRECTION_TWO_RETRIES_MAX_PIECES) return 2;
+  return pieceCount <= DIRECTION_ONE_RETRY_MAX_PIECES ? 1 : 0;
+}
+
+/**
+ * The plan of `items` with the direction chosen. No piece is left out because
+ * of it: when one that a panel could take finds no place, the pieces left out
+ * are freed and the plan made again, then every piece is freed (that last try
+ * alone on a big list, none on a very big one: see `directionRetries`). The
+ * plan leaving the fewest out wins, the most aligned one on a tie.
+ */
+function searchWithDirection(
+  items: ExpandedPiece[],
+  direction: PieceDirection,
+  sheetsFor: SheetsForMaterial,
+  search: (items: ExpandedPiece[]) => StrategySearchOutcome,
+): StrategySearchOutcome {
+  const aligned = alignPieces(items, direction, sheetsFor);
+  let best = search(aligned);
+  const leavesPlaceablePiece = () => best.plan.unplacedPieces.some((piece) => (
+    sheetsFor(piece.material).some((sheet) => fitsStockEntry(withoutDirection(piece), sheet))
+  ));
+  const tryWith = (pieces: ExpandedPiece[]) => {
+    const next = search(pieces);
+    if (next.plan.unplacedPieces.length < best.plan.unplacedPieces.length) best = next;
+  };
+
+  const retries = directionRetries(items.length);
+  const left = new Set(best.plan.unplacedPieces.filter((piece) => piece.directed).map((piece) => piece.id));
+  if (retries > 1 && left.size > 0) tryWith(aligned.map((piece) => (left.has(piece.id) ? withoutDirection(piece) : piece)));
+  if (retries > 0 && leavesPlaceablePiece()) tryWith(items);
+  return { ...best, plan: { ...best.plan, unplacedPieces: best.plan.unplacedPieces.map(withoutDirection) } };
+}
+
 // ─── Main 2D Optimizer (multi-sheet) ──────────────────────────────
 export function optimizeCutting2D(
   pieces: Piece[], sheets: Sheet[], options: Partial<OptimizationOptions> = {}
@@ -3193,22 +3278,27 @@ export function optimizeCutting2D(
   const mergedOptions: OptimizationOptions = { ...OPTIONS_DEFAULTS, ...options };
   const defaultMat: MaterialType = mergedOptions.defaultMaterial || 'mdf';
   // With materials kept apart, a piece only meets the panels of its material.
-  const panelGrainFor = (material: MaterialType) => panelGrainOf(
-    mergedOptions.considerMaterial ? sheets.filter((s) => (s.material || defaultMat) === material) : sheets,
+  const sheetsFor: SheetsForMaterial = (material) => (
+    mergedOptions.considerMaterial ? sheets.filter((s) => (s.material || defaultMat) === (material || defaultMat)) : sheets
   );
+  const panelGrainFor = (material: MaterialType) => panelGrainOf(sheetsFor(material));
   const handleSheet = sheets.find((s) => s.hasHandleProfile);
   const allExpanded = expandPieces(pieces, defaultMat, mergedOptions.grainDirection, panelGrainFor, handleSheet);
 
   // Limited stock: the rows are priced from the main panel by area; on a
   // handle panel (J) every entry is a J panel.
   const limitedStock = mergedOptions.stockLimits === true;
-  const { plan: searchedPlan, candidatesEvaluated } = limitedStock
-    ? runLimitedStockPlan(allExpanded, withStockRowPrices(sheets, mergedOptions.currency), mergedOptions, defaultMat, !!handleSheet)
+  const search = (items: ExpandedPiece[]): StrategySearchOutcome => limitedStock
+    ? runLimitedStockPlan(items, withStockRowPrices(sheets, mergedOptions.currency), mergedOptions, defaultMat, !!handleSheet)
     : handleSheet
-      ? { plan: runHandlePanelWithMaterials(allExpanded, handleSheet, mergedOptions, defaultMat), candidatesEvaluated: 1 }
+      ? { plan: runHandlePanelWithMaterials(items, handleSheet, mergedOptions, defaultMat), candidatesEvaluated: 1 }
       : mergedOptions.considerMaterial
-        ? runMaterialGroupedSearch(allExpanded, sheets, mergedOptions, defaultMat)
-        : runStrategySearch(allExpanded, sheets, mergedOptions, defaultMat);
+        ? runMaterialGroupedSearch(items, sheets, mergedOptions, defaultMat)
+        : runStrategySearch(items, sheets, mergedOptions, defaultMat);
+  const direction = mergedOptions.pieceDirection;
+  const { plan: searchedPlan, candidatesEvaluated } = isPieceDirection(direction) && !handleSheet
+    ? searchWithDirection(allExpanded, direction, sheetsFor, search)
+    : search(allExpanded);
   // One stock entry, plain or J: the last sheet may be a half panel. Not with
   // limited stock, where a half is a row of the list.
   const halfCut = mergedOptions.halfLastPanel;
