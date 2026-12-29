@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Share, X } from 'lucide-react';
+import { INSTALL_COLORS } from '@/components/InstallCard';
 import { useLocale } from '@/components/LocaleProvider';
 import { IphoneInstallGuide, browserStorage, useHomeScreenOffer } from '@/components/IphoneInstall';
 import { closeHomeScreenOffer, readHomeScreenClosed } from '@/lib/iphone-home-screen';
@@ -20,7 +21,7 @@ export function IphoneHomeScreenBannerView({ onClose, onHow }: { onClose: () => 
         <button
           type="button"
           onClick={onHow}
-          className="mt-2 min-h-11 px-4 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-sm font-black transition-colors"
+          className={`mt-2 min-h-11 px-4 rounded-lg text-sm font-black ${INSTALL_COLORS}`}
         >
           {t('iphoneHomeScreen.how')}
         </button>
