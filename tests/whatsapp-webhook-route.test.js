@@ -112,6 +112,8 @@ function resetState() {
     // Taps on 📄 (sendPlanPdf): the real one is tested in whatsapp-plan-pdf.test.js.
     pdfCalls: [],
     commaCalls: [],
+    // A message that is no tap: not an answer about a size unless a test says.
+    commaAnswer: 'none',
     // A voice note under « write the right size » (handleCommaVoice): not one unless a test says.
     commaVoice: 'none',
     commaVoiceCalls: [],
@@ -144,8 +146,9 @@ stubModule('@/lib/whatsapp/comma-question', {
   commaHold: (input) => Object.assign(async () => true, { input }),
   handleCommaAnswer: async (input) => {
     state.commaCalls.push(input);
-    return (input.text ?? '').startsWith('comma:') ? 'handled' : 'none';
+    return (input.text ?? '').startsWith('comma:') ? 'handled' : state.commaAnswer;
   },
+  commaRemind: (input) => Object.assign(async () => true, { input }),
   handleCommaVoice: async (input) => {
     state.commaVoiceCalls.push(input);
     return state.commaVoice;
@@ -278,6 +281,10 @@ stubModule('@/lib/whatsapp/send', {
   },
   sendButtons: async (config, to, body, buttons) => {
     state.sent.push({ to, body, config, buttons });
+    return state.sendResult(state.sent.length);
+  },
+  sendList: async (config, to, body, _label, list) => {
+    state.sent.push({ to, body, config, list });
     return state.sendResult(state.sent.length);
   },
   sendImage: async (config, to, link, caption) => {
@@ -3624,6 +3631,34 @@ test('any other voice note of an account is heard as before', async () => {
   assert.equal(state.commaVoiceCalls.length, 1);
   assert.equal(state.voiceCalls.length, 1);
   assert.equal(state.assistantCalls.length, 1);
+  // What was said may answer the question about the sizes: asked first, marked as said.
+  assert.deepEqual(state.commaCalls.map((c) => [c.waId, c.text, c.spoken]), [[WA_ID, 'شحال من لوحة خاصني؟', true]]);
+});
+
+// جواد العماري, 29/12/2026 09:38: a voice note under the question about the sizes.
+test('a voice note that answers the question about the sizes is not given to the assistant', async () => {
+  accountState();
+  state.commaAnswer = 'handled';
+  state.voiceResult = () => ({ status: 'heard', text: 'اه صحيحين' });
+  await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
+    await POST(signedPost(messagesPayload([voiceMessage('wamid.cv3', WA_ID)])));
+  });
+  assert.equal(state.commaCalls.length, 1);
+  assert.equal(state.assistantCalls.length, 0);
+});
+
+test('the sizes to choose from: buttons up to three, a list above', async () => {
+  accountState();
+  await withEnv({ ...CONFIGURED, WHATSAPP_BOT_MODEL: 'test/model' }, async () => {
+    await POST(signedPost(messagesPayload([textMessage('wamid.cq11', WA_ID, 'سلام')])));
+    const rows = (n) => Array.from({ length: n }, (_, i) => ({ id: `comma:${PDF_READ_ID}:line:${i}h`, title: `19${i} × 40` }));
+    const { askChoice } = state.commaCalls[0];
+    assert.equal(await askChoice('شكون الغالطة؟', rows(3), 'comma_edit'), true);
+    assert.deepEqual(state.sent.at(-1).buttons, rows(3));
+    assert.equal(await askChoice('شكون الغالطة؟', rows(5), 'comma_edit'), true);
+    assert.deepEqual(state.sent.at(-1).list, rows(5));
+    assert.equal(state.outbound.at(-1).kind, 'comma_edit');
+  });
 });
 
 test('outside account mode a pdf: text is not taken as a tap', async () => {

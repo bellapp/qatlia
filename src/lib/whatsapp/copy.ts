@@ -249,6 +249,28 @@ export const COMMA_COPY = {
     ar: `كتب ليا غير القياس الصحيح، مثلا: ${isolated('ar', '19,5')}`,
     fr: 'Écrivez-moi seulement la bonne mesure, par exemple : 19,5',
   },
+  /**
+   * « One is wrong », of several (Hermano Madira, 29/12/2026: of five, and he
+   * sent the photo again): which one, with commaChoices.
+   */
+  which: {
+    ar: 'أشمن قياس غالط؟ ختارو من هنا 👇',
+    fr: 'Laquelle est fausse ? Choisissez-la ici 👇',
+  },
+  /** The button that opens the list of the sizes, above WhatsApp's three buttons (20 characters at most). */
+  listButton: { ar: 'شوف القياسات', fr: 'Voir les mesures' },
+  /** The wrong one chosen: its line, and its right size, with editOneButtons. */
+  editOne(lang: Lang, line: { height: number; width: number }, read: number): string {
+    const [row, wrong, tenth] = [`${sizeText(line.height)} × ${sizeText(line.width)}`, sizeText(read), sizeText(read / 10)].map((text) => isolated(lang, text));
+    return lang === 'ar'
+      ? `السطر ${row}:\nشنو القياس الصحيح بلاصة ${wrong}؟\nإلا كان ${tenth} كليكي عليه، وإلا كتب ليا القياس.`
+      : `Ligne ${row} :\nquelle est la bonne mesure à la place de ${wrong} ?\nSi c'est ${tenth}, appuyez dessus, sinon écrivez-la.`;
+  },
+  /** The same photo sent again while its plan waits for the answer: before the question, asked again. */
+  sameSheet: {
+    ar: 'هادي نفس الورقة اللي قريت 👍 بقا ليا غير الجواب ديالك:',
+    fr: "C'est la feuille que j'ai déjà lue 👍 Il me manque seulement votre réponse :",
+  },
   /** A voice note in answer to it: the size in writing, never guessed from what was said. */
   editVoice: {
     ar: `ما قدرتش ناخد القياس من الأوديو 🙏 كتبو ليا بالأرقام، مثلا: ${isolated('ar', '19,5')}`,
@@ -290,14 +312,64 @@ export function commaButtons(lang: Lang, readId: string, values: readonly number
   ];
 }
 
-const COMMA_TAP = /^comma:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(ok|edit|(\d{3,4})>(\d{2,3}(?:\.\d)?))$/i;
+/** A size of the sheet: its line and which side. It stays the same one once corrected, unlike its value. */
+export interface SizeSpot {
+  line: number;
+  field: 'height' | 'width';
+}
+
+export const spotText = ({ line, field }: SizeSpot): string => `${line}${field === 'height' ? 'h' : 'w'}`;
+const toSpot = (line: string, side: string): SizeSpot => ({ line: Number(line), field: side.toLowerCase() === 'h' ? 'height' : 'width' });
+
+export function parseSpot(text: string | undefined): SizeSpot | null {
+  const spot = /^(\d{1,3})([hw])$/.exec(text ?? '');
+  return spot ? toSpot(spot[1], spot[2]) : null;
+}
+
+/** WhatsApp takes ten rows in a list. */
+const COMMA_CHOICES_MAX = 10;
+
+/**
+ * « Which one is wrong? »: each doubtful size by its line, as in the question.
+ * No two titles alike (WhatsApp refuses them): a doubtful size is on the sheet
+ * once (doubts.ts), and a line with its two sizes in doubt names the size first.
+ */
+export function commaChoices(
+  lang: Lang,
+  readId: string,
+  pieces: readonly { height: number; width: number }[],
+  doubts: readonly SizeSpot[],
+): MenuButton[] {
+  return doubts.slice(0, COMMA_CHOICES_MAX).map((spot) => {
+    const piece = pieces[spot.line];
+    const row = `${sizeText(piece.height)} × ${sizeText(piece.width)}`;
+    const both = doubts.filter((other) => other.line === spot.line).length > 1;
+    const size = sizeText(piece[spot.field]);
+    const text = both ? `${size} (${row})` : row;
+    const title = [isolated(lang, text), text].find((option) => option.length <= MENU_BUTTON_TITLE_MAX) ?? size;
+    return { id: `comma:${readId}:line:${spotText(spot)}`, title };
+  });
+}
+
+/** Under « its right size? »: the size with its comma, in one tap. */
+export function editOneButtons(readId: string, spot: SizeSpot, read: number): MenuButton[] {
+  return [{ id: `comma:${readId}:line:${spotText(spot)}>${read / 10}`, title: sizeText(read / 10) }];
+}
+
+const COMMA_TAP =
+  /^comma:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(ok|edit|(\d{3,4})>(\d{2,3}(?:\.\d)?)|line:(\d{1,3})([hw])(?:>(\d{1,3}(?:\.\d{1,2})?))?)$/i;
+
+/** `line`: the wrong size chosen, `to` its right one when it was tapped too. */
+export type CommaTap = 'ok' | 'edit' | { from: number; to: number } | (SizeSpot & { to: number | null });
 
 /** The answer a tap gives (it comes back as the button's id), or null for any other text. */
-export function parseCommaTap(text: string | null): { readId: string; answer: 'ok' | 'edit' | { from: number; to: number } } | null {
+export function parseCommaTap(text: string | null): { readId: string; answer: CommaTap } | null {
   const tap = COMMA_TAP.exec((text ?? '').trim());
   if (!tap) return null;
   const answer = tap[2].toLowerCase();
-  return { readId: tap[1], answer: answer === 'ok' || answer === 'edit' ? answer : { from: Number(tap[3]), to: Number(tap[4]) } };
+  if (answer === 'ok' || answer === 'edit') return { readId: tap[1], answer };
+  if (tap[5] !== undefined) return { readId: tap[1], answer: { ...toSpot(tap[5], tap[6]), to: tap[7] === undefined ? null : Number(tap[7]) } };
+  return { readId: tap[1], answer: { from: Number(tap[3]), to: Number(tap[4]) } };
 }
 
 /** Words around the ask that change nothing (« بغيت pdf عافاك », « le pdf svp »). */

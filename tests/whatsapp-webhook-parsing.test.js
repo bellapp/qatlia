@@ -283,7 +283,8 @@ test('parseWebhook reads a template quick-reply tap from its payload, else its t
 
 test('parseWebhook keeps other interactive replies and malformed taps as other, without text', () => {
   for (const message of [
-    { type: 'interactive', interactive: { type: 'list_reply', list_reply: { id: 'x', title: 'X' } } },
+    { type: 'interactive', interactive: { type: 'product', product: { retailer_id: 'x', title: 'X' } } },
+    { type: 'interactive', interactive: { type: 'list_reply' } },
     { type: 'interactive', interactive: { type: 'button_reply' } },
     { type: 'interactive', interactive: 'garbage' },
     { type: 'button', button: 42 },

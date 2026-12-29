@@ -200,6 +200,11 @@ export async function planAndAnswer<Failed>(input: {
    * will be sent with the answer, or without it a little later.
    */
   hold?: (plan: HeldPlan) => Promise<boolean>;
+  /**
+   * The same photo sent again: whether its plan still waits for that answer,
+   * asked again then (comma-question.ts commaRemind). Nothing else is sent.
+   */
+  remind?: (plan: HeldPlan) => Promise<boolean>;
 }): Promise<Failed | 'handled'> {
   const { db, readId, read, lang, now, deliver, deliverImage, fail } = input;
   const account = input.account && input.waId ? input.account : null;
@@ -233,6 +238,10 @@ export async function planAndAnswer<Failed>(input: {
       const same = await sameSheetAgain(db, input.waId, now, pieces);
       if (same) {
         await failPhotoRead(db, readId, { reason: 'same sheet', ms: 0, details: { sameSheet: same.code } });
+        if (input.remind && (await input.remind({ readId: same.id, code: same.code, pieces: same.pieces }))) {
+          console.log('[whatsapp] same sheet, its plan waits for an answer about its sizes');
+          return 'handled';
+        }
         if (now.getTime() - same.createdAt.getTime() < SAME_SHEET_QUIET_MS && (await planWentOut(db, input.waId, same.createdAt))) {
           console.log('[whatsapp] same sheet as the plan just sent: not sent again');
           return 'handled';

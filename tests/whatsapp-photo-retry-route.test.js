@@ -33,6 +33,7 @@ stubModule('@/lib/whatsapp/photo', {
 });
 stubModule('@/lib/whatsapp/comma-question', {
   commaHold: (input) => Object.assign(async () => true, { input }),
+  commaRemind: (input) => Object.assign(async () => true, { input }),
   sendUnansweredPlan: async (input) => {
     state.unanswered.push(input);
     return 'sent';
@@ -252,6 +253,9 @@ test('a photo read here, again or after its turn, asks about its doubtful sizes 
       const { ask, startWait } = state.photoCalls[0].hold.input;
       await ask('؟', []);
       assert.equal(state.delivered[0].kind, 'comma_question');
+      // The same photo sent again while its plan waits: the question again.
+      await state.photoCalls[0].remind.input.askChoice('؟', [], 'comma_edit');
+      assert.equal(state.delivered[1].kind, 'comma_edit');
       const posted = [];
       const original = globalThis.fetch;
       globalThis.fetch = async (url, init) => {

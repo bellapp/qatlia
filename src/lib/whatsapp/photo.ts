@@ -329,6 +329,8 @@ export async function handlePhoto(input: {
   offerLogin?: (text: string, buttons: readonly MenuButton[]) => Promise<boolean>;
   /** Asks about a size that may have lost its comma before an account's plan goes out (comma-question.ts). */
   hold?: (plan: HeldPlan) => Promise<boolean>;
+  /** Asks again when this photo, come at this time, is the sheet whose plan waits for the answer (comma-question.ts). */
+  remind?: (plan: HeldPlan, photoAt: Date) => Promise<boolean>;
 }): Promise<PhotoOutcome> {
   const { db, config, event, lang, now, deliver, deliverImage } = input;
   const retry = input.retry === true;
@@ -622,6 +624,7 @@ export async function handlePhoto(input: {
   if (typed) read = { ...read, sheet: typed };
 
   const account = reservation.account;
+  const { remind } = input;
   const outcome = await planAndAnswer({
     db,
     readId,
@@ -635,6 +638,7 @@ export async function handlePhoto(input: {
     ...(account && sheetPhoto ? { photo: sheetPhoto } : {}),
     ...(input.offerLogin ? { offerLogin: input.offerLogin } : {}),
     ...(input.hold ? { hold: input.hold } : {}),
+    ...(remind ? { remind: (plan: HeldPlan) => remind(plan, input.photosSince ?? now) } : {}),
   });
   if (!failed) await sayOthersWaiting(db, event.waId, lang, now, input.photosSince ?? now, deliver);
   return outcome;
