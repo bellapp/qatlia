@@ -2188,7 +2188,7 @@ const commitPanelName = () => {
         <div className="absolute inset-0 -z-10 bg-gradient-to-b from-brand-500/[0.04] to-transparent pointer-events-none" />
         {/* No overflow clipping on this row: the account menu's dropdown is
             absolutely positioned under its chip and must escape the header. */}
-        <div className="max-w-7xl mx-auto flex min-w-0 items-center justify-between px-4 sm:px-8 h-16">
+        <div className="max-w-7xl mx-auto flex min-w-0 items-center justify-between gap-3 px-4 sm:px-8 h-16">
           <div className="flex shrink-0 items-center gap-3">
             <div className="text-brand-400">
               <QatlIALogo size="md" />
@@ -2211,7 +2211,7 @@ const commitPanelName = () => {
                 scroll » instead of sitting flush against « Connexion »; the
                 end padding lets the last button scroll clear of the fade.
                 Language and Guide go compact and lead (tests/atelier-header-phone.test.js). */}
-            <div className="flex min-w-0 items-center gap-2 overflow-x-auto overscroll-x-contain max-sm:pe-5 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-20px),transparent)] max-sm:rtl:[mask-image:linear-gradient(to_left,#000_calc(100%-20px),transparent)]">
+            <div className="flex min-w-0 items-center gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-sm:pe-5 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-20px),transparent)] max-sm:rtl:[mask-image:linear-gradient(to_left,#000_calc(100%-20px),transparent)]">
               {/* Mode Toggle: 2D / 1D — the two labels are domain notation, not
                   prose, so the pair keeps its LTR order in every locale; only the
                   tooltip that explains them is translated. Last on a phone. */}
@@ -2300,7 +2300,9 @@ const commitPanelName = () => {
                 <ClipboardList className="w-4 h-4 text-brand-500 dark:text-brand-400" />
               </span>
               {/* The job name is saved as the project's name in history, so it
-                  reads as a labelled field rather than a title nobody edits. */}
+                  reads as a labelled field rather than a title nobody edits.
+                  On a phone the badge and the button take the line under it
+                  (`max-sm:w-full`) instead of squashing it. */}
               <div className="min-w-0 flex-1 sm:flex-none">
                 <label htmlFor="project-name-input" className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {t('atelier.project.nameLabel')}
@@ -2334,7 +2336,7 @@ const commitPanelName = () => {
                   })}
                 </p>
               </div>
-              <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+              <div className="ms-auto flex flex-wrap items-center justify-end gap-2 max-sm:w-full">
                 {result && !restoredAt && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
                     <CheckCircle2 className="w-3 h-3" /> {t('atelier.project.optimized')}

@@ -120,3 +120,28 @@ test('locked: the two directions are off and it says why; busy: all three are of
   assert.match(text(locked), /Le ramage fixe déjà le sens des pièces/);
   assert.ok(buttons(render({ busy: true })).every((b) => b.includes('disabled=""')));
 });
+
+// Owner, 2026-12-29, on a phone: the small outline beside the word was not
+// understood. Each button now draws a panel with its pieces cut in it.
+test('each button draws a panel whose pieces show the direction', () => {
+  for (const locale of ['fr', 'ar']) {
+    const drawings = render({}, locale).match(/<svg[\s\S]*?<\/svg>/g) || [];
+    assert.equal(drawings.length, 3);
+    const [optimised, vertical, horizontal] = drawings.map((svg) => [...svg.matchAll(/<rect data-piece[^>]*>/g)].map(([rect]) => {
+      const size = (name) => Number(rect.match(new RegExp(` ${name}="([\\d.]+)"`))[1]);
+      return size('height') > size('width') ? 'up' : 'across';
+    }));
+    assert.ok(vertical.length >= 3 && vertical.every((way) => way === 'up'), locale);
+    assert.ok(horizontal.length >= 3 && horizontal.every((way) => way === 'across'), locale);
+    assert.ok(optimised.includes('up') && optimised.includes('across'), `${locale}: both ways`);
+  }
+});
+
+test('the buttons have a title on screen that names the group', () => {
+  for (const [locale, title] of Object.entries({ fr: 'Sens des pièces', en: 'Direction of the pieces', ar: 'اتجاه القطع' })) {
+    const html = render({}, locale);
+    assert.ok(text(html).includes(title), locale);
+    const id = html.match(/role="group" aria-labelledby="([^"]+)"/);
+    assert.ok(id && html.includes(`id="${id[1]}"`), 'the title names the group');
+  }
+});

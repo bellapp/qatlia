@@ -66,3 +66,22 @@ test('the Guide button shows its icon only on a phone', () => {
   const tour = read('src/components/OnboardingTour.tsx');
   assert.match(tour, /<span className="max-sm:sr-only">\{t\('tour\.button'\)\}<\/span>/);
 });
+
+// Owner's phone, 2026-12-29: a grey scrollbar showed under the toolbar, whose
+// flag touched the QatliA name.
+test('the toolbar shows no scrollbar and keeps clear of the name', () => {
+  const classes = classesOf(header.match(/<div className="[^"]*overflow-x-auto[^"]*">/)[0]);
+  assert.ok(classes.includes('[scrollbar-width:none]'));
+  assert.ok(classes.includes('[&::-webkit-scrollbar]:hidden'));
+  const row = header.match(/<div className="[^"]*justify-between[^"]*">/);
+  assert.ok(classesOf(row[0]).includes('gap-3'));
+});
+
+// Same phone: with « Optimisation réussie » shown, the badge and the button took
+// the whole line and squashed the job name to one word per line.
+test('on a phone the job name keeps its own line, the badge and button go under it', () => {
+  const strip = atelier.slice(atelier.indexOf('{/* Project strip'), atelier.indexOf('id="plan-top"'));
+  const block = (pattern) => (strip.match(pattern) || assert.fail(`${pattern} found`))[1].split(/\s+/);
+  assert.ok(block(/<div className="([^"]*)">\s*<label htmlFor="project-name-input"/).includes('flex-1'));
+  assert.ok(block(/<div className="([^"]*)">\s*\{result && !restoredAt/).includes('max-sm:w-full'));
+});
