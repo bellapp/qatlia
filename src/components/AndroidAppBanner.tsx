@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Smartphone, X } from 'lucide-react';
+import { INSTALL_COLORS } from '@/components/InstallCard';
 import { useLocale } from '@/components/LocaleProvider';
 import { closeOffer, readOfferClosed, shouldOfferAndroidApp } from '@/lib/android-app-offer';
 import { isStoreAppDocument, storeAppUrl } from '@/lib/store-app';
@@ -24,7 +25,7 @@ export function AndroidAppBannerView({ onClose }: { onClose: () => void }) {
         target="_blank"
         rel="noopener noreferrer"
         onClick={onClose}
-        className="shrink-0 px-3 sm:px-4 py-2 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-xs font-black transition-colors"
+        className={`shrink-0 px-3 sm:px-4 py-2 rounded-lg text-xs font-black ${INSTALL_COLORS}`}
       >
         {t('androidApp.install')}
       </a>

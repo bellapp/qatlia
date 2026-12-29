@@ -133,11 +133,19 @@ test('the home card is on the home pages only, and absent from the server page',
 });
 
 // Orange is the page's main action (owner, 28/12/2026: « beaucoup d'orange pour les boutons »).
-test('neither install card has an orange button', () => {
-  for (const [file, name] of [[CARD, 'AndroidInstallCardView'], ['src/components/IphoneInstall.tsx', 'IphoneInstallCardView']]) {
+test('no install card or banner has an orange button', () => {
+  for (const [file, name] of [
+    [CARD, 'AndroidInstallCardView'],
+    ['src/components/IphoneInstall.tsx', 'IphoneInstallCardView'],
+    ['src/components/AndroidAppBanner.tsx', 'AndroidAppBannerView'],
+    ['src/components/IphoneHomeScreenBanner.tsx', 'IphoneHomeScreenBannerView'],
+  ]) {
     const html = renderComponent(file, name, { onClose() {}, onHow() {}, onInstall() {} });
-    assert.doesNotMatch(html, /bg-brand-/, name);
-    assert.match(html, /bg-slate-900[^"]*dark:bg-white/, name);
+    // The banners keep their pale orange background: only the controls are looked at.
+    const controls = html.match(/<(?:a|button)\b[^>]*>/g) ?? [];
+    assert.ok(controls.length >= 2, name);
+    for (const control of controls) assert.doesNotMatch(control, /bg-brand-/, name);
+    assert.ok(controls.some((control) => /bg-slate-900[^"]*dark:bg-white/.test(control)), name);
   }
 });
 

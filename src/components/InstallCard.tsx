@@ -5,8 +5,10 @@ import { X } from 'lucide-react';
 import { useLocale } from '@/components/LocaleProvider';
 
 /** Not orange: that colour is the page's own main action (owner, 28/12/2026). */
-export const INSTALL_BUTTON =
-  'mt-3 flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-4 text-sm font-bold text-white transition-colors hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200';
+export const INSTALL_COLORS =
+  'bg-slate-900 text-white transition-colors hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200';
+
+export const INSTALL_BUTTON = `mt-3 flex min-h-11 w-full items-center justify-center rounded-xl px-4 text-sm font-bold ${INSTALL_COLORS}`;
 
 /** The floating card that offers QatliA on a phone: the same on Android and on an iPhone, but for its button. */
 export function InstallCard({ text, onClose, aboveWhatsApp = false, children, ...data }: {
