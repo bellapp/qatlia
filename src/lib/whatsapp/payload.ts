@@ -80,7 +80,11 @@ const messageSchema = z.object({
     .catch(undefined),
   audio: z.object({ id: z.string() }).partial().optional().catch(undefined),
   interactive: z
-    .object({ type: z.string(), button_reply: z.object({ id: z.string() }).partial() })
+    .object({
+      type: z.string(),
+      button_reply: z.object({ id: z.string() }).partial(),
+      list_reply: z.object({ id: z.string() }).partial(),
+    })
     .partial()
     .optional()
     .catch(undefined),
@@ -119,12 +123,16 @@ const envelopeSchema = z.object({
 
 /**
  * A tap on a reply button, as the text it stands for: the button id (the bot's
- * own buttons use the menu digit as id). Meta sends `interactive.button_reply`;
- * a reply to a message delivered as a template comes as `button.payload`.
+ * own buttons use the menu digit as id). Meta sends `interactive.button_reply`,
+ * and `interactive.list_reply` for a row chosen in a list; a reply to a message
+ * delivered as a template comes as `button.payload`.
  */
 function buttonText(message: z.infer<typeof messageSchema>): string | null {
   if (message.type === 'interactive' && message.interactive?.type === 'button_reply') {
     return message.interactive.button_reply?.id || null;
+  }
+  if (message.type === 'interactive' && message.interactive?.type === 'list_reply') {
+    return message.interactive.list_reply?.id || null;
   }
   if (message.type === 'button') return message.button?.payload || message.button?.text || null;
   return null;

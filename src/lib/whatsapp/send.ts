@@ -58,6 +58,7 @@ export interface PlanDocument {
 
 type Message =
   | { body: string; buttons?: readonly MenuButton[] }
+  | { body: string; list: { label: string; rows: readonly MenuButton[] } }
   | { image: { link: string; caption: string } }
   | { document: PlanDocument }
   | { card: PlanCard }
@@ -126,6 +127,18 @@ function content(message: Message, previewKey: 'preview_url' | 'previewUrl'): Re
         type: 'cta_url',
         body: { text: message.body },
         action: { name: 'cta_url', parameters: { display_text: message.link.text, url: message.link.url } },
+      },
+    };
+  }
+  // The same shape at Meta and at YCloud (their docs, 29/12/2026).
+  if ('list' in message) {
+    const { label, rows } = message.list;
+    return {
+      type: 'interactive',
+      interactive: {
+        type: 'list',
+        body: { text: message.body },
+        action: { button: label, sections: [{ title: label, rows: rows.map(({ id, title }) => ({ id, title })) }] },
       },
     };
   }
@@ -287,6 +300,21 @@ export async function sendButtons(
   fetchImpl: typeof fetch = fetch,
 ): Promise<string | null> {
   return send(config, to, { body, buttons }, fetchImpl);
+}
+
+/**
+ * Sends `body` with one button (`label`, up to 20 characters) that opens a list
+ * of up to 10 rows (titles up to 24). Returns the message id, or `null` on any failure.
+ */
+export async function sendList(
+  config: WhatsAppConfig,
+  to: string,
+  body: string,
+  label: string,
+  rows: readonly MenuButton[],
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+  return send(config, to, { body, list: { label, rows } }, fetchImpl);
 }
 
 /**

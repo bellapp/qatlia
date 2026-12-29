@@ -9,7 +9,7 @@ import type { MenuButton } from '@/lib/whatsapp/copy';
 import type { PhotoMessageKind } from '@/lib/whatsapp/plan-answer';
 import { pictureCheckMs, planCodeFromImageUrl } from '@/lib/whatsapp/plan-image';
 import { storePlanPicture } from '@/lib/whatsapp/plan-picture-store';
-import { sendButtons, sendPlanCard, sendText, type PlanCard } from '@/lib/whatsapp/send';
+import { sendButtons, sendList, sendPlanCard, sendText, type PlanCard } from '@/lib/whatsapp/send';
 import { PANEL_NOTED_KIND, SEND_FAILED_KIND, recordOutbound } from '@/lib/whatsapp/store';
 
 /** A message carrying the advisor's number (redirect mode). */
@@ -47,7 +47,8 @@ export function describeError(error: unknown): string {
 /**
  * Sends one text (with reply buttons when given) and logs it. Returns false when the send failed;
  * the failure is then logged as a `send_failed` row, so a prospect left without an answer shows up
- * in the database (the platform logs are kept only for minutes).
+ * in the database (the platform logs are kept only for minutes). `listLabel`: the choices go in a
+ * list opened by a button with this label when there are more than WhatsApp's three buttons.
  */
 export async function deliver(
   db: SupabaseClient,
@@ -56,8 +57,13 @@ export async function deliver(
   body: string,
   kind: DeliverKind,
   buttons?: readonly MenuButton[],
+  listLabel?: string,
 ): Promise<boolean> {
-  const wamid = buttons ? await sendButtons(config, waId, body, buttons) : await sendText(config, waId, body);
+  const wamid = !buttons
+    ? await sendText(config, waId, body)
+    : listLabel && buttons.length > 3
+      ? await sendList(config, waId, body, listLabel, buttons)
+      : await sendButtons(config, waId, body, buttons);
   if (wamid === null) {
     try {
       await recordOutbound(db, { waId, wamid: null, direction: 'bot', kind: SEND_FAILED_KIND, body });

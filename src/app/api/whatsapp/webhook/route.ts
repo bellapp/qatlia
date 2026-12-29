@@ -24,6 +24,7 @@ import {
   isBilingualGreeting,
   LOGIN_BUTTON_ID,
   accountMenu,
+  COMMA_COPY,
   isPdfRequest,
   panelNoted,
   pdfTapReadId,
@@ -31,7 +32,7 @@ import {
   type MenuButton,
 } from '@/lib/whatsapp/copy';
 import { isLoginRequest, sendLoginLink } from '@/lib/whatsapp/login-link';
-import { commaHold, handleCommaAnswer, handleCommaVoice } from '@/lib/whatsapp/comma-question';
+import { commaHold, commaRemind, handleCommaAnswer, handleCommaVoice } from '@/lib/whatsapp/comma-question';
 import { sendPlanPdf } from '@/lib/whatsapp/plan-pdf';
 import { answerLinkConfirmation, askLinkConfirmation, parseLinkRequest } from '@/lib/whatsapp/link-account';
 import {
@@ -228,6 +229,12 @@ async function handleEcho(db: SupabaseClient, config: WhatsAppConfig, event: Ech
   }
 }
 
+/** Sends the doubtful sizes to choose from (comma-question.ts): buttons, or a list above three. */
+const sizeChoice =
+  (db: SupabaseClient, config: WhatsAppConfig, waId: string, lang: Lang) =>
+  (text: string, buttons: readonly MenuButton[], kind: 'comma_question' | 'comma_edit'): Promise<boolean> =>
+    deliver(db, config, waId, text, kind, buttons, COMMA_COPY.listButton[lang]);
+
 /**
  * A photo: read as a cut list when the reading can (src/lib/whatsapp/photo.ts),
  * otherwise today's hint pointing to the atelier, once per cooldown window.
@@ -299,6 +306,8 @@ async function handlePhotoMessage(
             startWait: (plan) =>
               startPhotoRetry(origin, config.appSecret, { waId, wamid: event.wamid, mediaId, lang, at: Date.now(), held: plan }),
           }),
+          // The same photo again while that plan waits: said, and asked again.
+          remind: commaRemind({ db, waId, lang, askChoice: sizeChoice(db, config, waId, lang) }),
         }
       : {}),
   });
@@ -468,6 +477,7 @@ async function handleInbound(
       deliver: (text, kind) => deliver(db, config, waId, text, kind),
       deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
       offerLogin: planOfferFor(db, config, waId, lang),
+      askChoice: sizeChoice(db, config, waId, lang),
     });
     if (answered === 'handled') return;
   }
@@ -662,6 +672,23 @@ async function handleVoiceMessage(
     } catch (error) {
       console.error('[whatsapp] voice: could not store the language', describeError(error));
     }
+  }
+  // « They are right », said under the question about the sizes (comma-question.ts):
+  // the plan waits for it. A size said is asked again in writing.
+  if (accounts) {
+    const answered = await handleCommaAnswer({
+      db,
+      waId,
+      lang,
+      text: heard.text,
+      spoken: true,
+      now,
+      deliver: (text, kind) => deliver(db, config, waId, text, kind),
+      deliverImage: (link, _caption, kind, card) => deliverPicture(db, config, waId, link, kind, now, card),
+      offerLogin: planOfferFor(db, config, waId, lang),
+      askChoice: sizeChoice(db, config, waId, lang),
+    });
+    if (answered === 'handled') return;
   }
   await answerWithAssistant(db, config, {
     waId,

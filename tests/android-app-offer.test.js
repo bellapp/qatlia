@@ -235,6 +235,6 @@ test('the bot copy, word for word', () => {
 });
 
 test('both routes send it after an account plan', () => {
-  assert.equal(read('src/app/api/whatsapp/webhook/route.ts').match(/offerLogin: planOfferFor\(db, config, waId, lang\)/g).length, 4);
+  assert.equal(read('src/app/api/whatsapp/webhook/route.ts').match(/offerLogin: planOfferFor\(db, config, waId, lang\)/g).length, 5);
   assert.equal(read('src/app/api/whatsapp/photo-retry/route.ts').match(/offerLogin: planOfferFor\(db, config, waId, job\.lang\)/g).length, 2);
 });

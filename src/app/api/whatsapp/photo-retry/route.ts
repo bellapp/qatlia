@@ -18,7 +18,8 @@ import { createClient } from '@supabase/supabase-js';
 import { accountsEnabled } from '@/lib/whatsapp/account';
 import { getSupabaseAdminConfig } from '@/lib/billing/config';
 import { getWhatsAppConfig } from '@/lib/whatsapp/config';
-import { commaHold, sendUnansweredPlan } from '@/lib/whatsapp/comma-question';
+import { commaHold, commaRemind, sendUnansweredPlan } from '@/lib/whatsapp/comma-question';
+import { COMMA_COPY } from '@/lib/whatsapp/copy';
 import { deliver, deliverPicture, describeError, type DeliverKind } from '@/lib/whatsapp/deliver';
 import { planOfferFor } from '@/lib/whatsapp/app-offer';
 import { deliverExample } from '@/lib/whatsapp/deliver-example';
@@ -90,6 +91,13 @@ export async function POST(request: Request): Promise<Response> {
       ask: (text, buttons) => deliver(db, config, waId, text, 'comma_question', buttons),
       startWait: (plan) =>
         startPhotoRetry(origin, config.appSecret, { waId, wamid: job.wamid, mediaId: job.mediaId, lang: job.lang, at: Date.now(), held: plan }),
+    }),
+    // The same photo again while that plan waits: asked again, as in the webhook.
+    remind: commaRemind({
+      db,
+      waId,
+      lang: job.lang,
+      askChoice: (text, buttons, kind) => deliver(db, config, waId, text, kind, buttons, COMMA_COPY.listButton[job.lang]),
     }),
   });
   try {

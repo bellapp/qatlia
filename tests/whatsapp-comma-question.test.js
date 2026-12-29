@@ -23,6 +23,7 @@ stubModule('@/lib/whatsapp/account', {
 const {
   commaHold,
   commaDoubts,
+  commaRemind,
   doubtFor,
   handleCommaAnswer,
   handleCommaVoice,
@@ -32,7 +33,7 @@ const {
   COMMA_EDIT_WAIT_MS,
 } = loadTsModule('src/lib/whatsapp/comma-question.ts');
 const { planAndAnswer } = loadTsModule('src/lib/whatsapp/plan-answer.ts');
-const { ACCOUNT_COPY, COMMA_COPY, MENU_BUTTON_TITLE_MAX, PDF_COPY, commaButtons, parseCommaTap } = loadTsModule('src/lib/whatsapp/copy.ts');
+const { ACCOUNT_COPY, COMMA_COPY, MENU_BUTTON_TITLE_MAX, PDF_COPY, commaButtons, commaChoices, parseCommaTap } = loadTsModule('src/lib/whatsapp/copy.ts');
 const piece = (height, width, quantity = 2) => ({ name: '', height, width, quantity });
 /** Sheet 21: 19,5 × 120,5 read 198 × 120,5. */
 const ONE = [piece(198, 120.5), piece(73.5, 40)];
@@ -526,6 +527,268 @@ test('another number cannot answer for this one', async () => {
   assert.equal(read().pieces[0].height, 198);
 });
 
+// 29/12/2026: of 8 questions, the 3 answered « ✅ » worked; the 5 answered in
+// writing, by voice or with « ✏️ » waited to the end.
+/** Rachid's sheet: « 174 or 17,4? ». */
+const RACHID = [piece(174, 40), piece(60.5, 40)];
+/** Hermano Madira's: five sizes asked about at once. */
+const FIVE = [piece(274, 46), piece(195, 46), piece(212, 36), piece(119, 40), piece(209, 68), piece(60.5, 30)];
+/** What the routes give to send buttons, or a list. */
+const choice = { askChoice: (text, buttons, kind) => out({ text, buttons }, kind) };
+const remind = () => commaRemind({ db: state.db, waId: WA, lang: 'ar', ...choice });
+/** The same photo again, arrived `after` ms from now. */
+const again = (pieces, after, readId = OTHER) => {
+  const photoAt = new Date(Date.now() + after);
+  return sheet(pieces, { readId, remind: (plan) => remind()(plan, photoAt) });
+};
+const spoken = (text, after = 10_000) => answer(text, { ...choice, spoken: true }, after);
+
+test('the whole line written back answers the question: no list of one piece', async () => {
+  for (const [text, height] of [
+    ['174*40', 174],
+    ['را قلت ليك 174*40', 174],
+    ['174 × 40', 174],
+    ['40x174', 174],
+    ['174 على 40', 174],
+    ['17,4*40', 17.4],
+    ['١٧٫٤×٤٠', 17.4],
+  ]) {
+    reset();
+    await sheet(RACHID);
+    assert.equal(await answer(text), 'handled', text);
+    assert.deepEqual(read().pieces.map((p) => p.height), [height, 60.5], text);
+    assert.equal(sent('photo_result').length, 1, text);
+    assert.equal(state.memory.rows(READS).length, 1, text);
+    assert.equal(state.charges.length, 1, text);
+    assert.equal(await silence(state.waits[0]), 'silent', text);
+  }
+});
+
+test('the line written after the plan went, or after something else was said, is still its answer', async () => {
+  reset();
+  await sheet(RACHID);
+  await silence(state.waits[0]);
+  assert.equal(await answer('174*40'), 'handled');
+  assert.equal(state.sent.at(-1).text, COMMA_COPY.above.ar);
+  await out({ text: 'جواب' }, 'assistant');
+  assert.equal(await answer('17,4*40'), 'handled');
+  assert.equal(read().pieces[0].height, 17.4);
+  // Later it is a list like any other.
+  assert.equal(await answer('174*40', {}, 11 * MINUTE), 'none');
+});
+
+test('two sizes that are not the line asked about go on as before: a panel, a piece', async () => {
+  for (const text of ['عبار ورقا 278*208', '280x122', '100*40', '174*55', '60.5*40', '174*40*2', '174*40\n60*30']) {
+    reset();
+    await sheet(RACHID);
+    assert.equal(await answer(text), 'none', text);
+    assert.equal(read().pieces[0].height, 174, text);
+  }
+});
+
+test('« not 174*40 »: the right size is asked', async () => {
+  reset();
+  await sheet(RACHID);
+  assert.equal(await answer('ماشي 174*40'), 'handled');
+  assert.equal(state.sent.at(-1).text, COMMA_COPY.edit.ar);
+  assert.equal(sent('photo_result').length, 0);
+});
+
+test('a line with its two sizes in doubt: both are taken from what is written', async () => {
+  reset();
+  await sheet([piece(195, 245), piece(60.5, 40)]);
+  assert.equal(await answer('19,5*24,5'), 'handled');
+  assert.deepEqual([read().pieces[0].height, read().pieces[0].width], [19.5, 24.5]);
+  assert.equal(sent('photo_result').length, 1);
+});
+
+// Rachid, 09:05: two photos, the assistant answered his voice note, then « اه صحاح ».
+test('« they are right », written after the bot said something else: the plan at once', async () => {
+  for (const text of ['اه صحاح', 'صحيحين خويا', 'راهم صحاح', 'oui c’est juste']) {
+    reset();
+    await sheet(SEVERAL);
+    await out({ text: 'جواب' }, 'assistant');
+    assert.equal(await answer(text), 'handled', text);
+    assert.equal(sent('photo_result').length, 1, text);
+    assert.ok(sent('photo_result')[0].text.startsWith('✅'), text);
+    assert.equal(await silence(state.waits[0]), 'silent', text);
+  }
+});
+
+test('« they are right » right under the question, in more words than one', async () => {
+  for (const text of ['اه صحاح', 's7i7 khoya', 'كلشي صحيح', 'نعم خويا', 'أه راه مضبوطين', 'oui tout est juste', '✅ صحيحين']) {
+    reset();
+    await sheet(SEVERAL);
+    assert.equal(await answer(text), 'handled', text);
+    assert.equal(sent('photo_result').length, 1, text);
+  }
+});
+
+test('a yes to something else, or words that do not say they are right, are left alone', async () => {
+  // Only « right » says the sizes are right once the bot spoke of something else.
+  for (const text of ['واخا', 'نعم', 'واش صحيح؟', 'صحيح ولكن بغيت لوحة خرى', 'غير صحيح شوية']) {
+    reset();
+    await sheet(SEVERAL);
+    await out({ text: 'واش بغيتي المستشار؟' }, 'assistant');
+    assert.equal(await answer(text), 'none', text);
+    assert.equal(sent('photo_result').length, 0, text);
+  }
+});
+
+test('the plan already out (a panel typed meanwhile, or the wait over): « right » sends no second one', async () => {
+  reset();
+  await sheet(SEVERAL);
+  await out({ text: 'المخطط' }, 'photo_result');
+  assert.equal(await answer('صحيحين'), 'none');
+  assert.equal(sent('photo_result').length, 1);
+
+  reset();
+  await sheet(SEVERAL);
+  await silence(state.waits[0]);
+  assert.equal(await answer('صحيحين'), 'none');
+  assert.equal(sent('photo_result').length, 1);
+});
+
+test('said by voice: a yes sends the plan, a size is never taken from it', async () => {
+  for (const text of ['اه راه صحيحين خويا', 'السلام عليكم، نعم صحاح', '195']) {
+    reset();
+    await sheet(SEVERAL);
+    assert.equal(await spoken(text), 'handled', text);
+    assert.equal(sent('photo_result').length, 1, text);
+  }
+  for (const text of ['19,5', 'لا غالطة', '19.5 على 30.5']) {
+    reset();
+    await sheet(SEVERAL);
+    assert.equal(await spoken(text), 'handled', text);
+    assert.equal(state.sent.at(-1).text, COMMA_COPY.editVoice.ar, text);
+    assert.equal(state.sent.at(-1).kind, 'comma_edit_voice', text);
+    assert.deepEqual(read().pieces.map((p) => p.height), [195, 245, 60], text);
+    // The plan waits for the size, which is then written.
+    assert.equal(await answer('19,5'), 'handled', text);
+    assert.equal(read().pieces[0].height, 19.5, text);
+  }
+});
+
+test('a voice note about something else goes to the assistant', async () => {
+  for (const text of ['بغيت تجمع ليا هاد الجوج ديال الوراق', 'بغيت 3 لوحات', 'شحال من لوحة خاصني؟', '']) {
+    reset();
+    await sheet(SEVERAL);
+    assert.equal(await spoken(text), 'none', text);
+    assert.equal(sent('photo_result').length, 0, text);
+  }
+});
+
+// Hermano Madira, 11:33: « one is wrong », of five; « write the right size » did not say which.
+test('« one is wrong », of several: which one, then its right size, whatever it is', async () => {
+  reset();
+  await sheet(FIVE);
+  await answer(button(1), choice);
+  const which = state.sent.at(-1);
+  assert.equal(which.text, COMMA_COPY.which.ar);
+  assert.equal(which.kind, 'comma_edit');
+  assert.deepEqual(which.buttons.map((b) => b.title), ['274 × 46', '195 × 46', '212 × 36', '119 × 40', '209 × 68'].map(ltr));
+
+  await answer(which.buttons[4].id, choice, 20_000);
+  const one = state.sent.at(-1);
+  assert.equal(one.text, COMMA_COPY.editOne('ar', FIVE[4], 209));
+  assert.deepEqual(one.buttons.map((b) => b.title), ['20,9']);
+  assert.equal(sent('photo_result').length, 0);
+
+  // Far from 209, close to another line: it is still that line's.
+  assert.equal(await answer('27', choice, 30_000), 'handled');
+  assert.deepEqual(read().pieces.map((p) => p.height), [274, 195, 212, 119, 27, 60.5]);
+  assert.ok(sent('photo_result')[0].text.startsWith(COMMA_COPY.fixed('ar', 209, 27)));
+
+  // One more, written after that plan: about the line it is close to, not the one just corrected.
+  assert.equal(await answer('21,2', choice, 40_000), 'handled');
+  assert.deepEqual(read().pieces.map((p) => p.height), [274, 195, 21.2, 119, 27, 60.5]);
+  assert.equal(state.charges.length, 1);
+});
+
+test('the wrong one chosen, then the size offered tapped', async () => {
+  reset();
+  await sheet(SEVERAL);
+  await answer(button(1), choice);
+  // Each answer comes seconds after the one before: the notes are dated by it.
+  await answer(state.sent.at(-1).buttons[1].id, choice, 20_000);
+  await answer(state.sent.at(-1).buttons[0].id, choice, 30_000);
+  assert.deepEqual(read().pieces.map((p) => p.height), [195, 24.5, 60]);
+  assert.equal(sent('photo_result').length, 1);
+  // Then a size written alone is about the other one.
+  await answer('19,5', choice, 40_000);
+  assert.deepEqual(read().pieces.map((p) => p.height), [19.5, 24.5, 60]);
+});
+
+test('the choice cannot be sent: « write the right size », as before', async () => {
+  reset();
+  await sheet(FIVE);
+  await answer(button(1), { askChoice: async () => false });
+  assert.equal(state.sent.at(-1).text, COMMA_COPY.edit.ar);
+  assert.equal(await answer('20,9'), 'handled');
+  assert.equal(read().pieces[4].height, 20.9);
+});
+
+test('the same photo twice before the question could be read: one question', async () => {
+  reset();
+  await sheet(FIVE);
+  await again(FIVE, -8_000);
+  assert.deepEqual(state.sent.map((m) => m.kind), ['comma_question']);
+});
+
+test('the same photo again under the question: said, and asked again; one plan in the end', async () => {
+  reset();
+  await sheet(FIVE);
+  await again(FIVE, 20_000);
+  const asked = state.sent.at(-1);
+  assert.equal(state.sent.length, 2);
+  assert.equal(asked.kind, 'comma_question');
+  assert.ok(asked.text.startsWith(COMMA_COPY.sameSheet.ar), asked.text);
+  assert.deepEqual(asked.buttons, state.sent[0].buttons);
+  assert.equal(state.charges.length, 1);
+  assert.equal(state.waits.length, 1);
+  await answer(asked.buttons[0].id);
+  assert.equal(await silence(state.waits[0]), 'silent');
+  assert.equal(sent('photo_result').length, 1);
+});
+
+test('« one is wrong », then the photo again (« this one »): which one is asked, and the plan still waits longer', async () => {
+  reset();
+  await sheet(FIVE);
+  await answer(button(1), choice);
+  await again(FIVE, 60_000);
+  const asked = state.sent.at(-1);
+  assert.equal(asked.kind, 'comma_edit');
+  assert.equal(asked.text, `${COMMA_COPY.sameSheet.ar}\n\n${COMMA_COPY.which.ar}`);
+  assert.equal(asked.buttons.length, 5);
+  const sleeps = [];
+  assert.equal(await sendUnansweredPlan({ ...to(), ...state.waits[0], sleep: async (ms) => void sleeps.push(ms) }), 'sent');
+  assert.deepEqual(sleeps, [COMMA_WAIT_MS, COMMA_EDIT_WAIT_MS]);
+});
+
+test('the same photo again once the plan went out: nothing more, as before', async () => {
+  reset();
+  await sheet(FIVE);
+  await silence(state.waits[0]);
+  const before = state.sent.length;
+  await again(FIVE, 20_000);
+  assert.equal(state.sent.length, before);
+});
+
+test('the choices fit what WhatsApp takes: 10 rows, short titles, no two alike', () => {
+  const many = Array.from({ length: 14 }, (_, n) => piece(1195 + 10 * n, 1200.5));
+  for (const pieces of [many, [piece(195, 245), piece(60.5, 40)], [piece(1195, 1245), piece(60.5, 40)]]) {
+    const buttons = commaChoices('ar', READ, pieces, commaDoubts(pieces));
+    assert.ok(buttons.length >= 2 && buttons.length <= 10);
+    assert.equal(new Set(buttons.map((b) => b.title)).size, buttons.length);
+    for (const { id, title } of buttons) {
+      assert.ok(title.length <= MENU_BUTTON_TITLE_MAX, title);
+      assert.equal(parseCommaTap(id)?.readId, READ, id);
+    }
+  }
+  assert.deepEqual(parseCommaTap(`comma:${READ}:line:4h`).answer, { line: 4, field: 'height', to: null });
+  assert.deepEqual(parseCommaTap(`comma:${READ}:line:0w>20.9`).answer, { line: 0, field: 'width', to: 20.9 });
+});
+
 test('typedSize, doubtFor and the button ids', () => {
   for (const text of ['19:5', '19.5 cm', 'راه 19,5', "c'est 19,5", 'C’est 19,5.']) assert.equal(typedSize(text), 19.5, text);
   for (const text of ['non', 'ماشي 198', '198 غالطة']) assert.equal(typedSize(text), 'unclear', text);
@@ -552,6 +815,10 @@ test('the texts: simple words, no cost, in both languages', () => {
     COMMA_COPY.question(lang, SEVERAL.slice(0, 2), [195, 245]),
     COMMA_COPY.edit[lang],
     COMMA_COPY.editVoice[lang],
+    COMMA_COPY.which[lang],
+    COMMA_COPY.editOne(lang, ONE[0], 198),
+    COMMA_COPY.sameSheet[lang],
+    COMMA_COPY.listButton[lang],
     COMMA_COPY.fixed(lang, 198, 19.5),
     COMMA_COPY.unanswered(lang, [198]),
     COMMA_COPY.above[lang],
