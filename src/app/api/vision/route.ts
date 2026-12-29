@@ -36,6 +36,13 @@ export const dynamic = 'force-dynamic';
 /** A read with no pieces is tried again only if it came back within this: two reads then fit in maxDuration. */
 const RETRY_UNREADABLE_WITHIN_MS = 25_000;
 
+/** What a refused photo was, for the logs: its type and whether it was too large, never its content. */
+function refusedPhoto(image: unknown): string {
+  const type = typeof image === 'string' ? /^data:([a-z]+\/[a-z0-9.+-]{1,40})[;,]/i.exec(image)?.[1] : undefined;
+  const tooLarge = typeof image === 'string' && image.length > MAX_IMAGE_DATA_URL_LENGTH;
+  return `${type ?? 'no type'}${tooLarge ? ', too large' : ''}`;
+}
+
 type AdminClient = SupabaseClient;
 
 /** The service-role client, or null when the ledger is not configured. */
@@ -132,6 +139,7 @@ export async function POST(req: Request) {
     const parsed = VisionSchema.safeParse(body);
 
     if (!parsed.success) {
+      console.warn('Photo refused:', refusedPhoto(body?.imageBase64));
       return NextResponse.json(
         { error: 'INVALID_INPUT', details: parsed.error.format() },
         { status: 400 }

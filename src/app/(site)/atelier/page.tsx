@@ -133,6 +133,7 @@ import {
 import { setWorkOnScreen } from '@/lib/app-update';
 import { pickRestorableResult, readRestoredProjectDate, restoredOptions, restoredPlanKey } from '@/lib/projects/restore';
 import { downscaleDataUrl } from '@/lib/image-downscale';
+import { photoForScan, type PhotoTools } from '@/lib/photo-file';
 import { toDoubts, withoutDoubts } from '@/lib/vision/doubts';
 import { createScanKeeper, saveProjectToCloud, settledWithin, type ScanKeeper } from '@/lib/projects/scan-upload';
 import { MAX_SCAN_SHEETS, appendSheetPieces, fitThumb, readScanSheets, removeScanSheet, thumbBudgetFor, type ScanSheet } from '@/lib/projects/scan-sheets';
@@ -274,7 +275,7 @@ function normalizePiecesWithColors(sourcePieces: Piece[]): Piece[] {
 type ScreenSheet = { image?: string; thumb?: string; path?: string; keeper: ScanKeeper };
 
 /** A picked photo as a data URL. */
-function readFileAsDataUrl(file: File): Promise<string> {
+function readFileAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
@@ -282,6 +283,20 @@ function readFileAsDataUrl(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+/** What the browser does to a picked photo (src/lib/photo-file.ts). */
+const photoTools: PhotoTools = {
+  read: readFileAsDataUrl,
+  // A phone photo is 1–4 MB of base64; Gemini reads a cut list fine at 1600px,
+  // so shrink before the upload: it is the slowest leg of the scan on a
+  // workshop connection.
+  shrink: (dataUrl) => downscaleDataUrl(dataUrl, 1600, 0.8),
+  // Some 800 KB to download: only for a HEIC this browser cannot open.
+  heicToJpeg: async (file) => {
+    const { heicTo } = await import('heic-to');
+    return heicTo({ blob: file, type: 'image/jpeg', quality: 0.9 });
+  },
+};
 
 const INITIAL_PIECES: Piece[] = normalizePiecesWithColors([
   { id: '1', name: 'Panneau Latéral G', height: 230, width: 120, quantity: 2, material: 'mdf', rotatable: true },
@@ -1676,13 +1691,7 @@ const commitPanelName = () => {
       let readCount = 0;
       for (const file of chosen) {
         // eslint-disable-next-line no-await-in-loop
-        const base64 = await readFileAsDataUrl(file);
-        // A phone photo is 1–4 MB of base64; Gemini reads a cut list fine at
-        // 1600px, so shrink before the upload — it is the slowest leg of the
-        // scan on a workshop connection. A failed downscale (no canvas, exotic
-        // codec) must never block a scan: fall back to the original bytes.
-        // eslint-disable-next-line no-await-in-loop
-        const scanImage = (await downscaleDataUrl(base64, 1600, 0.8)) ?? base64;
+        const scanImage = await photoForScan(file, photoTools);
         // eslint-disable-next-line no-await-in-loop
         const outcome = await runScan(scanImage, { batch: true, partialBatch: chosen.length > 1 });
         if (outcome !== 'read') {
