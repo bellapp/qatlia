@@ -518,7 +518,6 @@ export const fr = {
       handlePanel: 'Panneau à poignée J',
       halfPanel: 'Demi-panneau',
     },
-    // « Voir sur le plan »: the bar over the plan while a piece is located.
     // « Sens des pièces », above the plan.
     direction: {
       label: 'Sens des pièces',
@@ -530,6 +529,7 @@ export const fr = {
       less: "{choice} : {panels}, {count} de moins qu'en Optimisé",
       locked: 'Le ramage fixe déjà le sens des pièces',
     },
+    // « Voir sur le plan »: the bar over the plan while a piece is located.
     locate: {
       barAria: 'Pièce cherchée sur le plan',
       title: 'Pièce {number} · {name} · {copies}',

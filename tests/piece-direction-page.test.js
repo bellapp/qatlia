@@ -21,7 +21,7 @@ test('the buttons sit right above the plan card', () => {
   const picker = page.indexOf('<PieceDirectionPicker');
   const card = page.indexOf('<div ref={planCardRef}');
   assert.ok(picker > page.indexOf('data-testid="unplaced-alert"') && picker < card);
-  assert.match(page.slice(picker, card), /busy=\{isOptimizing\}/);
+  assert.match(page.slice(picker, card), /busy=\{isOptimizing \|\| !!directionRequest\}/);
 });
 
 test('a click sets the choice, and the run starts from the next render, which holds it', () => {
@@ -49,9 +49,24 @@ test('the pieces read from a photo are still to check after a change of directio
   assert.match(run(), /setPlanFromPhoto\(fromPhoto \|\| \(!!direction && planFromPhoto\)\)/);
 });
 
-test('only a paid, current plan is remembered, never the free preview of a WhatsApp link', () => {
+test('the plan is not called outdated while its new direction is computed, and is once it is refused', () => {
+  assert.match(page, /const planIsStale = !!result && planKey !== null && planKey !== inputsKey && !directionRequest;/);
+  assert.match(effect(), /handleRunOptimization\(\{ direction: directionRequest \}\)\.finally\(\(\) => setDirectionRequest\(null\)\)/);
+  assert.equal((effect().match(/setDirectionRequest\(null\)/g) || []).length, 2, 'after the run, and at once for every other step');
+  // Meanwhile the plan on screen is still the previous one: nothing to compare, nothing to click.
+  assert.match(page, /const optimisedPlan = direction === 'optimised' \|\| planKey !== inputsKey \? null/);
+  assert.match(page, /if \(choice === direction \|\| isOptimizing \|\| directionRequest\) return;/);
+});
+
+test('two saves in a row are written one after the other', () => {
+  assert.match(run(), /savePlan\(optResult\)/);
+  assert.match(effect(), /savePlan\(plan\)/);
+  assert.match(page, /savesRef\.current = savesRef\.current\.then\(\(\) => persistProject\(plan, 'optimize'\)\)\.catch\(\(\) => undefined\);/);
+});
+
+test('only a paid, current plan made here is remembered, never the free preview of a WhatsApp link', () => {
   const remember = between('const rememberPlanOnScreen =', '\n  };');
-  assert.match(remember, /if \(!result \|\| photoPreviewRef\.current \|\| result\.halfPanel \|\| planKey !== inputsKey\) return;/);
+  assert.match(remember, /if \(!result \|\| photoPreviewRef\.current \|\| restoredAt \|\| result\.halfPanel \|\| planKey !== inputsKey\) return;/);
   const click = between('const chooseDirection =', '\n  };');
   assert.ok(click.indexOf('rememberPlanOnScreen()') < click.indexOf('setOptions('), 'before the choice makes it another plan');
 });
@@ -59,7 +74,8 @@ test('only a paid, current plan is remembered, never the free preview of a Whats
 test('a plan put back is priced as on screen, and saved like a run', () => {
   assert.match(effect(), /remembered: !!kept && sameShown\(kept\.shown, planShown\)/);
   const recall = effect().slice(effect().indexOf("step === 'recall'"));
-  for (const line of ['setResult(kept.plan)', 'setPlanKey(inputsKey)', 'setRestoredAt(null)', 'setActiveSheetIndex(0)', "void persistProject(kept.plan, 'optimize')"]) {
+  // The same repriced plan on screen and in the save.
+  for (const line of ['const plan = repricedPlan(kept.plan, currentPrices())', 'setResult(plan)', 'setPlanKey(inputsKey)', 'setRestoredAt(null)', 'setActiveSheetIndex(0)', 'savePlan(plan)']) {
     assert.ok(recall.includes(line), line);
   }
 });

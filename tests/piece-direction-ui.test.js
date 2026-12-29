@@ -6,7 +6,7 @@ const { renderComponent } = require('./helpers/render-component');
 // « Sens des pièces » above the plan: when the buttons show, what a click does
 // (never a debit), and what the choice costs in panels.
 
-const { directionState, optionsWithDirection, directionStep, createPlanMemory, sameShown } = loadTsModule('src/lib/plan-direction.ts');
+const { directionState, optionsWithDirection, directionStep, createPlanMemory, sameShown, repricedPlan, panelsToCompare } = loadTsModule('src/lib/plan-direction.ts');
 
 const SHEET = { height: 278, width: 208 };
 const free = { height: 100, width: 40, quantity: 1 };
@@ -59,6 +59,30 @@ test('plans are remembered for one piece list, with the prices they were shown w
   assert.equal(sameShown([sheets], [[SHEET]]), false, 'the panel was edited since');
   memory.remember([free], 'b', plan, []);
   assert.equal(memory.recall(list, 'a'), null, 'the old list is forgotten');
+});
+
+test('a plan put back takes the prices of today, whatever it was saved with', () => {
+  const { optimizeCutting2D } = loadTsModule('src/lib/cutting/binpacking.ts');
+  const pieces = [{ id: 'a', name: 'A', height: 100, width: 40, quantity: 6, material: 'mdf', rotatable: true, edges: { left: true, color: 'blanc' } }];
+  const at = (edgeBandPricePerM, pricePerSheet) => optimizeCutting2D(
+    pieces, [{ id: 's', ...SHEET, kerf: 0, margin: 0, material: 'mdf', pricePerSheet }], { edgeBandPricePerM },
+  );
+  const old = at(5, 400);
+  const today = at(8, 450);
+  assert.notEqual(old.costBreakdown.subtotal, today.costBreakdown.subtotal);
+  const back = repricedPlan(old, { edgeBandPricePerM: 8, sheet: { ...SHEET, material: 'mdf', pricePerSheet: 450 }, currency: 'MAD' });
+  assert.equal(back.costBreakdown.subtotal, today.costBreakdown.subtotal);
+  assert.equal(back.placedPieces, old.placedPieces, 'the same plan');
+  assert.deepEqual(repricedPlan({ sheetsUsed: 1 }, {}), { sheetsUsed: 1 }, 'a plan without prices stays as it is');
+});
+
+test('panels are compared only when the count says it all', () => {
+  const plan = (sheetsUsed, unplaced = 0, extra = {}) => ({ sheetsUsed, unplacedPieces: Array(unplaced).fill({}), sheets: [{ ...extra }] });
+  assert.equal(panelsToCompare(plan(4), plan(3)), 3);
+  assert.equal(panelsToCompare(plan(4), null), null);
+  assert.equal(panelsToCompare(plan(4, 1), plan(3)), null, 'more pieces left out');
+  assert.equal(panelsToCompare(plan(1), plan(2, 0, { stockRow: true })), null, 'two small offcuts are not two panels');
+  assert.equal(panelsToCompare(plan(2, 0, { stockRow: true }), plan(1)), null);
 });
 
 const render = (props, locale) => renderComponent('src/components/atelier/PieceDirection.tsx', 'PieceDirectionPicker', {

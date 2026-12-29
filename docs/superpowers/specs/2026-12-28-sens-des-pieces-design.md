@@ -37,7 +37,7 @@ Exceptions :
 
 L'écart n'a jamais dépassé un panneau avec la règle retenue sur ces listes, de 4 panneaux au plus. Il grandit avec la liste : sur 300 pièces tirées au hasard, 26 panneaux en Vertical et 27 en Horizontal, contre 23 en Optimisé.
 
-Durée : comparable, sauf quand le stock limité ne suffit pas et que le calcul est refait. Pour rester sous les 60 secondes du serveur, il est refait deux fois jusqu'à 200 pièces, une fois jusqu'à 400, jamais au-delà ; sur ces très grandes listes, une pièce peut alors rester de côté à cause du sens, et l'alerte la montre.
+Durée : comparable, sauf quand le stock limité ne suffit pas et que le calcul est refait. Pour rester sous les 60 secondes du serveur, il est refait deux fois jusqu'à 100 pièces, une fois jusqu'à 200, jamais au-delà ; sur ces très grandes listes, une pièce peut alors rester de côté à cause du sens, et l'alerte la montre.
 
 ## Approches
 
@@ -59,7 +59,7 @@ Vertical : 4 panneaux, 1 de plus qu'Optimisé
 ```
 
 - **Un clic recalcule le plan** et le remplace. Le bouton choisi est marqué.
-- **La ligne de comparaison** donne le nombre de panneaux et l'écart avec Optimisé. Elle n'apparaît que si le plan optimisé de la même liste a été calculé sur cette page.
+- **La ligne de comparaison** donne le nombre de panneaux et l'écart avec Optimisé. Elle n'apparaît que si le plan optimisé de la même liste a été calculé sur cette page, et si comparer les panneaux est juste : autant de pièces placées, et aucune chute du stock utilisée.
 - **Revenir à un choix déjà calculé** pour la même liste est immédiat, sans nouveau calcul.
 - **Pendant le calcul**, les boutons sont inactifs. En cas d'échec, l'ancien plan et l'ancien choix restent.
 - **Toutes les pièces sont fixées** par le ramage : les boutons Vertical et Horizontal sont inactifs, avec « Le ramage fixe déjà le sens des pièces ».

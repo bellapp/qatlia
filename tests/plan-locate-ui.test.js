@@ -139,7 +139,11 @@ test('the located piece is cleared without a plan, once deleted, or when a new p
   // Only a new placement moves the tabs: a price update keeps placedPieces
   // (repriceResult spreads the plan) and leaves the panel on screen alone.
   assert.match(effect, /\}, \[result\?\.placedPieces\]\);/);
-  assert.match(slice('const repriceResult', '/** Reads a typed price'), /return \{ \.\.\.current, costingInput, costBreakdown: /);
+  assert.match(slice('const repriceResult', '/** Reads a typed price'), /repricedPlan\(current, /);
+  const placedPieces = plan.placedPieces;
+  const { repricedPlan } = loadTsModule('src/lib/plan-direction.ts');
+  const costingInput = { material: { sheets: [] }, edge: { segments: [] }, labor: { pricing: { mode: 'fixed', value: 0 } } };
+  assert.equal(repricedPlan({ placedPieces, costingInput }, {}).placedPieces, placedPieces, 'the very same pieces');
   // ✕ closes.
   assert.match(slice('<PlanFindBar', '/>'), /onClose=\{\(\) => setLocatedPieceId\(null\)\}/);
 });

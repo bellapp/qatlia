@@ -3231,10 +3231,11 @@ function withoutDirection(item: ExpandedPiece): ExpandedPiece {
 // How many times a plan with a direction may be made again. Pieces are left out
 // on limited stock (or one sheet) only, whose search is the slow one: by piece
 // count, like its orders (`limitedSearchBreadth`), so the whole stays within
-// the 60 s of the route. Measured on 2026-12-28 with half the stock missing:
-// three searches of 200 pieces take 16 s, two of 600 took 62 s.
-const DIRECTION_TWO_RETRIES_MAX_PIECES = 200;
-const DIRECTION_ONE_RETRY_MAX_PIECES = 400;
+// the 60 s of the route on a server slower than the PC it was measured on
+// (2026-12-29, half the stock missing, two stock rows): three searches of 200
+// pieces took 37 s, two of 300 took 50 s.
+const DIRECTION_TWO_RETRIES_MAX_PIECES = 100;
+const DIRECTION_ONE_RETRY_MAX_PIECES = 200;
 export function directionRetries(pieceCount: number): 0 | 1 | 2 {
   if (pieceCount <= DIRECTION_TWO_RETRIES_MAX_PIECES) return 2;
   return pieceCount <= DIRECTION_ONE_RETRY_MAX_PIECES ? 1 : 0;

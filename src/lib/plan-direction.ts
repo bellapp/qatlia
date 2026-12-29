@@ -6,8 +6,18 @@
  * (`onlyIfCovered`). Pure module.
  */
 
-import { panelGrainOf, pieceMayTurn, type MaterialType, type OptimizationOptions, type Piece, type Sheet } from '@/lib/cutting/binpacking';
+import {
+  panelGrainOf,
+  pieceMayTurn,
+  repriceCostingInput,
+  type MaterialType,
+  type OptimizationOptions,
+  type OptimizationResult,
+  type Piece,
+  type Sheet,
+} from '@/lib/cutting/binpacking';
 import type { PieceDirection } from '@/lib/cutting/piece-direction';
+import { computeCostBreakdown } from '@/lib/costing';
 
 export type DirectionChoice = 'optimised' | PieceDirection;
 export const DIRECTION_CHOICES: readonly DirectionChoice[] = ['optimised', 'vertical', 'horizontal'];
@@ -55,6 +65,29 @@ export function directionStep({ planKey, keyOf, choice, remembered }: {
   if (planKey === keyOf(choice)) return 'none';
   if (!DIRECTION_CHOICES.some((other) => keyOf(other) === planKey)) return 'wait';
   return remembered ? 'recall' : 'run';
+}
+
+/** The same plan at these prices, without a new optimization (see `repriceCostingInput`). */
+export function repricedPlan(
+  plan: OptimizationResult,
+  prices: Omit<Parameters<typeof repriceCostingInput>[1], 'placedPieces'>,
+): OptimizationResult {
+  if (!plan.costingInput) return plan;
+  const costingInput = repriceCostingInput(plan.costingInput, { ...prices, placedPieces: plan.placedPieces });
+  return { ...plan, costingInput, costBreakdown: computeCostBreakdown(costingInput) };
+}
+
+/**
+ * The panels of the optimised plan, when comparing counts is fair: both plans
+ * leave out as many pieces, and neither cuts in a smaller panel of the stock
+ * (two offcuts are not two panels). Null otherwise.
+ */
+export function panelsToCompare(
+  plan: Pick<OptimizationResult, 'unplacedPieces' | 'sheets'> | null,
+  optimised: Pick<OptimizationResult, 'unplacedPieces' | 'sheets' | 'sheetsUsed'> | null,
+): number | null {
+  if (!plan || !optimised || plan.unplacedPieces.length !== optimised.unplacedPieces.length) return null;
+  return [...plan.sheets, ...optimised.sheets].some((sheet) => sheet.stockRow) ? null : optimised.sheetsUsed;
 }
 
 /** Whether a remembered plan was shown with the very same panels and prices. */

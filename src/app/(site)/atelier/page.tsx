@@ -39,10 +39,8 @@ import {
   MaterialType,
   CutMode,
   catalogPanelPrice,
-  repriceCostingInput,
   withLegacyStockPrice,
 } from '@/lib/cutting/binpacking';
-import { computeCostBreakdown } from '@/lib/costing';
 import { DEFAULT_CURRENCY } from '@/lib/currency';
 import { useCurrency } from '@/components/currency-store';
 import {
@@ -146,7 +144,7 @@ import { shouldPlanAfterPhoto } from '@/lib/photo-auto-plan';
 import { fileNameFromContentDisposition } from '@/lib/document-filename';
 import { piecesOnlyOnScreen } from '@/lib/new-job';
 import { planInputsKey, planShortcut } from '@/lib/plan-inputs';
-import { createPlanMemory, directionState, directionStep, optionsWithDirection, sameShown, type DirectionChoice } from '@/lib/plan-direction';
+import { createPlanMemory, directionState, directionStep, optionsWithDirection, panelsToCompare, repricedPlan, sameShown, type DirectionChoice } from '@/lib/plan-direction';
 import { PlanBar, PlanHeaderButton } from '@/components/PlanShortcut';
 import { useTyping } from '@/components/WhatsAppContact';
 import {
@@ -396,6 +394,7 @@ export default function Dashboard() {
   // which holds it; and the plans already computed for this list.
   const [directionRequest, setDirectionRequest] = useState<{ choice: DirectionChoice; previous: DirectionChoice } | null>(null);
   const planMemoryRef = useRef(createPlanMemory<OptimizationResult>());
+  const savesRef = useRef<Promise<void>>(Promise.resolve());
   // A resumed scan or run spends a credit: at most one per page load.
   const resumingRef = useRef(false);
   // A project opened from history wins over older kept work.
@@ -616,18 +615,14 @@ const commitPanelName = () => {
    * repriceCostingInput). The PDF and the quote read this same result.
    */
   const repriceResult = (next: { sheet?: Sheet; edgePrice?: number | null }) => {
-    setResult((current) => {
-      if (!current?.costingInput) return current;
-      const ownEdgePrice = next.edgePrice !== undefined ? next.edgePrice : edgePrice;
-      const costingInput = repriceCostingInput(current.costingInput, {
-        edgeBandPricePerM: ownEdgePrice ?? undefined,
-        sheet: next.sheet ?? activeSheet,
-        currency,
-        placedPieces: current.placedPieces,
-      });
-      return { ...current, costingInput, costBreakdown: computeCostBreakdown(costingInput) };
-    });
+    setResult((current) => current && repricedPlan(current, currentPrices(next)));
   };
+  /** The prices on screen, with the one just typed when the state does not hold it yet. */
+  const currentPrices = (next: { sheet?: Sheet; edgePrice?: number | null } = {}) => ({
+    edgeBandPricePerM: (next.edgePrice !== undefined ? next.edgePrice : edgePrice) ?? undefined,
+    sheet: next.sheet ?? activeSheet,
+    currency,
+  });
 
   /** Reads a typed price: '' clears it, '450', '450,5' or '450.5' set it, anything else is refused. */
   const parsePriceInput = (raw: string): number | null | 'invalid' => {
@@ -1348,7 +1343,8 @@ const commitPanelName = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, planKey]);
   const inputsKey = useMemo(() => planInputsKey({ pieces, sheets: stockRun.sheets, options: limitOptions, cutMode }), [pieces, stockRun, limitOptions, cutMode]);
-  const planIsStale = !!result && planKey !== null && planKey !== inputsKey;
+  // Not while a new direction of it is computed: the notice would come and go at each click.
+  const planIsStale = !!result && planKey !== null && planKey !== inputsKey && !directionRequest;
 
   const direction: DirectionChoice = options.pieceDirection ?? 'optimised';
   /** The plan key of this list with another direction. */
@@ -1356,20 +1352,24 @@ const commitPanelName = () => {
     planInputsKey({ pieces, sheets: stockRun.sheets, options: optionsWithDirection(limitOptions, choice), cutMode });
   // What the plan on screen is named and priced with, and its key leaves out.
   const planShown = [stockRun.sheets, edgePrice, currency];
-  /** Kept to come back to and to compare with. Never the free preview: put back, it would pass for a paid plan. */
+  /**
+   * Kept to come back to and to compare with. Never the free preview: put back,
+   * it would pass for a paid plan. Nor a plan reopened as saved, by an engine
+   * and at prices that may no longer be today's.
+   */
   const rememberPlanOnScreen = () => {
-    if (!result || photoPreviewRef.current || result.halfPanel || planKey !== inputsKey) return;
+    if (!result || photoPreviewRef.current || restoredAt || result.halfPanel || planKey !== inputsKey) return;
     planMemoryRef.current.remember(pieces, inputsKey, result, planShown);
   };
   const chooseDirection = (choice: DirectionChoice) => {
-    if (choice === direction || isOptimizing) return;
+    if (choice === direction || isOptimizing || directionRequest) return;
     rememberPlanOnScreen();
     setOptions((prev) => optionsWithDirection(prev, choice));
     setDirectionRequest({ choice, previous: direction });
   };
-  // Compared only with the plan of the same list, and when both leave out as many pieces.
-  const optimisedPlan = direction === 'optimised' || planIsStale ? null : planMemoryRef.current.recall(pieces, directionKey('optimised'))?.plan ?? null;
-  const optimisedSheets = optimisedPlan && optimisedPlan.unplacedPieces.length === result?.unplacedPieces.length ? optimisedPlan.sheetsUsed : null;
+  // Compared only with the optimised plan of the same list.
+  const optimisedPlan = direction === 'optimised' || planKey !== inputsKey ? null : planMemoryRef.current.recall(pieces, directionKey('optimised'))?.plan ?? null;
+  const optimisedSheets = panelsToCompare(result, optimisedPlan);
   // A J plan computed with the old, wrong handle side: it never leaves as a file.
   const planIsOutdatedHandle = !!result && isOutdatedHandlePlan(result);
   // A click on an export of such a plan brings the notice into view and marks it.
@@ -1413,6 +1413,14 @@ const commitPanelName = () => {
     if (result && (top < 0 || top > window.innerHeight * 0.6)) planColumnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOptimizing]);
+
+  /**
+   * Saves a plan after the ones before it: two directions looked at quickly
+   * must not leave the PDF or the quote attached to the first one's project.
+   */
+  const savePlan = (plan: OptimizationResult) => {
+    savesRef.current = savesRef.current.then(() => persistProject(plan, 'optimize')).catch(() => undefined);
+  };
 
   const handleRunOptimization = async ({ resumed = false, fromPhoto = false, direction }: {
     resumed?: boolean;
@@ -1501,7 +1509,7 @@ const commitPanelName = () => {
       if (typeof data.creditsRemaining === 'number') setUserCredits(data.creditsRemaining);
       // Sent only when this run counted as a new typed list.
       if (typeof data.typedListsLeft === 'number') setTypedListsLeft(data.typedListsLeft);
-      void persistProject(optResult, 'optimize');
+      savePlan(optResult);
     } catch {
       putDirectionBack();
       setOptimizeError(t('atelier.optimize.network'));
@@ -1516,16 +1524,21 @@ const commitPanelName = () => {
     const { choice } = directionRequest;
     const kept = planMemoryRef.current.recall(pieces, inputsKey);
     const step = directionStep({ planKey, keyOf: directionKey, choice, remembered: !!kept && sameShown(kept.shown, planShown) });
-    if (step === 'run') void handleRunOptimization({ direction: directionRequest });
-    else if (step === 'recall' && kept) {
+    if (step === 'run') {
+      void handleRunOptimization({ direction: directionRequest }).finally(() => setDirectionRequest(null));
+      return;
+    }
+    if (step === 'recall' && kept) {
+      const plan = repricedPlan(kept.plan, currentPrices());
       setOptimizeError(null);
-      setResult(kept.plan);
+      setResult(plan);
       setPlanKey(inputsKey);
       setRestoredAt(null);
       setActiveSheetIndex(0);
       // Saved like a run: the history reopens the plan last on screen.
-      void persistProject(kept.plan, 'optimize');
+      savePlan(plan);
     }
+    setDirectionRequest(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [directionRequest]);
 
@@ -3082,7 +3095,7 @@ const commitPanelName = () => {
                 <PieceDirectionPicker
                   state={directionState({ cutMode, pieces, sheets: stockRun.sheets, options })}
                   value={direction}
-                  busy={isOptimizing}
+                  busy={isOptimizing || !!directionRequest}
                   sheetsUsed={result.sheetsUsed}
                   optimisedSheets={optimisedSheets}
                   onChange={chooseDirection}
