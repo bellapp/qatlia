@@ -13,6 +13,7 @@
 import type { OptimizationOptions, OptimizationResult } from '@/lib/cutting/binpacking';
 import { isHalfCut } from '@/lib/cutting/half-panel';
 import { isOutdatedHandlePlan } from '@/lib/cutting/handle-panel';
+import { isPieceDirection } from '@/lib/cutting/piece-direction';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -89,18 +90,22 @@ function readHalfPanel(value: unknown, sheetsUsed: number): OptimizationResult['
  * The half panel box is not carried over from the current screen: a project
  * saved before the option, or with an unusable direction, reopens with the box
  * unticked (the key is absent, never `undefined` or `null`, which the API refuses).
+ * The direction of the pieces follows the same rule.
  */
 export function restoredOptions(
   current: OptimizationOptions,
   saved: Partial<OptimizationOptions> | Record<string, unknown>,
 ): OptimizationOptions {
-  const { halfLastPanel: _currentHalf, ...kept } = current;
+  const { halfLastPanel, pieceDirection, ...rest } = saved as Partial<OptimizationOptions>;
+  const { halfLastPanel: _currentHalf, pieceDirection: _currentDirection, ...kept } = current;
   void _currentHalf;
-  const merged = { ...kept, ...saved } as OptimizationOptions;
-  if (isHalfCut(merged.halfLastPanel)) return merged;
-  const { halfLastPanel: _savedHalf, ...withoutHalf } = merged;
-  void _savedHalf;
-  return withoutHalf;
+  void _currentDirection;
+  return {
+    ...kept,
+    ...rest,
+    ...(isHalfCut(halfLastPanel) ? { halfLastPanel } : {}),
+    ...(isPieceDirection(pieceDirection) ? { pieceDirection } : {}),
+  };
 }
 
 /**
