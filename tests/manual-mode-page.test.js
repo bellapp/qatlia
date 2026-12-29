@@ -119,6 +119,15 @@ test('a tap on a piece chooses it in the mode, and finds its line otherwise', ()
   assert.ok(svg.indexOf('<ManualZonesLayer') > svg.indexOf('result.placedPieces.filter'), 'over the pieces');
 });
 
+test('on a phone, every place can be touched and the buttons stay in reach', () => {
+  // The zoom buttons float over the bottom of the panel: it is lifted clear of them.
+  assert.match(page, /data-testid="cut-plan-viewport" className=\{`[^`]*p-5 \$\{manual \? 'pb-16' : ''\} flex/);
+  // The bar with « Tourner » follows the screen, under the page's own header (128 px): the card must not hold it.
+  assert.match(page, /<div ref=\{planCardRef\} className="[^"]*\bdata-\[editing\]:overflow-clip\b[^"]*" data-editing=\{manual \? '' : undefined\}>/);
+  const component = fs.readFileSync(path.join(__dirname, '..', 'src/components/atelier/ManualMode.tsx'), 'utf8');
+  assert.match(component, /data-testid="manual-mode-top"[^>]*className="sticky top-32 z-30 /);
+});
+
 test('« Tout annuler » asks once a piece has moved', () => {
   const body = between('const cancelManual =', '\n  };');
   assert.match(body, /hasMoved\(manual\)/);

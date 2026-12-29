@@ -59,7 +59,11 @@ interface SessionProps {
   onChange: (next: ManualSession) => void;
 }
 
-/** Over the panel: what to do now, and what can be done with the piece chosen. */
+/**
+ * Over the panel: what to do now, and what can be done with the piece chosen.
+ * It follows the screen under the page's header (128 px): on a phone the
+ * bottom of a panel is a screen away from its top.
+ */
 export function ManualModeTop({ session, onChange }: SessionProps) {
   const { t } = useLocale();
   const { board, selected } = session;
@@ -75,11 +79,11 @@ export function ManualModeTop({ session, onChange }: SessionProps) {
         : isAside ? 'atelier.manual.noPlaceAside' : 'atelier.manual.noPlace';
 
   return (
-    <div data-testid="manual-mode-top" role="group" aria-label={t('atelier.manual.barAria')} className="space-y-2 border-b border-studio-border/60 bg-studio-panel px-3 py-2.5 sm:px-4">
+    <div data-testid="manual-mode-top" role="group" aria-label={t('atelier.manual.barAria')} className="sticky top-32 z-30 space-y-2 border-b border-studio-border/60 bg-studio-panel px-3 py-2.5 sm:px-4">
       <p role="status" className="text-xs font-bold text-slate-800 dark:text-slate-100">{t(hint)}</p>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={session.steps.length === 1} onClick={() => onChange(undo(session))} className={`${BUTTON} ${PLAIN}`}>
-          <Undo2 className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
+      <div className="grid grid-cols-3 gap-2 sm:max-w-md">
+        <button type="button" disabled={session.steps.length === 1} onClick={() => onChange(undo(session))} className={`${BUTTON} ${PLAIN} max-sm:px-1`}>
+          <Undo2 className="h-4 w-4 max-sm:hidden rtl:-scale-x-100" aria-hidden="true" />
           {t('atelier.manual.undo')}
         </button>
         <button
@@ -87,18 +91,18 @@ export function ManualModeTop({ session, onChange }: SessionProps) {
           aria-pressed={session.turned}
           disabled={selected === null || !mayTurnUnit(board, state, selected)}
           onClick={() => onChange(turnSelected(session))}
-          className={`${BUTTON} ${session.turned ? CHOSEN : PLAIN}`}
+          className={`${BUTTON} ${session.turned ? CHOSEN : PLAIN} max-sm:px-1`}
         >
-          <RotateCw className="h-4 w-4" aria-hidden="true" />
+          <RotateCw className="h-4 w-4 max-sm:hidden" aria-hidden="true" />
           {t('atelier.manual.turn')}
         </button>
         <button
           type="button"
           disabled={selected === null || !canSetAside(state, selected)}
           onClick={() => onChange(setSelectedAside(session))}
-          className={`${BUTTON} ${PLAIN}`}
+          className={`${BUTTON} ${PLAIN} max-sm:px-1`}
         >
-          <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
+          <ArchiveRestore className="h-4 w-4 max-sm:hidden" aria-hidden="true" />
           {t('atelier.manual.setAside')}
         </button>
       </div>
@@ -134,7 +138,8 @@ export function ManualModeBottom({ session, displayUnit, onChange, onCancel, onF
               >
                 <span dir="ltr" className="font-mono tabular-nums">
                   <span className="opacity-70">#{piece.pieceNumber}</span>{' '}
-                  {formatDisplayValue(piece.height, displayUnit)} × {formatDisplayValue(piece.width, displayUnit)}
+                  {/* Its size as in the list, whichever way it lay. */}
+                  {`${formatDisplayValue(piece.originalHeight, displayUnit)} × ${formatDisplayValue(piece.originalWidth, displayUnit)}`}
                 </span>
               </button>
             ))}

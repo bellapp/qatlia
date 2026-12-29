@@ -3290,7 +3290,7 @@ const commitPanelName = () => {
                 {/* 2D Visualizer — the hero of the workshop: framed blueprint
                     panel with a stronger shadow so it reads as the primary
                     instrument, not just another card. */}
-                <div ref={planCardRef} className="overflow-hidden rounded-xl border border-studio-border shadow-xl shadow-black/[0.06] dark:shadow-black/30 scroll-mt-32">
+                <div ref={planCardRef} className="overflow-hidden data-[editing]:overflow-clip rounded-xl border border-studio-border shadow-xl shadow-black/[0.06] dark:shadow-black/30 scroll-mt-32" data-editing={manual ? '' : undefined}>
                   {/* Tabs for sheets — opaque toolbar: the plan scrolls under it
                       when zoomed, translucency made that read as an overlap bug */}
                   <div data-testid="cut-plan-toolbar" className="relative z-20 flex items-center gap-2 px-2 sm:px-4 py-2 bg-studio-panel border-b border-studio-border/60">
@@ -3385,7 +3385,7 @@ const commitPanelName = () => {
                         {options.kerfWidth} mm
                       </span>
                     </div>
-                    <div dir="ltr" data-testid="cut-plan-viewport" className={`min-h-[420px] ${zoomLevel > 1 ? PLAN_VIEWPORT_ZOOMED : PLAN_VIEWPORT_FITTED} p-5 flex ${isDark ? 'bg-[#040812]' : 'bg-[#F1F5F9]'}`}>
+                    <div dir="ltr" data-testid="cut-plan-viewport" className={`min-h-[420px] ${zoomLevel > 1 ? PLAN_VIEWPORT_ZOOMED : PLAN_VIEWPORT_FITTED} p-5 ${manual ? 'pb-16' : ''} flex ${isDark ? 'bg-[#040812]' : 'bg-[#F1F5F9]'}`}>
                     {/* m-auto (not justify-center): when the zoomed plan is wider
                         than the viewport, auto margins clamp to 0 and BOTH edges
                         stay reachable by scrolling — centered overflow via

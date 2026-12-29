@@ -72,7 +72,9 @@ test('the waiting pieces show under the panel, with their size', () => {
   const html = bottom(setSelectedAside(tapPiece(s, n)));
   assert.match(html, /À côté \(1\)/);
   assert.match(html, new RegExp(`#${n}`));
-  assert.match(html, /(60|40)(\.0)? × (60|40)(\.0)?/);
+  assert.match(html, /60\.0 × 40\.0/, 'as in the list, whichever way it lay');
+  const turned = tapPlan(turnSelected(tapPiece(s, n)), { x: 207, y: 277 });
+  assert.match(bottom(setSelectedAside(tapPiece(turned, n))), /60\.0 × 40\.0/);
   assert.match(button(bottom(tapPiece(setSelectedAside(tapPiece(s, n)), n)), `#${n}`), /aria-pressed="true"/);
 });
 
@@ -106,6 +108,12 @@ test('the places are drawn once each; the piece chosen lies above them, so a sec
   const turned = render('ManualZonesLayer', { session: turnSelected(s), onChange: nothing });
   assert.match(turned.slice(turned.indexOf('data-testid="manual-selected"')), /pointer-events="none"/, 'turned, it may be laid where it is');
   assert.equal(render('ManualZonesLayer', { session: two(), onChange: nothing }), '');
+});
+
+test('the three buttons over the panel share one line on a phone', () => {
+  const html = top(two());
+  assert.match(html, /<div class="grid grid-cols-3 gap-2/);
+  assert.equal([...html.matchAll(/<svg[^>]*class="[^"]*\bmax-sm:hidden\b/g)].length, 3, 'words only: the drawings would push them to a second line');
 });
 
 test('every button is large enough for a finger', () => {
