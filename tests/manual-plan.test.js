@@ -339,6 +339,34 @@ test('chants nobody had priced stay out of the price', () => {
   assert.equal(placeAt(b, b.start, n, false, ...firstPlace(b, b.start, n)).plan.costBreakdown.edgeCost, 0);
 });
 
+test('a piece placed by hand has its chants counted, whatever the untouched sides of the others say', () => {
+  // The list gives every line its four sides, none ticked: that is not a chant without a price.
+  const none = { top: false, bottom: false, left: false, right: false };
+  const pieces = [piece('a', 200, 200, 1, { edges: none }), piece('b', 150, 150, 1, { edges: { ...none, top: true } }), piece('d', 20, 20, 1, { edges: none })];
+  const b = board(pieces, { sheets: [{ ...MAIN, quantity: 1 }], options: { stockLimits: true, edgeBandPricePerM: 10 } });
+  const nb = b.start.aside[0].pieceNumber;
+  const room = setAside(b, b.start, numberOf(b.start, 'a'));
+  assert.equal(placeAt(b, room, nb, false, ...firstPlace(b, room, nb)).plan.costBreakdown.edgeCost, 15);
+});
+
+test('moving a piece changes no other chant price: an unknown colour, a price of its own', () => {
+  const unknown = [piece('a', 100, 50, 1, { edges: { top: true, color: 'teal' } }), piece('b', 60, 40)];
+  const own = [piece('a', 100, 50, 1, { edges: { top: true, color: 'white', pricePerM: 2 } }), piece('c', 90, 45, 1, { edges: { top: true, color: 'white' } }), piece('b', 60, 40)];
+  for (const pieces of [unknown, own]) {
+    const b = board(pieces, { options: { edgeBandPricePerM: 10 } });
+    assert.ok(b.base.costBreakdown.edgeCost > 0);
+    const n = numberOf(b.start, 'b');
+    assert.equal(placeAt(b, b.start, n, false, ...firstPlace(b, b.start, n)).plan.costBreakdown.edgeCost, b.base.costBreakdown.edgeCost);
+  }
+});
+
+test('a piece laid along the grain never turns, even when an old list gives two lines one id', () => {
+  const pieces = [piece('a', 100, 50), piece('a', 80, 30, 1, { grain: 'vertical' })];
+  const b = board(pieces);
+  const grained = b.start.plan.placedPieces.find((p) => p.originalIndex === 1).pieceNumber;
+  assert.equal(mayTurnUnit(b, b.start, grained), false);
+});
+
 test('the margin is kept, and a missing blade is the one the server counts', () => {
   const sheets = [{ ...MAIN, margin: 1.5 }];
   const b = board([piece('a', 100, 50), piece('b', 60, 40)], { sheets });

@@ -411,11 +411,14 @@ export default function Dashboard() {
   const stockCardRef = useRef<HTMLDivElement>(null);
   // « Sens des pièces »: the choice just clicked, run from the next render,
   // which holds it; and the plans already computed for this list.
-  const [directionRequest, setDirectionRequest] = useState<{ choice: DirectionChoice; previous: DirectionChoice } | null>(null);
+  // `back`: the plan on screen, changed by hand, was made with this very choice.
+  const [directionRequest, setDirectionRequest] = useState<{ choice: DirectionChoice; previous: DirectionChoice; back?: boolean } | null>(null);
   const planMemoryRef = useRef(createPlanMemory<OptimizationResult>());
   // The plan as computed, kept apart when it is changed by hand: a half panel
   // or a reopened plan too, which the memory above leaves out.
-  const automaticPlanRef = useRef<{ plan: OptimizationResult; pieces: Piece[]; key: string; shown: readonly unknown[] } | null>(null);
+  const automaticPlanRef = useRef<{ plan: OptimizationResult; pieces: Piece[]; key: string; shown: readonly unknown[]; restoredAt: string | null } | null>(null);
+  // The prices the mode was opened with: one committed late is not lost.
+  const manualShownRef = useRef<readonly unknown[]>([]);
   // What would replace a plan changed by hand, until the artisan answers.
   const [replaceRequest, setReplaceRequest] = useState<
     { kind: 'run'; resumed: boolean } | { kind: 'direction'; choice: DirectionChoice } | { kind: 'back' } | null
@@ -1436,7 +1439,7 @@ const commitPanelName = () => {
     }
     rememberPlanOnScreen();
     setOptions((prev) => optionsWithDirection(prev, choice));
-    setDirectionRequest({ choice, previous: direction });
+    setDirectionRequest({ choice, previous: direction, back: planIsEdited && planKey === directionKey(choice) });
   };
   // Compared only with the optimised plan of the same list.
   const optimisedPlan = direction === 'optimised' || planKey !== inputsKey ? null : planMemoryRef.current.recall(pieces, directionKey('optimised'))?.plan ?? null;
@@ -1618,6 +1621,11 @@ const commitPanelName = () => {
   // A click on « Sens des pièces », from the render that holds the choice.
   useEffect(() => {
     if (!directionRequest) return;
+    if (directionRequest.back) {
+      setDirectionRequest(null);
+      backToAutomatic();
+      return;
+    }
     const { choice } = directionRequest;
     const kept = planMemoryRef.current.recall(pieces, inputsKey);
     const step = directionStep({ planKey, keyOf: directionKey, choice, remembered: !!kept && sameShown(kept.shown, planShown) });
@@ -1661,6 +1669,7 @@ const commitPanelName = () => {
     if (manualEntry !== 'open' || !manualBoard) return;
     setLocatedPieceId(null);
     setOptimizeError(null);
+    manualShownRef.current = planShown;
     setManual(openSession(manualBoard, activeSheetIndex));
   };
   /** Closes the mode on this panel of the plan that stays. */
@@ -1679,11 +1688,13 @@ const commitPanelName = () => {
   };
   const finishManual = () => {
     if (!manual || !planResult) return;
-    const { plan } = stateOf(manual);
-    closeManual(plan);
+    const { plan: edited } = stateOf(manual);
+    closeManual(edited);
     if (!hasMoved(manual)) return;
+    // A price field left by the tap that opened the mode writes after it.
+    const plan = sameShown(manualShownRef.current, planShown) ? edited : repricedPlan(edited, currentPrices());
     rememberPlanOnScreen();
-    if (!planResult.handEdited) automaticPlanRef.current = { plan: planResult, pieces, key: inputsKey, shown: planShown };
+    if (!planResult.handEdited) automaticPlanRef.current = { plan: planResult, pieces, key: inputsKey, shown: planShown, restoredAt };
     setResult(plan);
     setRestoredAt(null);
     savePlan(plan);
@@ -1698,7 +1709,8 @@ const commitPanelName = () => {
     const plan = sameShown(kept.shown, planShown) ? kept.plan : repricedPlan(kept.plan, currentPrices());
     setOptimizeError(null);
     setResult(plan);
-    setRestoredAt(null);
+    // A plan reopened from history is one again, with its notice.
+    setRestoredAt(kept.restoredAt);
     setActiveSheetIndex(0);
     // Saved like a run: the history reopens the plan last on screen.
     savePlan(plan);

@@ -90,6 +90,24 @@ test('going back puts the known plan, else asks the server for a free run only',
   assert.match(run(), /if \(back && \(res\.status === 409 \|\| res\.status === 401\)\) \{\s*setPlanKey\(BACK_TO_AUTOMATIC_KEY\);\s*return;/);
 });
 
+test('a yes always replaces the plan, even on the direction the edited one was made with', () => {
+  // A refused run leaves the direction on another choice than the plan's own.
+  const click = between('const chooseDirection =', '\n  };');
+  assert.match(click, /back: planIsEdited && planKey === directionKey\(choice\)/);
+  const effect = between('if (!directionRequest) return;', '}, [directionRequest]);');
+  assert.match(effect, /if \(directionRequest\.back\) \{\s*setDirectionRequest\(null\);\s*backToAutomatic\(\);\s*return;/);
+});
+
+test('a reopened plan put back is a reopened plan again', () => {
+  assert.match(finish(), /automaticPlanRef\.current = \{[^}]*restoredAt/);
+  assert.match(back(), /setRestoredAt\(kept\.restoredAt\)/);
+});
+
+test('a price that changed during the mode is in the plan kept', () => {
+  assert.match(between('const openManual =', '\n  };'), /manualShownRef\.current = planShown;/);
+  assert.match(finish(), /sameShown\(manualShownRef\.current, planShown\) \? edited : repricedPlan\(edited, currentPrices\(\)\)/);
+});
+
 test('the way in is closed while something is read or computed, and absent from a free preview', () => {
   const entry = between('const manualEntry =', ';\n');
   for (const wait of ['isOptimizing', 'isProcessingVision', 'directionRequest', 'resumeRequest', 'planKey !== inputsKey']) assert.ok(entry.includes(wait), wait);

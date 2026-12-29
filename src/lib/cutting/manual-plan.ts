@@ -11,6 +11,8 @@
  */
 
 import {
+  EDGEBANDING_PRESETS,
+  bandedLengthM,
   buildMaterialStats,
   buildOffcutId,
   buildOffcutsForSheet,
@@ -131,7 +133,8 @@ function stockFor(board: ManualBoard, unit: PlacedPiece): { sheet: Sheet; stockI
 /** Whether the list lets this piece turn: no grain, no « ne pas tourner ». No when its line is gone from the list. */
 export function mayTurnUnit(board: ManualBoard, state: ManualState, pieceNumber: number): boolean {
   const unit = unitOf(state, pieceNumber);
-  if (!unit) return false;
+  // The plan itself says a piece follows a grain: that holds whatever its line reads.
+  if (!unit || unit.grain) return false;
   const lineId = listPieceIdOfPlaced(unit, board.setup.pieces);
   const line = lineId === null ? undefined : board.setup.pieces.find((piece) => piece.id === lineId);
   if (!line) return false;
@@ -239,15 +242,19 @@ function edgeSegments(board: ManualBoard, placed: readonly PlacedPiece[]): EdgeS
   if (before.some((segment) => segment.edgeId === undefined)) {
     return [...before, ...placed.filter((p) => !planned.has(p.pieceNumber)).flatMap((p) => priced(p, edgeBandPricePerM))];
   }
+  // A segment is named after the catalog colour, an unknown one after the first.
+  const bandingOf = (piece: PlacedPiece) => EDGEBANDING_PRESETS.find((preset) => preset.id === piece.edges?.color)?.id ?? EDGEBANDING_PRESETS[0].id;
   const rates = new Map<string, number>();
   for (const piece of base.placedPieces) {
-    const color = piece.edges?.color || 'none';
-    if (piece.edges && !rates.has(color)) rates.set(color, before.find((segment) => segment.edgeId === color)?.pricePerMeter ?? 0);
+    // Only a piece with a ticked side says something of a price; one with its own price says only its own.
+    const lengthM = bandedLengthM(piece);
+    const banding = bandingOf(piece);
+    if (!lengthM || piece.edges?.pricePerM !== undefined || rates.has(banding)) continue;
+    const segments = before.filter((segment) => segment.edgeId === banding);
+    const own = segments.find((segment) => Math.abs(segment.lengthM - lengthM) < EPS) ?? segments[0];
+    rates.set(banding, own?.pricePerMeter ?? 0);
   }
-  return placed.flatMap((piece) => {
-    const color = piece.edges?.color || 'none';
-    return priced(piece, rates.get(color) ?? edgePricePerM(color, edgeBandPricePerM, currency));
-  });
+  return placed.flatMap((piece) => priced(piece, rates.get(bandingOf(piece)) ?? edgePricePerM(bandingOf(piece), edgeBandPricePerM, currency)));
 }
 
 /** The step these panels and waiting pieces make. An empty panel leaves the plan. */

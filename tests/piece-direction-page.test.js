@@ -27,7 +27,7 @@ test('the buttons sit right above the plan card', () => {
 test('a click sets the choice, and the run starts from the next render, which holds it', () => {
   const click = between('const chooseDirection =', '\n  };');
   assert.match(click, /setOptions\(\(prev\) => optionsWithDirection\(prev, choice\)\)/);
-  assert.match(click, /setDirectionRequest\(\{ choice, previous: direction \}\)/);
+  assert.match(click, /setDirectionRequest\(\{ choice, previous: direction, back: /);
   assert.ok(!click.includes('handleRunOptimization'));
   assert.match(effect(), /directionStep\(\{ planKey, keyOf: directionKey, choice/);
   assert.match(effect(), /handleRunOptimization\(\{ direction: directionRequest, confirmed: true \}\)/);
@@ -52,7 +52,7 @@ test('the pieces read from a photo are still to check after a change of directio
 test('the plan is not called outdated while its new direction is computed, and is once it is refused', () => {
   assert.match(page, /const planIsStale = !!result && planKey !== null && planKey !== inputsKey && !directionRequest;/);
   assert.match(effect(), /handleRunOptimization\(\{ direction: directionRequest, confirmed: true \}\)\.finally\(\(\) => setDirectionRequest\(null\)\)/);
-  assert.equal((effect().match(/setDirectionRequest\(null\)/g) || []).length, 2, 'after the run, and at once for every other step');
+  assert.equal((effect().match(/setDirectionRequest\(null\)/g) || []).length, 3, 'after the run, and at once for every other step and for the way back');
   // Meanwhile the plan on screen is still the previous one: nothing to compare, nothing to click.
   assert.match(page, /const optimisedPlan = direction === 'optimised' \|\| planKey !== inputsKey \? null/);
   const click = between('const chooseDirection =', '\n  };');
