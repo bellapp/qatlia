@@ -719,6 +719,53 @@ test('the wrong one chosen, then the size offered tapped', async () => {
   assert.deepEqual(read().pieces.map((p) => p.height), [19.5, 24.5, 60]);
 });
 
+// Asked which one is wrong, many write it instead of opening the list: that names it, it does not say it is right.
+test('« one is wrong », then the wrong size written as it was read: its right size is asked, no plan', async () => {
+  for (const text of ['209', '209*68', '209 غالطة', 'ماشي 209*68']) {
+    for (const between of [false, true]) {
+      reset();
+      await sheet(FIVE);
+      await answer(button(1), choice);
+      // Something else answered meanwhile (a voice note, a photo): the same.
+      if (between && /^209(\*68)?$/.test(text)) await out({ text: 'جواب' }, 'assistant');
+      assert.equal(await answer(text, choice, 20_000), 'handled', text);
+      assert.equal(state.sent.at(-1).text, COMMA_COPY.editOne('ar', FIVE[4], 209), text);
+      assert.equal(sent('photo_result').length, 0, text);
+      assert.equal(await answer('20,9', choice, 30_000), 'handled', text);
+      assert.deepEqual(read().pieces.map((p) => p.height), [274, 195, 212, 119, 20.9, 60.5], text);
+      assert.equal(sent('photo_result').length, 1, text);
+    }
+  }
+});
+
+test('the one chosen written again as it was read: it was right, the plan goes', async () => {
+  reset();
+  await sheet(FIVE);
+  await answer(button(1), choice);
+  await answer('209', choice, 20_000);
+  assert.equal(await answer('209', choice, 30_000), 'handled');
+  assert.equal(read().pieces[4].height, 209);
+  assert.equal(sent('photo_result').length, 1);
+});
+
+test('« 212 is wrong », written right under the question: that one', async () => {
+  reset();
+  await sheet(FIVE);
+  await answer('212 غالطة', choice);
+  assert.equal(state.sent.at(-1).text, COMMA_COPY.editOne('ar', FIVE[2], 212));
+});
+
+test('the same photo again and the list refused: the question goes, never silence', async () => {
+  reset();
+  await sheet(FIVE);
+  await answer(button(1), choice);
+  const refused = commaRemind({ db: state.db, waId: WA, lang: 'ar', askChoice: async (text, buttons, kind) => buttons.length <= 3 && out({ text, buttons }, kind) });
+  const photoAt = new Date(Date.now() + 60_000);
+  await sheet(FIVE, { readId: OTHER, remind: (plan) => refused(plan, photoAt) });
+  assert.ok(state.sent.at(-1).text.startsWith(COMMA_COPY.sameSheet.ar));
+  assert.deepEqual(state.sent.at(-1).buttons, sent('comma_question')[0].buttons);
+});
+
 test('the choice cannot be sent: « write the right size », as before', async () => {
   reset();
   await sheet(FIVE);

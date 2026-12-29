@@ -366,13 +366,13 @@ export function commaRemind(input: {
       if (photoAt.getTime() <= about.at) return true;
       const doubts = commaDoubts(pieces);
       if (doubts.length === 0) return false;
-      const which = about.edit && doubts.length > 1;
-      const { text, buttons } = which
-        ? { text: COMMA_COPY.which[lang], buttons: commaChoices(lang, readId, pieces, doubts) }
-        : questionFor(lang, readId, pieces, doubts);
       // Still « one is wrong » when it was said: the plan waits longer (sendUnansweredPlan).
       await noteAbout(db, waId, readId, now.getTime(), about.edit);
-      await askChoice(`${COMMA_COPY.sameSheet[lang]}\n\n${text}`, buttons, which ? COMMA_EDIT_KIND : COMMA_QUESTION_KIND);
+      const again = (text: string) => `${COMMA_COPY.sameSheet[lang]}\n\n${text}`;
+      if (about.edit && doubts.length > 1 && (await askChoice(again(COMMA_COPY.which[lang]), commaChoices(lang, readId, pieces, doubts), COMMA_EDIT_KIND))) return true;
+      // The question itself, also when the list could not go: never silence.
+      const { text, buttons } = questionFor(lang, readId, pieces, doubts);
+      await askChoice(again(text), buttons, COMMA_QUESTION_KIND);
       return true;
     } catch (error) {
       console.error('[whatsapp] same sheet during the question: not asked again', describe(error));
@@ -531,9 +531,13 @@ export async function handleCommaAnswer(input: Send & { text: string | null; now
       return chosen && value !== undefined ? { line: chosen.line, field: chosen.field, value } : null;
     };
     const chosen = at(spot);
-    if (tap?.answer === 'edit' || typed === 'unclear') return await askSize(read, chosen);
+    // « 209 غالطة », of several: that one, said wrong.
+    const named = typed === 'unclear' && doubts.length > 1 ? Number(plain(text).match(NUMBER)?.[0].replace(/[,:]/, '.')) : NaN;
+    if (tap?.answer === 'edit' || typed === 'unclear') return await askSize(read, chosen ?? doubts.find((d) => same(d.value, named)) ?? null);
 
     const editing = underEdit || reach === 'edit';
+    // Asked which one is wrong: written as it was read, it names it, it does not say it is right.
+    const choosing = editing && !chosen && doubts.length > 1;
     let changes: Change[] = [];
     const tapped = tap && typeof tap.answer === 'object' ? tap.answer : null;
     if (tapped && 'line' in tapped) {
@@ -559,9 +563,10 @@ export async function handleCommaAnswer(input: Send & { text: string | null; now
       const said = lineChanges(stored, doubts, line, editing ? FAR : NEAR, editing ? chosen : null);
       // Not a line asked about: a piece or a panel, unless the right size was being asked.
       if (!said) return underEdit ? await askSize(read, chosen) : 'none';
-      if (saysNo(text)) return await askSize(read, chosen);
+      if (saysNo(text)) return await askSize(read, chosen ?? (doubts.length > 1 ? said[0].doubt : null));
       changes = said;
     }
+    if (choosing && changes.length > 0 && changes.every(({ doubt, size }) => same(doubt.value, size))) return await askSize(read, changes[0].doubt);
     changes = changes.filter(({ doubt, size }) => !same(doubt.value, size));
     if (spoken && changes.length > 0) return await askSize(read);
 

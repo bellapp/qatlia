@@ -254,7 +254,7 @@ export const COMMA_COPY = {
    * sent the photo again): which one, with commaChoices.
    */
   which: {
-    ar: 'شكون فيهم اللي غالط؟ ختارو من هنا 👇',
+    ar: 'أشمن قياس غالط؟ ختارو من هنا 👇',
     fr: 'Laquelle est fausse ? Choisissez-la ici 👇',
   },
   /** The button that opens the list of the sizes, above WhatsApp's three buttons (20 characters at most). */
