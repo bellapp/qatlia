@@ -186,7 +186,15 @@ export const en: Catalog = {
     cta: 'Get the app on Google Play',
     link: 'Android app',
     planOffer: 'Open your plans faster with the Android app.',
+    cardText: 'Install QatliA on your phone to open it in one tap.',
     install: 'Install',
+  },
+  appUpdate: {
+    text: 'A new version of QatliA is available.',
+    kept: 'Your pieces are kept.',
+    cta: 'Update',
+    offline: 'No connection. Try again in a moment.',
+    notKept: 'Your work cannot be kept on this device. Finish it before updating.',
   },
   iphoneHomeScreen: {
     title: 'Put QatliA on your iPhone screen.',

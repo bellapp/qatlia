@@ -7,8 +7,10 @@ import { StoreAppGuard } from '@/components/StoreAppGuard';
 import { LocaleProvider } from '@/components/LocaleProvider';
 import { WhatsAppFloating } from '@/components/WhatsAppContact';
 import { IphoneInstallHomeCard } from '@/components/IphoneInstall';
+import { AppUpdateBanner } from '@/components/AppUpdateBanner';
 import { ReferralAutoAttach } from '@/components/ReferralAutoAttach';
 import { AnalyticsTracker } from '@/components/AnalyticsTracker';
+import { AndroidInstallCard } from '@/components/AndroidInstallCard';
 import { recordBrowserVisit, withoutTracking } from '@/lib/acquisition';
 import { ANALYTICS_WAIT_MS, startAnalytics } from '@/lib/analytics-client';
 import type { ArabicVariant, Locale } from '@/i18n';
@@ -62,10 +64,14 @@ export function ClientShell({
           <ReferralAutoAttach />
           {/* Audience measurement (PostHog): page changes and the signed-in account. */}
           <AnalyticsTracker />
+          {/* On an Android phone, the Google Play app, above the WhatsApp button on the home pages. */}
+          <AndroidInstallCard />
           {/* The WhatsApp button, on the pages where it covers nothing (src/lib/whatsapp/site-contact.ts). */}
           <WhatsAppFloating />
           {/* On an iPhone, how to install QatliA, above that button on the home pages. */}
           <IphoneInstallHomeCard />
+          {/* A new version is out while this page was left open: offered, never forced. */}
+          <AppUpdateBanner />
         </PwaShell>
       </ThemeProvider>
     </LocaleProvider>

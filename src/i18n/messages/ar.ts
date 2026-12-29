@@ -190,7 +190,15 @@ export const ar: Catalog = {
     cta: 'حمّل التطبيق من Google Play',
     link: 'تطبيق أندرويد',
     planOffer: 'افتح مخططاتك بسرعة من تطبيق أندرويد.',
+    cardText: 'ثبّت QatliA على هاتفك لفتحه بلمسة واحدة.',
     install: 'تثبيت',
+  },
+  appUpdate: {
+    text: 'تتوفر نسخة جديدة من QatliA.',
+    kept: 'قطعك محفوظة.',
+    cta: 'تحديث',
+    offline: 'لا يوجد اتصال. حاول بعد قليل.',
+    notKept: 'لا يمكن حفظ عملك على هذا الجهاز. أكمله قبل التحديث.',
   },
   iphoneHomeScreen: {
     title: 'ضع QatliA على شاشة iPhone.',
