@@ -186,6 +186,7 @@ export const en: Catalog = {
     cta: 'Get the app on Google Play',
     link: 'Android app',
     planOffer: 'Open your plans faster with the Android app.',
+    cardText: 'Install QatliA on your phone to open it in one tap.',
     install: 'Install',
   },
   iphoneHomeScreen: {

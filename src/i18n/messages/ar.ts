@@ -190,6 +190,7 @@ export const ar: Catalog = {
     cta: 'حمّل التطبيق من Google Play',
     link: 'تطبيق أندرويد',
     planOffer: 'افتح مخططاتك بسرعة من تطبيق أندرويد.',
+    cardText: 'ثبّت QatliA على هاتفك لفتحه بلمسة واحدة.',
     install: 'تثبيت',
   },
   iphoneHomeScreen: {

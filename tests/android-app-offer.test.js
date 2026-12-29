@@ -30,7 +30,7 @@ stubModule('@/lib/whatsapp/deliver', {
 });
 
 const { storeAppUrl } = loadTsModule('src/lib/store-app.ts');
-const { shouldOfferAndroidApp, readOfferClosed, closeOffer } = loadTsModule('src/lib/android-app-offer.ts');
+const { shouldOfferAndroidApp, readOfferClosed, closeOffer, readAndroidCardClosed, closeAndroidCard, endAndroidOffers } =loadTsModule('src/lib/android-app-offer.ts');
 const { offerAndroidApp, planOfferFor, ANDROID_APP_OFFER_KIND } = loadTsModule('src/lib/whatsapp/app-offer.ts');
 const { lastBotKind } = loadTsModule('src/lib/whatsapp/store.ts');
 const { APP_OFFER_COPY } = loadTsModule('src/lib/whatsapp/copy.ts');
@@ -90,6 +90,55 @@ test('the atelier shows it under a plan just made by a signed-in customer', () =
   const page = read('src/app/(site)/atelier/page.tsx');
   assert.match(page, /\{userCredits !== null && !restoredAt && !planIsStale && !planIsOutdatedHandle && !showPhotoBanner && \(\s*<>\s*<AndroidAppBanner \/>/);
   assert.ok(page.indexOf('<AndroidAppBanner />') > page.indexOf('data-testid="cut-plan-svg"'), 'below the plan');
+});
+
+// The same card as on an iPhone, on the home pages (owner, 29/12/2026): until
+// then a visitor on Android had only a button to notice in the hero.
+const CARD = 'src/components/AndroidInstallCard.tsx';
+const memoryStorage = () => {
+  const kept = new Map();
+  return () => ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) });
+};
+
+test('the home card has its own link, its close button and its words in every language', () => {
+  const words = {
+    fr: ['Installez QatliA sur votre téléphone', 'Installer', 'Fermer'],
+    en: ['Install QatliA on your phone', 'Install', 'Close'],
+    ar: ['ثبّت QatliA على هاتفك', 'تثبيت', 'إغلاق'],
+  };
+  for (const [locale, expected] of Object.entries(words)) {
+    const html = renderComponent(CARD, 'AndroidInstallCardView', { onClose() {}, onInstall() {} }, locale);
+    for (const word of expected) assert.ok(html.includes(word), `${locale}: ${word}`);
+    assert.ok(html.includes('data-get-app=""'), locale);
+    assert.match(html, /<a href="https:\/\/play\.google\.com[^"]*site_home[^"]*" target="_blank" rel="noopener noreferrer"/);
+  }
+});
+
+test('closing the home card leaves the banner under a plan; following it, or having the app, ends both', () => {
+  const closed = memoryStorage();
+  closeAndroidCard(closed);
+  assert.equal(readAndroidCardClosed(closed), true);
+  assert.equal(readOfferClosed(closed), false);
+
+  const followed = memoryStorage();
+  endAndroidOffers(followed);
+  assert.equal(readAndroidCardClosed(followed), true);
+  assert.equal(readOfferClosed(followed), true);
+});
+
+test('the home card is on the home pages only, and absent from the server page', () => {
+  assert.equal(renderComponent(CARD, 'AndroidInstallCard', {}), '');
+  assert.match(read(CARD), /isHomePage\(usePathname\(\) \?\? ''\)/);
+  assert.match(read('src/components/ClientShell.tsx'), /<AndroidInstallCard \/>/);
+});
+
+// Orange is the page's main action (owner, 28/12/2026: « beaucoup d'orange pour les boutons »).
+test('neither install card has an orange button', () => {
+  for (const [file, name] of [[CARD, 'AndroidInstallCardView'], ['src/components/IphoneInstall.tsx', 'IphoneInstallCardView']]) {
+    const html = renderComponent(file, name, { onClose() {}, onHow() {}, onInstall() {} });
+    assert.doesNotMatch(html, /bg-brand-/, name);
+    assert.match(html, /bg-slate-900[^"]*dark:bg-white/, name);
+  }
 });
 
 const WA = '212600000001';
