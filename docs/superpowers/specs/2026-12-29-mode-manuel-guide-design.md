@@ -25,17 +25,18 @@ Les clients d'un atelier demandent parfois un débitage « fait d'une telle faç
 21 listes (19 fiches de clients relues et 2 listes de référence), panneau 278 × 208, lame de 3 mm, 589 pièces essayées une par une sur le plan optimisé.
 
 - 530 pièces (90 %) ont au moins une autre place libre, parfois un simple décalage. 59 n'en ont aucune : sans « à côté » ni panneau neuf, elles seraient bloquées.
-- Sur 12 listes, des places vides assez grandes doivent être refusées : la pièce y tiendrait, mais le panneau ne serait plus coupable de bord à bord.
-- Une pièce peut avoir plus de 200 positions possibles : il faut montrer des zones, pas des positions.
+- Sur 12 listes, certains coins d'une zone vide doivent être refusés, et sur 4 listes des zones entières : la pièce y tiendrait, mais le panneau ne serait plus coupable de bord à bord.
+- Une pièce a au plus 17 zones sur tout le plan, contre plus de 200 positions : on montre des zones.
 - Les plans actuels passent tous le contrôle de coupe.
-- Trouver les places d'une pièce prend moins de 30 ms sur un ordinateur : tout se fait dans la page, sans le serveur.
+- Trouver les zones d'une pièce prend 41 ms au plus sur un ordinateur, 150 petites pièces sur un panneau comprises : tout se fait dans la page, sans le serveur.
+- Refaire les coupes d'un panneau à partir de ses pièces seules, sans soin, peut changer le résultat sans rien déplacer : un panneau est passé de 13,4 à 23,9 mètres, un autre a vu sa plus grande chute tomber de 0,88 à 0,15 m². Voir « Règles du plan ».
 
 ## Écran
 
-Sous les boutons de sens, un bouton **« Modifier à la main »**. Il ouvre le mode sur le plan affiché.
+Sous les boutons de sens, un bouton **« Modifier à la main »**. Il ouvre le mode sur le plan affiché. Il est inactif si le plan est à recalculer, et absent sur l'aperçu gratuit d'une photo.
 
 ```
-Modifier à la main        [Annuler] [Tourner]
+[Annuler]  [Tourner]  [Mettre à côté]
 ┌──────────────────────────────┐
 │ pièces │ pièce    │░░░░░░░░░│   ░ place possible
 │        │ choisie  │░░░░░░░░░│
@@ -46,32 +47,36 @@ Modifier à la main        [Annuler] [Tourner]
 ```
 
 - **Toucher une pièce** la choisit. Les places où elle tient s'allument sur ce panneau, et les onglets des autres panneaux qui ont une place sont marqués.
-- **Toucher une place** y pose la pièce, calée dans le coin le plus proche du doigt.
+- **Toucher une place** y pose la pièce, calée dans le coin permis le plus proche du doigt.
 - **Mettre à côté** enlève la pièce choisie du plan. Elle attend sous le panneau ; la toucher la reprend.
 - **Tourner** montre les places de la pièce dans l'autre sens. Inactif si le ramage ou « ne pas tourner » la fixe.
-- **Nouveau panneau** pose la pièce choisie sur un panneau neuf, le même que le panneau principal. Avec un stock limité, seulement s'il en reste.
+- **Nouveau panneau** pose la pièce choisie sur un panneau neuf : le panneau principal, ou celui de la matière de la pièce quand les matières sont séparées. Avec un stock limité : le panneau principal s'il en reste, sinon le plus petit panneau restant où la pièce tient ; inactif s'il n'y en a pas.
 - **Un panneau vidé** disparaît du plan.
-- **Annuler** revient d'un pas ; **Tout annuler** ferme le mode et garde le plan d'avant.
-- **Terminer** garde le nouveau plan. Inactif tant qu'une pièce placée au départ attend à côté : aucune pièce ne peut être oubliée. Comme elle avait une place au départ, il est toujours possible de la remettre.
+- **Annuler** revient d'un pas ; **Tout annuler** ferme le mode et garde le plan d'avant. Il demande confirmation dès qu'une pièce a bougé.
+- **Terminer** garde le nouveau plan. Inactif tant qu'une pièce placée au départ attend à côté : aucune pièce ne peut être oubliée. Si sa place a été prise et que le stock est épuisé, il reste à lui faire de la place, ou à revenir avec « Annuler ».
 - Une pièce que le calcul n'avait pas pu placer apparaît aussi à côté. Elle peut être placée à la main, mais n'empêche pas de terminer.
-- **Pendant le mode**, le prix, le nombre de panneaux et les chutes suivent chaque déplacement. Le calcul, le sens des pièces, les exports et le devis sont inactifs.
+- **Pendant le mode**, le prix, le nombre de panneaux et les chutes suivent chaque déplacement. Tout ce qui changerait le plan ou le sortirait est inactif : la liste, le panneau et les réglages, la photo, le calcul, le sens des pièces, « Nouveau débit », les exports et le devis. Toucher une pièce ne lance plus « Voir sur le plan ».
 - Si la page est quittée avant « Terminer », le plan d'avant reste.
 
-Après « Terminer », le plan porte la mention **« Modifié à la main »**, avec **« Revenir au plan automatique »**. Recalculer, ou choisir un sens, remplace le plan : l'écran demande d'abord confirmation.
+Après « Terminer », le plan porte la mention **« Modifié à la main »**, avec **« Revenir au plan automatique »**. Ce bouton, un recalcul et un choix de sens, même celui déjà marqué, remplacent le plan : l'écran demande d'abord confirmation.
 
 Textes en français, anglais et arabe, en mots simples, comme le reste de l'atelier.
 
 ## Règles du plan
 
-- Une place n'est allumée que si la pièce tient dans les marges, sans chevauchement, avec l'épaisseur de la lame, et si le panneau reste coupable de bord à bord.
+- Une zone est un rectangle vide où la pièce tient, dans les marges et avec l'épaisseur de la lame. Un de ses quatre coins est permis si le panneau reste coupable de bord à bord avec la pièce posée là. La zone s'allume si au moins un coin est permis.
 - Une pièce ne va que sur un panneau de sa matière quand les matières sont séparées, et garde le sens de son ramage.
+- Les chants tournent avec la pièce, à l'écran, dans le PDF et dans le prix, pièces carrées comprises.
+- Les numéros des pièces ne changent pas quand elles bougent.
 - Un demi-panneau garde sa taille ; il reçoit des pièces comme un autre.
 - Chutes, mètres de coupe, pertes et prix sont recalculés pour les panneaux touchés seulement. Un panneau non touché garde exactement ses valeurs.
+- Les coupes d'un panneau touché sont comptées comme le fait le calcul automatique, et cherchées avec le même soin : peu de mètres, une grande chute. C'est la première chose à construire et à mesurer, avant l'écran.
 - Ouvrir le mode et terminer sans rien déplacer ne change rien, et n'enregistre rien.
 
 ## Crédits et enregistrement
 
-- **Aucun crédit**, jamais : rien n'est envoyé au calcul.
+- **Modifier à la main ne prend aucun crédit** : rien n'est envoyé au serveur de calcul.
+- **« Revenir au plan automatique »** le remet aussitôt s'il est connu de la page. Sinon il est recalculé sans crédit pendant les 24 heures gratuites ; après, l'écran montre « Recalculer » comme aujourd'hui, et rien ne part sans ce clic.
 - **« Terminer » enregistre le plan comme une nouvelle ligne de l'historique**, une seule fois, pas à chaque déplacement. Le plan automatique reste dans l'historique.
 - Un projet rouvert garde son plan modifié et sa mention.
 - PDF, PNG, DXF et devis montrent le plan modifié.
@@ -86,6 +91,7 @@ Textes en français, anglais et arabe, en mots simples, comme le reste de l'atel
 
 - Panneau J et barres (1D) : le bouton n'est pas affiché. Sur un panneau J, la place d'une pièce dépend de sa poignée.
 - Échanger deux pièces en un geste : on passe par « à côté ».
+- Retirer pour de bon une pièce, ou en ajouter une nouvelle : cela se fait dans la liste, puis on recalcule, et le nouveau plan remplace les déplacements.
 - Déplacer une rangée entière, changer une mesure dans le plan, poser au millimètre près.
 - WhatsApp : le bot continue d'envoyer le plan optimisé.
 
@@ -102,6 +108,10 @@ Textes en français, anglais et arabe, en mots simples, comme le reste de l'atel
 
 - Sur les 21 listes et sur des listes tirées au hasard, des suites de déplacements au hasard : toujours les mêmes pièces au total, aucun chevauchement, rien hors du panneau, chaque panneau coupable.
 - Prix et chutes après déplacement : comparés à un calcul indépendant. Panneau non touché : valeurs identiques.
+- Coupes refaites sur les plans automatiques non modifiés des 21 listes : pas plus de 3 % de mètres en plus par panneau, et une plus grande chute au moins égale à 95 %. Sinon, s'arrêter et en parler au propriétaire.
+- Panneau vidé ou ajouté, demi-panneau vidé, panneau ajouté après un demi : écran, onglets, PDF, matières et prix d'accord entre eux.
+- Pièce tournée avec un seul chant, carrée ou non : le chant reste sur le bon côté.
+- Liste dont l'ordre des lignes a changé : la pièce déplacée reste reliée à sa ligne.
 - « Annuler » répété jusqu'au début redonne exactement le plan de départ.
 - Ramage, « ne pas tourner », matières séparées, demi-panneau, stock limité, marges, lame à zéro.
 - Enregistrement et réouverture ; ancien projet sans détail de coupe : le mode s'ouvre, ou son bouton n'est pas affiché, jamais d'erreur.
