@@ -95,7 +95,7 @@ test('the sheet tabs show an amber dot on every panel holding the piece', () => 
   // Without marks, nothing changes.
   assert.doesNotMatch(renderSheetTabs({ wasteRates: [2, 3], activeIndex: 0 }), /sheet-tab-mark|data-marked/);
   // The atelier passes the panels holding the located piece.
-  assert.match(slice('<SheetTabs', '/>'), /marked=\{locatedSheets\}/);
+  assert.match(slice('<SheetTabs', '/>'), /marked=\{manual \? [^}]*? : locatedSheets\}/);
 });
 
 // --- the atelier -------------------------------------------------------------
@@ -106,7 +106,7 @@ test('the atelier hands the list its locate props and keeps the located id in on
   assert.match(tag, /locatedPieceId=\{located\}/);
   assert.match(tag, /onLocatePiece=\{locatePiece\}/);
   assert.match(PAGE, /const \[locatedPieceId, setLocatedPieceId\] = useState<string \| null>\(null\);/);
-  assert.match(PAGE, /const locatable = useMemo\(\s*\(\) => \(planIsStale \|\| planIsOutdatedHandle \? new Set<string>\(\) : locatablePieceIds\(result, pieces\)\),\s*\[result, pieces, planIsStale, planIsOutdatedHandle\],?\s*\);/);
+  assert.match(PAGE, /const locatable = useMemo\(\s*\(\) => \(manual \|\| planIsStale \|\| planIsOutdatedHandle \? new Set<string>\(\) : locatablePieceIds\(result, pieces\)\),\s*\[result, pieces, manual, planIsStale, planIsOutdatedHandle\],?\s*\);/);
 });
 
 // Review, 2026-12-04: a plan made old by an edit (or a J plan with the old
@@ -174,7 +174,7 @@ test('the find bar sits right under the plan toolbar and steps through the panel
 });
 
 test('a tap on a piece of the plan finds its line; a second tap clears', () => {
-  assert.match(SVG, /<g key=\{`\$\{p\.sheetIndex\}_\$\{p\.pieceNumber\}`\} onClick=\{\(\) => locateFromPlan\(p\.pieceId\)\}/);
+  assert.match(SVG, /<g key=\{`\$\{p\.sheetIndex\}_\$\{p\.pieceNumber\}`\} onClick=\{\(\) => \(manual \? [^:]*? : locateFromPlan\(p\.pieceId\)\)\}/);
   const handler = slice('const locateFromPlan = ', 'const showEdgePriceField');
   assert.match(handler, /listPieceIdOfPlaced\(\{ pieceId: placedPieceId \}, pieces\)/);
   // The decision is nextLocated (tests/plan-locate.test.js).

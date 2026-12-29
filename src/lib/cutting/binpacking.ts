@@ -92,7 +92,7 @@ export function bandedLengthM(placed: Pick<PlacedPiece, 'edges' | 'originalWidth
 }
 
 /** The edge banding of a placed piece, priced; null when there is none to count. */
-function edgeSegmentOf(placed: PlacedPiece, ownPricePerM?: number, currency?: AppCurrency): EdgeSegmentCostLine | null {
+export function edgeSegmentOf(placed: PlacedPiece, ownPricePerM?: number, currency?: AppCurrency): EdgeSegmentCostLine | null {
   if (!placed.edges) return null;
   const presetId = placed.edges.color || 'none';
   const preset = EDGEBANDING_PRESETS.find((e) => e.id === presetId) || EDGEBANDING_PRESETS[0];
@@ -388,6 +388,8 @@ export interface OptimizationResult {
   handleProfileWidth?: number;
   /** The half panel the plan ends with (see `OptimizationOptions.halfLastPanel`). Absent when every sheet is whole. */
   halfPanel?: { sheetIndex: number; width: number; height: number; cut: HalfCut };
+  /** « Modifier à la main »: pieces were moved on this plan after it was computed (src/lib/cutting/manual-plan.ts). Same plan key as the computed one: only this tells them apart. */
+  handEdited?: true;
 }
 
 /**
@@ -1576,11 +1578,11 @@ function roundTo(value: number, decimals: number): number {
   return Math.round(value * factor) / factor;
 }
 
-function buildOffcutId(sheetIndex: number, x: number, y: number, width: number, height: number): string {
+export function buildOffcutId(sheetIndex: number, x: number, y: number, width: number, height: number): string {
   return `sheet${sheetIndex}_offcut_${roundTo(x, 2)}x${roundTo(y, 2)}_${roundTo(width, 2)}x${roundTo(height, 2)}`;
 }
 
-function buildOffcutsForSheet(freeRects: FreeRect[], sheet: Sheet, sheetIndex: number, options: OptimizationOptions): Offcut[] {
+export function buildOffcutsForSheet(freeRects: FreeRect[], sheet: Sheet, sheetIndex: number, options: OptimizationOptions): Offcut[] {
   const margin = Math.max(0, sheet.margin || 0);
   const minX = margin;
   const minY = margin;
@@ -1615,7 +1617,7 @@ function buildOffcutsForSheet(freeRects: FreeRect[], sheet: Sheet, sheetIndex: n
   });
 }
 
-function buildSheetResult(sheet: Sheet, sheetIndex: number, defaultMaterial: MaterialType, pieces: PlacedPiece[], usedArea: number, freeRects: FreeRect[], options: OptimizationOptions, cuts: CutInstruction[]): SheetResult {
+export function buildSheetResult(sheet: Sheet, sheetIndex: number, defaultMaterial: MaterialType, pieces: PlacedPiece[], usedArea: number, freeRects: FreeRect[], options: OptimizationOptions, cuts: CutInstruction[]): SheetResult {
   const sheetArea = sheet.width * sheet.height;
   return {
     index: sheetIndex,
@@ -1942,7 +1944,7 @@ function chooseBetterLimitedPlan(current: PlanCandidate | null, next: PlanCandid
   return next.placedPieces.length > current.placedPieces.length ? next : current;
 }
 
-function buildMaterialStats(sheets: SheetResult[]): MaterialStats[] {
+export function buildMaterialStats(sheets: SheetResult[]): MaterialStats[] {
   const byMaterial = new Map<MaterialType, { sheetsUsed: number; totalPieces: number; usedArea: number; totalArea: number }>();
 
   for (const sheet of sheets) {
@@ -1967,7 +1969,7 @@ function buildMaterialStats(sheets: SheetResult[]): MaterialStats[] {
 // closed `MaterialType` union, but this keeps material matching robust
 // against incidental whitespace/case coming from imports rather than relying
 // on values always being exactly canonical.
-function normalizeMaterialKey(material: string | null | undefined): string {
+export function normalizeMaterialKey(material: string | null | undefined): string {
   return String(material || '').trim().toLowerCase();
 }
 
@@ -3271,6 +3273,22 @@ function searchWithDirection(
   return { ...best, plan: { ...best.plan, unplacedPieces: best.plan.unplacedPieces.map(withoutDirection) } };
 }
 
+/** The price line of one panel of a plan. All but the price is for the price detail (src/lib/cost-detail.ts) only. */
+export function sheetCostLine(sheet: SheetResult, pricing: StockPricing): SheetCostLine {
+  return {
+    areaM2: (sheet.width * sheet.height) / 10000,
+    quantity: 1,
+    pricing,
+    material: sheet.material,
+    ...(sheet.label ? { label: sheet.label.slice(0, 80) } : {}),
+    ...(sheet.color ? { color: sheet.color.slice(0, 60) } : {}),
+    widthCm: sheet.width,
+    heightCm: sheet.height,
+    ...(sheet.half ? { half: true } : {}),
+    ...(sheet.stockRow ? { stockRow: true } : {}),
+  };
+}
+
 // ─── Main 2D Optimizer (multi-sheet) ──────────────────────────────
 export function optimizeCutting2D(
   pieces: Piece[], sheets: Sheet[], options: Partial<OptimizationOptions> = {}
@@ -3332,21 +3350,9 @@ export function optimizeCutting2D(
     const pricing = sheetPricing({ ...whole, material: whole.material || defaultMat }, mergedOptions.stockPricingOverrides, mergedOptions.currency);
     return pricing.mode === 'per_m2' ? { mode: 'per_sheet', value: pricing.value * ((whole.width * whole.height) / 10000) } : pricing;
   };
-  const sheetCostLines: SheetCostLine[] = finalPlan.sheets.map((sheet) => ({
-    areaM2: (sheet.width * sheet.height) / 10000,
-    quantity: 1,
-    pricing: sheet.half
-      ? { mode: 'per_sheet', value: halfPanelPrice(wholePanelPricing().value) }
-      : sheetPricing(sheet, mergedOptions.stockPricingOverrides, mergedOptions.currency),
-    // Which panel this is, for the price detail (src/lib/cost-detail.ts) only.
-    material: sheet.material,
-    ...(sheet.label ? { label: sheet.label.slice(0, 80) } : {}),
-    ...(sheet.color ? { color: sheet.color.slice(0, 60) } : {}),
-    widthCm: sheet.width,
-    heightCm: sheet.height,
-    ...(sheet.half ? { half: true } : {}),
-    ...(sheet.stockRow ? { stockRow: true } : {}),
-  }));
+  const sheetCostLines: SheetCostLine[] = finalPlan.sheets.map((sheet) => sheetCostLine(sheet, sheet.half
+    ? { mode: 'per_sheet', value: halfPanelPrice(wholePanelPricing().value) }
+    : sheetPricing(sheet, mergedOptions.stockPricingOverrides, mergedOptions.currency)));
 
   // Edge banding cost: derived from the pieces the packer actually placed
   // (`finalPlan.placedPieces`, one entry per placed unit), never from the

@@ -55,7 +55,7 @@ test('the mark of a partial batch survives the sign-in in the kept work', () => 
 
 test('the plan after a photo is never charged: the server refuses it unless covered, and the atelier stays quiet', () => {
   const run = page.slice(page.indexOf('const handleRunOptimization = async'), page.indexOf('storeAnalysisPass(data.analysisPass);', page.indexOf('const handleRunOptimization = async')));
-  assert.match(run, /\.\.\.\(fromPhoto \|\| direction \? \{ onlyIfCovered: true \} : \{\}\)/);
+  assert.match(run, /\.\.\.\(fromPhoto \|\| direction \|\| back \? \{ onlyIfCovered: true \} : \{\}\)/);
   assert.match(run, /if \(fromPhoto && \(res\.status === 409 \|\| res\.status === 401\)\) return;/, 'no error, no sign-in prompt for a run nobody asked for');
   assert.ok(run.indexOf('if (fromPhoto && (res.status === 409') < run.indexOf('askSignInKeepingWork('), 'before the sign-in prompt');
 });
@@ -88,9 +88,9 @@ test('the pass counts only while its own expiry is more than 2 minutes away', ()
 });
 
 test('a plan from the photo says so, names the panel and asks to check the pieces read', () => {
-  assert.match(page, /const handleRunOptimization = async \(\{ resumed = false, fromPhoto = false, direction \}/);
+  assert.match(page, /const handleRunOptimization = async \(\{ resumed = false, fromPhoto = false, direction, back = false, confirmed = false \}/);
   // A change of direction keeps the notice: the pieces are the same ones, still to check.
-  assert.match(page, /setPlanFromPhoto\(fromPhoto \|\| \(!!direction && planFromPhoto\)\)/, 'set on each successful run: a manual run clears it');
+  assert.match(page, /setPlanFromPhoto\(fromPhoto \|\| \(\(!!direction \|\| back\) && planFromPhoto\)\)/, 'set on each successful run: a manual run clears it');
   const notice = page.slice(page.indexOf('data-testid="photo-plan-notice"') - 400, page.indexOf('data-testid="photo-plan-notice"') + 2400);
   assert.match(notice, /planFromPhoto && !planIsStale && !planIsOutdatedHandle/);
   assert.match(notice, /atelier\.photoPlan\.notice/);

@@ -66,6 +66,7 @@ export function pickRestorableResult(value: unknown): OptimizationResult | null 
     if (halfPanel) restored.halfPanel = halfPanel;
     else delete restored.halfPanel;
   }
+  if ('handEdited' in value && value.handEdited !== true) delete restored.handEdited;
   return restored as unknown as OptimizationResult;
 }
 

@@ -70,7 +70,7 @@ test('the atelier: PDF, DXF, PNG, JSON and the quote all go through the one guar
 test('the atelier: the notice reads the dedicated key for an old J plan, the generic one otherwise', () => {
   const page = read('src/app/(site)/atelier/page.tsx');
   assert.match(page, /const planIsOutdatedHandle = !!result && isOutdatedHandlePlan\(result\)/);
-  assert.match(page, /t\(planIsOutdatedHandle \? 'atelier\.optimize\.outdatedHandlePlan' : 'atelier\.optimize\.stale'\)/);
+  assert.match(page, /t\(planIsOutdatedHandle \? 'atelier\.optimize\.outdatedHandlePlan' : planKey === BACK_TO_AUTOMATIC_KEY \? 'atelier\.manual\.backLater' : 'atelier\.optimize\.stale'\)/);
   // The bottom bar and the header button say the same thing.
   assert.match(page, /<PlanBar [^>]*outdated=\{planIsOutdatedHandle\}/);
   assert.match(page, /<PlanHeaderButton [^>]*outdated=\{planIsOutdatedHandle\}/);

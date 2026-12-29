@@ -146,6 +146,11 @@ import { fileNameFromContentDisposition } from '@/lib/document-filename';
 import { piecesOnlyOnScreen } from '@/lib/new-job';
 import { planInputsKey, planShortcut } from '@/lib/plan-inputs';
 import { createPlanMemory, directionState, directionStep, optionsWithDirection, panelsToCompare, repricedPlan, sameShown, type DirectionChoice } from '@/lib/plan-direction';
+import { BACK_TO_AUTOMATIC_KEY, replaceStep } from '@/lib/plan-replace';
+import { openManualBoard } from '@/lib/cutting/manual-plan';
+import { hasMoved, openSession, placesOf, showSheet, stateOf, tapPiece, type ManualSession } from '@/lib/manual-session';
+import { ManualModeBottom, ManualModeEntry, ManualModeTop, ManualZonesLayer } from '@/components/atelier/ManualMode';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PlanBar, PlanHeaderButton } from '@/components/PlanShortcut';
 import { useTyping } from '@/components/WhatsAppContact';
 import {
@@ -162,6 +167,13 @@ import {
 // Without a quantity: as many panels as needed, the plan of every ordinary job.
 // A typed quantity turns the stock into a limit (see stockForRun).
 const DEFAULT_SHEETS: Sheet[] = [withoutQuantity(DEFAULT_STOCK_SHEET)];
+
+/**
+ * « Modifier à la main » is open: a part of the page that would change the
+ * plan or take it out cannot be reached, by a finger or by the keyboard.
+ * React 18 has no `inert` of its own; the attribute goes through as written.
+ */
+const offDuring = (manual: ManualSession | null) => (manual ? ({ inert: '' } as Record<string, string>) : {});
 
 /** Day and time of the save, as the history cards show it. */
 const RESTORED_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
@@ -302,11 +314,17 @@ export default function Dashboard() {
   const [stockOpen, setStockOpen] = useState(false);
   const [pieces, setPieces] = useState<Piece[]>(INITIAL_PIECES);
   const [options, setOptions] = useState<OptimizationOptions>(OPTIONS_DEFAULTS);
-  const [result, setResult] = useState<OptimizationResult | null>(null);
+  const [planResult, setResult] = useState<OptimizationResult | null>(null);
+  // « Modifier à la main » (src/lib/manual-session.ts): while it is open the
+  // page draws and prices its plan; the plan of before stays in the state, and
+  // is the one kept if the page is left.
+  const [manual, setManual] = useState<ManualSession | null>(null);
+  const result = manual ? stateOf(manual).plan : planResult;
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [optimizeError, setOptimizeError] = useState<string | null>(null);
   const [isProcessingVision, setIsProcessingVision] = useState(false);
-  const [activeSheetIndex, setActiveSheetIndex] = useState(0);
+  const [planSheetIndex, setActiveSheetIndex] = useState(0);
+  const activeSheetIndex = manual ? manual.sheetIndex : planSheetIndex;
   const [zoomLevel, setZoomLevel] = useState(1);
   /** The chants on the plan, its PNG and its PDF: kept on the device, read once mounted. */
   const [showEdges, setShowEdges] = useState(true);
@@ -393,8 +411,19 @@ export default function Dashboard() {
   const stockCardRef = useRef<HTMLDivElement>(null);
   // « Sens des pièces »: the choice just clicked, run from the next render,
   // which holds it; and the plans already computed for this list.
-  const [directionRequest, setDirectionRequest] = useState<{ choice: DirectionChoice; previous: DirectionChoice } | null>(null);
+  // `back`: the plan on screen, changed by hand, was made with this very choice.
+  const [directionRequest, setDirectionRequest] = useState<{ choice: DirectionChoice; previous: DirectionChoice; back?: boolean } | null>(null);
   const planMemoryRef = useRef(createPlanMemory<OptimizationResult>());
+  // The plan as computed, kept apart when it is changed by hand: a half panel
+  // or a reopened plan too, which the memory above leaves out.
+  const automaticPlanRef = useRef<{ plan: OptimizationResult; pieces: Piece[]; key: string; shown: readonly unknown[]; restoredAt: string | null } | null>(null);
+  // The prices the mode was opened with: one committed late is not lost.
+  const manualShownRef = useRef<readonly unknown[]>([]);
+  // What would replace a plan changed by hand, until the artisan answers.
+  const [replaceRequest, setReplaceRequest] = useState<
+    { kind: 'run'; resumed: boolean } | { kind: 'direction'; choice: DirectionChoice } | { kind: 'back' } | null
+  >(null);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const savesRef = useRef<Promise<void>>(Promise.resolve());
   // A resumed scan or run spends a credit: at most one per page load.
   const resumingRef = useRef(false);
@@ -800,12 +829,12 @@ const commitPanelName = () => {
         options: limitOptions,
         stockRows: stockUsed.rows,
         // Typed as a plan for the payload; the draft leaves it out when there is none.
-        result: result as OptimizationResult,
+        result: planResult as OptimizationResult,
         displayUnit,
         migratedFromLegacyUnit: pendingUnitMigration || migratedFromLegacyUnit,
       }),
-      hasPlan: !!result,
-      plannedPieces: plannedPiecesRef.current,
+      hasPlan: !!planResult,
+      plannedPieces:plannedPiecesRef.current,
       planKey,
       cutMode,
       projectId: lastSavedProjectId,
@@ -1089,6 +1118,8 @@ const commitPanelName = () => {
     || resumeOffer !== null
     || resumeRequest !== null
     || directionRequest !== null
+    || manual !== null
+    || replaceRequest !== null
     || nameSaveState === 'saving'
     || savesRunningRef.current > 0
     // A photo not stored yet is in this page only: reloaded, just its thumbnail would come back.
@@ -1384,21 +1415,36 @@ const commitPanelName = () => {
   /**
    * Kept to come back to and to compare with. Never the free preview: put back,
    * it would pass for a paid plan. Nor a plan reopened as saved, by an engine
-   * and at prices that may no longer be today's.
+   * and at prices that may no longer be today's. Nor one changed by hand: it
+   * has the key of the automatic plan and is not it.
    */
   const rememberPlanOnScreen = () => {
-    if (!result || photoPreviewRef.current || restoredAt || result.halfPanel || planKey !== inputsKey) return;
-    planMemoryRef.current.remember(pieces, inputsKey, result, planShown);
+    if (!planResult || planResult.handEdited || photoPreviewRef.current || restoredAt || planResult.halfPanel || planKey !== inputsKey) return;
+    planMemoryRef.current.remember(pieces, inputsKey, planResult, planShown);
   };
-  const chooseDirection = (choice: DirectionChoice) => {
-    if (choice === direction || isOptimizing || directionRequest) return;
+  // Changed by hand, and nobody has asked for the automatic plan back.
+  const planIsEdited = !!planResult?.handEdited && planKey !== BACK_TO_AUTOMATIC_KEY;
+  const chooseDirection = (choice: DirectionChoice, { confirmed = false }: { confirmed?: boolean } = {}) => {
+    if (isOptimizing || directionRequest) return;
+    const step = replaceStep({ editing: !!manual, edited: planIsEdited, confirmed, fromPhoto: false });
+    if (step === 'refuse') return;
+    if (step === 'ask') {
+      setReplaceRequest({ kind: 'direction', choice });
+      return;
+    }
+    if (choice === direction) {
+      // The direction already marked: what it gave before the pieces were moved.
+      if (planIsEdited) backToAutomatic();
+      return;
+    }
     rememberPlanOnScreen();
     setOptions((prev) => optionsWithDirection(prev, choice));
-    setDirectionRequest({ choice, previous: direction });
+    setDirectionRequest({ choice, previous: direction, back: planIsEdited && planKey === directionKey(choice) });
   };
   // Compared only with the optimised plan of the same list.
   const optimisedPlan = direction === 'optimised' || planKey !== inputsKey ? null : planMemoryRef.current.recall(pieces, directionKey('optimised'))?.plan ?? null;
-  const optimisedSheets = panelsToCompare(result, optimisedPlan);
+  // A plan changed by hand is not what the direction gives: its panels are not compared.
+  const optimisedSheets = manual || planIsEdited ? null : panelsToCompare(result, optimisedPlan);
   // A J plan computed with the old, wrong handle side: it never leaves as a file.
   const planIsOutdatedHandle = !!result && isOutdatedHandlePlan(result);
   // A click on an export of such a plan brings the notice into view and marks it.
@@ -1425,6 +1471,7 @@ const commitPanelName = () => {
     reading: isProcessingVision,
     typing,
   });
+  const showPlanBar = shortcut.bar && !manual;
   const runFromShortcut = () => {
     shortcutRunRef.current = true;
     void handleRunOptimization();
@@ -1458,12 +1505,23 @@ const commitPanelName = () => {
       });
   };
 
-  const handleRunOptimization = async ({ resumed = false, fromPhoto = false, direction }: {
+  const handleRunOptimization = async ({ resumed = false, fromPhoto = false, direction, back = false, confirmed = false }: {
     resumed?: boolean;
     fromPhoto?: boolean;
     /** A click on « Sens des pièces » asked for this run. */
     direction?: { previous: DirectionChoice };
+    /** « Revenir au plan automatique » asked for it. */
+    back?: boolean;
+    /** The artisan said yes to losing the pieces moved by hand. */
+    confirmed?: boolean;
   } = {}) => {
+    // Every way to a new plan goes through here: one changed by hand is asked about first.
+    const step = replaceStep({ editing: !!manual, edited: planIsEdited, confirmed, fromPhoto });
+    if (step === 'refuse') return;
+    if (step === 'ask') {
+      setReplaceRequest({ kind: 'run', resumed });
+      return;
+    }
     // Taken now: the pieces can still be edited while the answer is on its way.
     const runKey = planInputsKey({ pieces, sheets: stockRun.sheets, options: limitOptions, cutMode });
     // A run that failed leaves the plan and the choice as they were.
@@ -1493,8 +1551,8 @@ const commitPanelName = () => {
           analysisPass: readAnalysisPass() ?? undefined,
           // The plan after a photo is free or does not happen: the server
           // refuses it (409) rather than charge a pass it does not accept.
-          // So is a change of direction.
-          ...(fromPhoto || direction ? { onlyIfCovered: true } : {}),
+          // So is a change of direction, or the way back to the automatic plan.
+          ...(fromPhoto || direction || back ? { onlyIfCovered: true } : {}),
         }),
       });
       const data = await res.json().catch(() => null);
@@ -1506,6 +1564,12 @@ const commitPanelName = () => {
       // A direction that is not covered: the choice stays, and the notice above
       // the plan offers to recalculate.
       if (direction && (res.status === 409 || res.status === 401)) return;
+      // Nor a way back that is not covered: the edited plan stays, under the
+      // notice and its button, and only a click on it calculates.
+      if (back && (res.status === 409 || res.status === 401)) {
+        setPlanKey(BACK_TO_AUTOMATIC_KEY);
+        return;
+      }
 
       if (!res.ok || !data?.success) {
         putDirectionBack();
@@ -1536,7 +1600,7 @@ const commitPanelName = () => {
       setPlanKey(runKey);
       // A run the artisan starts replaces the photo's plan and its notice.
       // Another direction of it keeps the notice: the pieces are still to check.
-      setPlanFromPhoto(fromPhoto || (!!direction && planFromPhoto));
+      setPlanFromPhoto(fromPhoto || ((!!direction || back) && planFromPhoto));
       // A paid plan now: no longer the free preview of a WhatsApp link.
       photoPreviewRef.current = false;
       setShowPhotoBanner(false);
@@ -1557,11 +1621,17 @@ const commitPanelName = () => {
   // A click on « Sens des pièces », from the render that holds the choice.
   useEffect(() => {
     if (!directionRequest) return;
+    if (directionRequest.back) {
+      setDirectionRequest(null);
+      backToAutomatic();
+      return;
+    }
     const { choice } = directionRequest;
     const kept = planMemoryRef.current.recall(pieces, inputsKey);
     const step = directionStep({ planKey, keyOf: directionKey, choice, remembered: !!kept && sameShown(kept.shown, planShown) });
     if (step === 'run') {
-      void handleRunOptimization({ direction: directionRequest }).finally(() => setDirectionRequest(null));
+      // Asked about before the choice was set (`chooseDirection`).
+      void handleRunOptimization({ direction: directionRequest, confirmed: true }).finally(() => setDirectionRequest(null));
       return;
     }
     if (step === 'recall' && kept) {
@@ -1577,6 +1647,86 @@ const commitPanelName = () => {
     setDirectionRequest(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [directionRequest]);
+
+  // ─── « Modifier à la main » (spec 2026-12-29) ─────────────────────
+  // The plan on screen, ready to be changed by hand; null when it cannot be.
+  const manualBoard = useMemo(
+    () => (cutMode === '1d' ? null : openManualBoard(planResult, {
+      sheets: stockRun.sheets,
+      options: { ...limitOptions, currency, ...(edgePrice !== null ? { edgeBandPricePerM: edgePrice } : {}) },
+      pieces,
+    })),
+    [planResult, stockRun, limitOptions, currency, edgePrice, pieces, cutMode],
+  );
+  // Never on the free preview of a WhatsApp link. On an outdated plan the
+  // button stays, inactive, even when the new settings no longer explain it.
+  const manualEntry = manual || photoPreviewRef.current || cutMode === '1d' || planIsOutdatedHandle || (!manualBoard && !planIsStale)
+    ? 'hidden'
+    : !manualBoard || isOptimizing || isProcessingVision || directionRequest || resumeRequest || planKey !== inputsKey
+      ? 'off'
+      : 'open';
+  const openManual = () => {
+    if (manualEntry !== 'open' || !manualBoard) return;
+    setLocatedPieceId(null);
+    setOptimizeError(null);
+    manualShownRef.current = planShown;
+    setManual(openSession(manualBoard, activeSheetIndex));
+  };
+  /** Closes the mode on this panel of the plan that stays. */
+  const closeManual = (plan: OptimizationResult) => {
+    setActiveSheetIndex(Math.min(activeSheetIndex, plan.sheetsUsed - 1));
+    setConfirmingCancel(false);
+    setManual(null);
+  };
+  const cancelManual = ({ confirmed = false }: { confirmed?: boolean } = {}) => {
+    if (!manual) return;
+    if (hasMoved(manual) && !confirmed) {
+      setConfirmingCancel(true);
+      return;
+    }
+    closeManual(manual.board.base);
+  };
+  const finishManual = () => {
+    if (!manual || !planResult) return;
+    const { plan: edited } = stateOf(manual);
+    closeManual(edited);
+    if (!hasMoved(manual)) return;
+    // A price field left by the tap that opened the mode writes after it.
+    const plan = sameShown(manualShownRef.current, planShown) ? edited : repricedPlan(edited, currentPrices());
+    rememberPlanOnScreen();
+    if (!planResult.handEdited) automaticPlanRef.current = { plan: planResult, pieces, key: inputsKey, shown: planShown, restoredAt };
+    setResult(plan);
+    setRestoredAt(null);
+    savePlan(plan);
+  };
+  /** The automatic plan again: the one kept, else computed anew if that is covered. */
+  const backToAutomatic = () => {
+    const kept = automaticPlanRef.current;
+    if (!kept || kept.pieces !== pieces || kept.key !== inputsKey) {
+      void handleRunOptimization({ back: true, confirmed: true });
+      return;
+    }
+    const plan = sameShown(kept.shown, planShown) ? kept.plan : repricedPlan(kept.plan, currentPrices());
+    setOptimizeError(null);
+    setResult(plan);
+    // A plan reopened from history is one again, with its notice.
+    setRestoredAt(kept.restoredAt);
+    setActiveSheetIndex(0);
+    // Saved like a run: the history reopens the plan last on screen.
+    savePlan(plan);
+  };
+  /** The artisan's answer to « Remplacer votre plan ? ». */
+  const answerReplace = (yes: boolean) => {
+    const request = replaceRequest;
+    setReplaceRequest(null);
+    if (!yes || !request) {
+      shortcutRunRef.current = false;
+      return;
+    }
+    if (request.kind === 'direction') chooseDirection(request.choice, { confirmed: true });
+    else if (request.kind === 'back') backToAutomatic();
+    else void handleRunOptimization({ resumed: request.resumed, confirmed: true });
+  };
 
   /**
    * The free preview of a WhatsApp link never leaves as a file
@@ -2136,8 +2286,8 @@ const commitPanelName = () => {
   // edit made it old, or a J plan with the old handle side): nothing is
   // located on such a plan, and the find bar closes.
   const locatable = useMemo(
-    () => (planIsStale || planIsOutdatedHandle ? new Set<string>() : locatablePieceIds(result, pieces)),
-    [result, pieces, planIsStale, planIsOutdatedHandle],
+    () => (manual || planIsStale || planIsOutdatedHandle ? new Set<string>() : locatablePieceIds(result, pieces)),
+    [result, pieces, manual, planIsStale, planIsOutdatedHandle],
   );
   const located = locatedPieceId !== null && locatable.has(locatedPieceId) ? locatedPieceId : null;
   useEffect(() => {
@@ -2252,11 +2402,11 @@ const commitPanelName = () => {
                   prose, so the pair keeps its LTR order in every locale; only the
                   tooltip that explains them is translated. Last on a phone. */}
               <div dir="ltr" className="flex items-center p-0.5 rounded-lg bg-studio-field border border-studio-border max-sm:order-last">
-                <button type="button" onClick={() => setCutMode('2d')} aria-pressed={cutMode === '2d'} title={t('atelier.header.cutMode2dAria')}
+                <button type="button" disabled={!!manual} onClick={() => setCutMode('2d')} aria-pressed={cutMode === '2d'} title={t('atelier.header.cutMode2dAria')}
                   className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${cutMode === '2d' ? 'bg-brand-400 text-slate-950' : 'text-slate-500 hover:text-slate-300'}`}>
                   2D
                 </button>
-                <button type="button" onClick={() => setCutMode('1d')} aria-pressed={cutMode === '1d'} title={t('atelier.header.cutMode1dAria')}
+                <button type="button" disabled={!!manual} onClick={() => setCutMode('1d')} aria-pressed={cutMode === '1d'} title={t('atelier.header.cutMode1dAria')}
                   className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${cutMode === '1d' ? 'bg-brand-400 text-slate-950' : 'text-slate-500 hover:text-slate-300'}`}>
                   1D
                 </button>
@@ -2280,7 +2430,7 @@ const commitPanelName = () => {
               </Link>
             </div>
 
-            {shortcut.header && (
+            {shortcut.header && !manual && (
               <PlanHeaderButton onRun={runFromShortcut} busy={isOptimizing} hasPlan={!!result} stale={planIsStale} outdated={planIsOutdatedHandle} />
             )}
 
@@ -2385,7 +2535,7 @@ const commitPanelName = () => {
                   data-testid="new-job-button"
                   onClick={handleNewJob}
                   onBlur={() => setConfirmingNewJob(false)}
-                  disabled={isOptimizing || isProcessingVision || !hasJobOnScreen}
+                  disabled={isOptimizing || isProcessingVision || !!manual || !hasJobOnScreen}
                   className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${confirmingNewJob ? 'bg-rose-600 hover:bg-rose-500 border-rose-600 text-white' : 'bg-studio-field border-studio-border text-slate-700 dark:text-slate-200 hover:border-brand-500/50 hover:text-slate-900 dark:hover:text-white'}`}
                 >
                   <FilePlus2 className="w-4 h-4" aria-hidden="true" />
@@ -2400,8 +2550,8 @@ const commitPanelName = () => {
               pilotage rail moved to the top bar: the pieces table lives here and
               was truncating piece names and the "Chants" header at 4 cols. The
               visualizer keeps the wider stage at 7 cols. */}
-          <div className="lg:col-span-5 space-y-4">
-            
+          <div {...offDuring(manual)} className={`lg:col-span-5 space-y-4 ${manual ? 'opacity-50' : ''}`}>
+
             {/* Work kept across a sign-in, back in another tab: one explicit
                 click resumes it (it spends a credit), or it is dismissed. */}
             {resumeOffer && (
@@ -2972,7 +3122,7 @@ const commitPanelName = () => {
                   >
                     <p className="flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300 min-w-0">
                       <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      {t(planIsOutdatedHandle ? 'atelier.optimize.outdatedHandlePlan' : 'atelier.optimize.stale')}
+                      {t(planIsOutdatedHandle ? 'atelier.optimize.outdatedHandlePlan' : planKey === BACK_TO_AUTOMATIC_KEY ? 'atelier.manual.backLater' : 'atelier.optimize.stale')}
                     </p>
                     <button
                       type="button"
@@ -3089,8 +3239,9 @@ const commitPanelName = () => {
                     </p>
                     <button
                       type="button"
+                      disabled={!!manual}
                       onClick={() => (edgePrice === null ? showEdgePriceField() : repriceResult({}))}
-                      className="min-h-9 px-4 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-xs font-bold transition-colors"
+                      className="min-h-9 px-4 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-xs font-bold transition-colors disabled:opacity-40"
                     >
                       {t(edgePrice === null ? 'atelier.cost.uncountedSet' : 'atelier.cost.uncountedCount')}
                     </button>
@@ -3133,29 +3284,41 @@ const commitPanelName = () => {
                 <PieceDirectionPicker
                   state={directionState({ cutMode, pieces, sheets: stockRun.sheets, options })}
                   value={direction}
-                  busy={isOptimizing || !!directionRequest}
+                  busy={isOptimizing || !!directionRequest || !!manual}
                   sheetsUsed={result.sheetsUsed}
                   optimisedSheets={optimisedSheets}
-                  onChange={chooseDirection}
+                  onChange={(choice) => chooseDirection(choice)}
                 />
+
+                {manualEntry !== 'hidden' && (
+                  <ManualModeEntry
+                    edited={!!planResult?.handEdited}
+                    disabled={manualEntry === 'off'}
+                    onOpen={openManual}
+                    onBack={() => setReplaceRequest({ kind: 'back' })}
+                  />
+                )}
 
                 {/* 2D Visualizer — the hero of the workshop: framed blueprint
                     panel with a stronger shadow so it reads as the primary
                     instrument, not just another card. */}
-                <div ref={planCardRef} className="overflow-hidden rounded-xl border border-studio-border shadow-xl shadow-black/[0.06] dark:shadow-black/30 scroll-mt-32">
+                <div ref={planCardRef} className="overflow-hidden data-[editing]:overflow-clip rounded-xl border border-studio-border shadow-xl shadow-black/[0.06] dark:shadow-black/30 scroll-mt-32" data-editing={manual ? '' : undefined}>
                   {/* Tabs for sheets — opaque toolbar: the plan scrolls under it
                       when zoomed, translucency made that read as an overlap bug */}
                   <div data-testid="cut-plan-toolbar" className="relative z-20 flex items-center gap-2 px-2 sm:px-4 py-2 bg-studio-panel border-b border-studio-border/60">
                     <SheetTabs
                       wasteRates={Array.from({ length: result.sheetsUsed }, (_, i) => result.sheets[i]?.wasteRate ?? 0)}
                       activeIndex={activeSheetIndex}
-                      onSelect={(index) => setActiveSheetIndex(Math.max(0, Math.min(result.sheetsUsed - 1, index)))}
+                      onSelect={(index) => (manual ? setManual(showSheet(manual, index)) : setActiveSheetIndex(Math.max(0, Math.min(result.sheetsUsed - 1, index))))}
                       mode={result.cutMode === '1d' ? '1d' : '2d'}
-                      marked={locatedSheets}
+                      marked={manual ? placesOf(manual).map((place) => place.sheetIndex) : locatedSheets}
+                      markLabel={manual ? t('atelier.manual.tabMark') : undefined}
                       halfIndex={result.halfPanel?.sheetIndex}
                       sizes={sheetTabSizes}
                     />
                   </div>
+
+                  {manual && <ManualModeTop session={manual} onChange={setManual} />}
 
                   {/* « Voir sur le plan »: which piece, how many, on which panels. */}
                   {located !== null && (
@@ -3234,7 +3397,7 @@ const commitPanelName = () => {
                         {options.kerfWidth} mm
                       </span>
                     </div>
-                    <div dir="ltr" data-testid="cut-plan-viewport" className={`min-h-[420px] ${zoomLevel > 1 ? PLAN_VIEWPORT_ZOOMED : PLAN_VIEWPORT_FITTED} p-5 flex ${isDark ? 'bg-[#040812]' : 'bg-[#F1F5F9]'}`}>
+                    <div dir="ltr" data-testid="cut-plan-viewport" className={`min-h-[420px] ${zoomLevel > 1 ? PLAN_VIEWPORT_ZOOMED : PLAN_VIEWPORT_FITTED} p-5 ${manual ? 'pb-16' : ''} flex ${isDark ? 'bg-[#040812]' : 'bg-[#F1F5F9]'}`}>
                     {/* m-auto (not justify-center): when the zoomed plan is wider
                         than the viewport, auto margins clamp to 0 and BOTH edges
                         stay reachable by scrolling — centered overflow via
@@ -3345,7 +3508,7 @@ const commitPanelName = () => {
                           const edgePath = (showEdges ? edgeLines(p) : []).map((l) => `M${l.x1} ${l.y1}L${l.x2} ${l.y2}`).join('');
                           return (
                             // A tap finds the piece's line in the list (« Voir sur le plan » the other way).
-                            <g key={`${p.sheetIndex}_${p.pieceNumber}`} onClick={() => locateFromPlan(p.pieceId)} className={locatable.size > 0 ? 'cursor-pointer' : undefined}>
+                            <g key={`${p.sheetIndex}_${p.pieceNumber}`} onClick={() => (manual ? setManual(tapPiece(manual, p.pieceNumber)) : locateFromPlan(p.pieceId))} className={manual || locatable.size > 0 ? 'cursor-pointer' : undefined}>
                               <defs>
                                 <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
                                   <stop offset="0%" stopColor={col} stopOpacity="0.85"/><stop offset="100%" stopColor={col} stopOpacity="0.6"/>
@@ -3378,6 +3541,8 @@ const commitPanelName = () => {
                             </g>
                           );
                         })}
+
+                        {manual && <ManualZonesLayer session={manual} onChange={setManual} />}
 
                         {/* « Voir sur le plan »: the whole highlight lives in this one
                             layer, over everything — a veil in the sheet colour fades
@@ -3412,6 +3577,7 @@ const commitPanelName = () => {
                     </div>
                     </div>
                   </div>
+                  {manual && <ManualModeBottom session={manual} displayUnit={displayUnit} onChange={setManual} onCancel={() => cancelManual()} onFinish={finishManual} />}
                   {/* Any banded panel: the switch stays in reach from a panel without chants, and once off. */}
                   {hasEdgeLines(result.placedPieces) && (
                     <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-studio-border px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">
@@ -3442,7 +3608,7 @@ const commitPanelName = () => {
                 </div>
 
                 {/* Export Actions */}
-                <div className="grid grid-cols-5 gap-1.5">
+                <div {...offDuring(manual)} data-testid="plan-exports" className={`grid grid-cols-5 gap-1.5 ${manual ? 'opacity-50' : ''}`}>
                   {/* The file-format labels are the formats themselves, so
                       they stay verbatim; the accessible name carries the
                       translated sentence. */}
@@ -3485,7 +3651,7 @@ const commitPanelName = () => {
                 </div>
 
                 {/* The Android app, or the iPhone home screen, under a plan just made: never a preview, a saved plan or a stale one. */}
-                {userCredits !== null && !restoredAt && !planIsStale && !planIsOutdatedHandle && !showPhotoBanner && (
+                {userCredits !== null && !manual && !restoredAt && !planIsStale && !planIsOutdatedHandle && !showPhotoBanner && (
                   <>
                     <AndroidAppBanner />
                     <IphoneHomeScreenBanner />
@@ -3749,7 +3915,7 @@ const commitPanelName = () => {
                   <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       onClick={() => void handleRunOptimization()}
-                      disabled={isOptimizing || pieces.length === 0}
+                      disabled={isOptimizing || !!manual || pieces.length === 0}
                       className="flex-1 min-w-[200px] py-3.5 rounded-xl bg-brand-400 hover:bg-brand-500 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-30 transition-all"
                     >
                       <RefreshCw className={`w-4 h-4 ${isOptimizing ? 'animate-spin' : ''}`} />
@@ -3757,7 +3923,7 @@ const commitPanelName = () => {
                     </button>
                     <button
                       onClick={handleDownloadPdf}
-                      disabled={isDownloadingPdf}
+                      disabled={isDownloadingPdf || !!manual}
                       className="flex-1 min-w-[200px] py-3.5 rounded-xl border border-studio-border hover:border-brand-500/40 bg-studio-panel text-slate-800 dark:text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-40 transition-all"
                     >
                       {isDownloadingPdf ? <RefreshCw className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
@@ -3770,10 +3936,10 @@ const commitPanelName = () => {
           </div>
         </div>
         {/* The end of the page stays reachable above the bar. */}
-        {shortcut.bar && <div aria-hidden="true" className="h-28 lg:hidden" />}
+        {showPlanBar && <div aria-hidden="true" className="h-28 lg:hidden" />}
       </main>
 
-      {shortcut.bar && <PlanBar onRun={runFromShortcut} busy={isOptimizing} hasPlan={!!result} stale={planIsStale} outdated={planIsOutdatedHandle} />}
+      {showPlanBar && <PlanBar onRun={runFromShortcut} busy={isOptimizing} hasPlan={!!result} stale={planIsStale} outdated={planIsOutdatedHandle} />}
       {/* Never over the plan bar; once there is a plan, IphoneHomeScreenBanner takes over. */}
       {!result && !shortcut.bar && <IphoneInstallCard />}
 
@@ -3824,6 +3990,27 @@ const commitPanelName = () => {
           itemLimitError={quotationItemLimitError}
           uncountedEdgeMetres={uncountedEdges}
           projectId={lastSavedProjectId}
+        />
+      )}
+
+      {replaceRequest && (
+        <ConfirmDialog
+          title={t('atelier.manual.replaceTitle')}
+          text={t('atelier.manual.replaceText')}
+          keepLabel={t('atelier.manual.keep')}
+          confirmLabel={t('atelier.manual.replace')}
+          onKeep={() => answerReplace(false)}
+          onConfirm={() => answerReplace(true)}
+        />
+      )}
+      {confirmingCancel && (
+        <ConfirmDialog
+          title={t('atelier.manual.cancelTitle')}
+          text={t('atelier.manual.cancelText')}
+          keepLabel={t('atelier.manual.goOn')}
+          confirmLabel={t('atelier.manual.cancelAll')}
+          onKeep={() => setConfirmingCancel(false)}
+          onConfirm={() => cancelManual({ confirmed: true })}
         />
       )}
 

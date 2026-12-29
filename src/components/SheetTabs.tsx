@@ -16,6 +16,8 @@ interface SheetTabsProps {
   mode: '1d' | '2d';
   /** « Voir sur le plan »: the panels holding the located piece get a small amber dot. */
   marked?: readonly number[];
+  /** What the dot means, read out with the tab; the located piece unless given. */
+  markLabel?: string;
   /** The half panel the plan ends with, if any: its chip carries « ½ ». */
   halfIndex?: number;
   /**
@@ -41,7 +43,7 @@ export function sheetYield(wasteRate: number | undefined): number {
  * a phone. The chip carries only the number below `sm` and "Panneau N" above;
  * its accessible name is always the full label.
  */
-export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = [], halfIndex, sizes }: SheetTabsProps) {
+export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = [], markLabel, halfIndex, sizes }: SheetTabsProps) {
   const { t } = useLocale();
   const rowRef = useRef<HTMLDivElement>(null);
   const count = wasteRates.length;
@@ -107,7 +109,7 @@ export function SheetTabs({ wasteRates, activeIndex, onSelect, mode, marked = []
               data-marked={isMarked ? 'true' : undefined}
               data-half={isHalf ? 'true' : undefined}
               onClick={() => onSelect(i)}
-              aria-label={isMarked ? `${label} · ${t('atelier.locate.tabMark')}` : label}
+              aria-label={isMarked ? `${label} · ${markLabel ?? t('atelier.locate.tabMark')}` : label}
               aria-current={active ? 'true' : undefined}
               title={`${label} · ${t('atelier.metrics.efficiency')}`}
               className={`shrink-0 whitespace-nowrap min-w-[44px] flex flex-col items-stretch gap-1 rounded-lg border px-2 py-1 text-start transition-colors ${
