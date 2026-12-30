@@ -109,13 +109,13 @@ export function ManualModeTop({ session, displayUnit, onChange }: SessionProps &
   return (
     <div data-testid="manual-mode-top" role="group" aria-label={t('atelier.manual.barAria')} className="sticky top-28 z-20 space-y-2 border-b border-studio-border/60 bg-studio-panel px-3 pb-2.5 pt-3.5 sm:px-4">
       <p role="status" className="text-xs font-bold text-slate-800 dark:text-slate-100">
-        {t(hint)}
+        {/* A finger drags the piece chosen only: said once there is one. On one line, or the panel would go down under it. */}
+        {hint === 'atelier.manual.pickPlace' ? (<>
+          <span className="[@media(pointer:coarse)]:hidden">{t(hint)}</span>
+          <span className="hidden [@media(pointer:coarse)]:inline">{t('atelier.manual.pickPlaceFinger')}</span>
+        </>) : t(hint)}
         {(hint === 'atelier.manual.pickPiece' || hint === 'atelier.manual.pickPlace') && (
           <span className="hidden [@media(pointer:fine)]:inline"> {t('atelier.manual.orDrag')}</span>
-        )}
-        {/* A finger drags the piece chosen only: said once there is one. */}
-        {hint === 'atelier.manual.pickPlace' && (
-          <span className="hidden [@media(pointer:coarse)]:inline"> {t('atelier.manual.orDragFinger')}</span>
         )}
       </p>
       <div className="grid grid-cols-3 gap-2 sm:max-w-md">

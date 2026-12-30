@@ -500,7 +500,7 @@ export const en: Catalog = {
       pickPiece: 'Tap a piece to move it.',
       pickPlace: 'Tap a green place to put the piece there.',
       orDrag: 'With a mouse, you can also drag it.',
-      orDragFinger: 'Or drag it with your finger.',
+      pickPlaceFinger: 'Tap a green place, or drag the piece.',
       pickPanel: 'The piece fits on the sheets marked with a dot.',
       noPlace: 'No other place for this piece. Set it aside, or put it on a new sheet.',
       noPlaceAside: 'No place for this piece. Move other pieces, or take a new sheet.',

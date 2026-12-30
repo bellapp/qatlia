@@ -177,8 +177,9 @@ test('the mouse can take the piece chosen, and a waiting one', () => {
 });
 
 test('on a phone the finger is spoken of once a piece is chosen: only that one can be dragged', () => {
-  const finger = /<span class="hidden \[@media\(pointer:coarse\)\]:inline">[^<]*doigt/;
-  assert.match(top(tapPiece(two(), 1)), finger);
+  // In place of the other sentence, on one line: a second one would push the panel down under the finger.
+  const finger = /<span class="\[@media\(pointer:coarse\)\]:hidden">Touchez une place verte pour poser la pièce\.<\/span><span class="hidden \[@media\(pointer:coarse\)\]:inline">([^<]*glissez[^<]*)</;
+  assert.ok(top(tapPiece(two(), 1)).match(finger)?.[1].length <= 45);
   assert.doesNotMatch(top(two()), finger);
   // A long press must not select the words.
   assert.match(button(top(tapPiece(setSelectedAside(tapPiece(two(), 1)), 1)), '#1'), /\bselect-none\b/);
