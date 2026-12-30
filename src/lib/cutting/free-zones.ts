@@ -101,12 +101,44 @@ export function freeZones(
   return zones;
 }
 
+export const isOver = (zone: PanelRect, point: { x: number; y: number }) => (
+  point.x >= zone.x && point.x <= zone.x + zone.width && point.y >= zone.y && point.y <= zone.y + zone.height
+);
+
+/**
+ * The place a piece dragged with the mouse would take if let go now: among the
+ * zones under the mouse or under the middle of the piece, the allowed corner
+ * nearest to where it is held. Null outside every zone, and when its `own`
+ * place is nearer still.
+ */
+export function spotUnder(
+  zones: readonly FreeZone[],
+  held: PanelRect,
+  point: { x: number; y: number },
+  own: { x: number; y: number } | null,
+): Spot | null {
+  const middle = { x: held.x + held.width / 2, y: held.y + held.height / 2 };
+  const farFrom = (place: { x: number; y: number }) => Math.hypot(place.x - held.x, place.y - held.y);
+  let nearest: Spot | null = null;
+  let shortest = own ? farFrom(own) : Infinity;
+  for (const zone of zones) {
+    if (!isOver(zone, point) && !isOver(zone, middle)) continue;
+    for (const spot of zone.spots) {
+      if (farFrom(spot) < shortest) {
+        shortest = farFrom(spot);
+        nearest = spot;
+      }
+    }
+  }
+  return nearest;
+}
+
 /** The place a tap means: among the zones under the finger, the allowed corner nearest to it. Null outside every zone. */
 export function spotNear(zones: readonly FreeZone[], point: { x: number; y: number }): Spot | null {
   let nearest: Spot | null = null;
   let shortest = Infinity;
   for (const zone of zones) {
-    if (point.x < zone.x || point.x > zone.x + zone.width || point.y < zone.y || point.y > zone.y + zone.height) continue;
+    if (!isOver(zone, point)) continue;
     for (const spot of zone.spots) {
       const distance = Math.hypot(spot.cornerX - point.x, spot.cornerY - point.y);
       if (distance < shortest) {

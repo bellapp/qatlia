@@ -12,10 +12,12 @@ import {
   placeOnNewPanel,
   placesFor,
   setAside,
+  sizeOf,
+  unitOf,
   type ManualBoard,
   type ManualState,
 } from '@/lib/cutting/manual-plan';
-import { spotNear, type FreeZone } from '@/lib/cutting/free-zones';
+import { spotNear, spotUnder, type FreeZone, type Spot } from '@/lib/cutting/free-zones';
 
 interface Step { state: ManualState; /** The piece this step moved; null at the start. */ moved: number | null }
 
@@ -81,6 +83,48 @@ export function tapPlan(session: ManualSession, point: { x: number; y: number })
   const here = placesOf(session).find((place) => place.sheetIndex === session.sheetIndex);
   const spot = here ? spotNear(here.zones, point) : null;
   if (!spot) return session;
+  return moveTo(session, placeAt(session.board, stateOf(session), session.selected, session.turned, session.sheetIndex, spot));
+}
+
+/** A piece held by the mouse over the panel shown. Its places are looked for once, when it is taken. */
+export interface Hold {
+  /** The session with this piece chosen. */
+  session: ManualSession;
+  zones: FreeZone[];
+  size: { width: number; height: number };
+  /** The panel shown. */
+  panel: { width: number; height: number };
+  /** Where it lies on the panel shown, when letting it go there moves nothing. */
+  own: { x: number; y: number } | null;
+}
+
+/** Takes a piece, on the panel or waiting. The one already chosen keeps the way it is turned. */
+export function holdPiece(session: ManualSession, pieceNumber: number): Hold | null {
+  const unit = unitOf(stateOf(session), pieceNumber);
+  if (!unit) return null;
+  const chosen = session.selected === pieceNumber ? session : { ...session, selected: pieceNumber, turned: false };
+  return {
+    session: chosen,
+    zones: placesOf(chosen).find((place) => place.sheetIndex === chosen.sheetIndex)?.zones ?? [],
+    size: sizeOf(unit, chosen.turned),
+    panel: stateOf(chosen).plan.sheets[chosen.sheetIndex],
+    own: unit.sheetIndex === chosen.sheetIndex && !chosen.turned ? { x: unit.x, y: unit.y } : null,
+  };
+}
+
+/**
+ * Where the piece held would go if let go now, its corner at `corner` and the
+ * mouse at `point`. Half out of the panel, it is taken as set against the edge.
+ */
+export function dropSpot(hold: Hold, corner: { x: number; y: number }, point: { x: number; y: number }): Spot | null {
+  const { zones, size, panel, own } = hold;
+  const x = Math.max(0, Math.min(panel.width - size.width, corner.x));
+  const y = Math.max(0, Math.min(panel.height - size.height, corner.y));
+  return spotUnder(zones, { x, y, ...size }, point, own);
+}
+
+export function dropPiece({ session }: Hold, spot: Spot): ManualSession {
+  if (session.selected === null) return session;
   return moveTo(session, placeAt(session.board, stateOf(session), session.selected, session.turned, session.sheetIndex, spot));
 }
 

@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useRef } from 'react';
 import { ArchiveRestore, Check, Hand, Plus, RotateCw, Undo2 } from 'lucide-react';
 import { useLocale } from '@/components/LocaleProvider';
+import { onPanel, usePieceDrag } from '@/components/atelier/usePieceDrag';
 import { canFinish, canSetAside, mayTurnUnit, newPanelFor } from '@/lib/cutting/manual-plan';
 import {
   openNewPanel,
@@ -60,12 +61,13 @@ interface SessionProps {
 }
 
 /**
- * Over the panel: what to do now, and what can be done with the piece chosen.
- * It follows the screen under the page's header (128 px): on a phone the
- * bottom of a panel is a screen away from its top.
+ * Over the panel: what to do now, what can be done with the piece chosen, and
+ * the pieces waiting. It follows the screen: the bottom of a panel is a screen
+ * away from its top. Its top slides under the page's own bars, which end at
+ * 117 px: lower, the panel would show between them.
  */
-export function ManualModeTop({ session, onChange }: SessionProps) {
-  const { t } = useLocale();
+export function ManualModeTop({ session, displayUnit, onChange }: SessionProps & { displayUnit: DisplayUnit }) {
+  const { t, n } = useLocale();
   const { board, selected } = session;
   const state = stateOf(session);
   const places = placesOf(session);
@@ -79,8 +81,13 @@ export function ManualModeTop({ session, onChange }: SessionProps) {
         : isAside ? 'atelier.manual.noPlaceAside' : 'atelier.manual.noPlace';
 
   return (
-    <div data-testid="manual-mode-top" role="group" aria-label={t('atelier.manual.barAria')} className="sticky top-32 z-30 space-y-2 border-b border-studio-border/60 bg-studio-panel px-3 py-2.5 sm:px-4">
-      <p role="status" className="text-xs font-bold text-slate-800 dark:text-slate-100">{t(hint)}</p>
+    <div data-testid="manual-mode-top" role="group" aria-label={t('atelier.manual.barAria')} className="sticky top-28 z-20 space-y-2 border-b border-studio-border/60 bg-studio-panel px-3 pb-2.5 pt-3.5 sm:px-4">
+      <p role="status" className="text-xs font-bold text-slate-800 dark:text-slate-100">
+        {t(hint)}
+        {(hint === 'atelier.manual.pickPiece' || hint === 'atelier.manual.pickPlace') && (
+          <span className="hidden [@media(pointer:fine)]:inline"> {t('atelier.manual.orDrag')}</span>
+        )}
+      </p>
       <div className="grid grid-cols-3 gap-2 sm:max-w-md">
         <button type="button" disabled={session.steps.length === 1} onClick={() => onChange(undo(session))} className={`${BUTTON} ${PLAIN} max-sm:px-1`}>
           <Undo2 className="h-4 w-4 max-sm:hidden rtl:-scale-x-100" aria-hidden="true" />
@@ -106,35 +113,20 @@ export function ManualModeTop({ session, onChange }: SessionProps) {
           {t('atelier.manual.setAside')}
         </button>
       </div>
-    </div>
-  );
-}
-
-interface ManualModeBottomProps extends SessionProps {
-  displayUnit: DisplayUnit;
-  onCancel: () => void;
-  onFinish: () => void;
-}
-
-/** Under the panel: the pieces waiting, a new panel, and the two ways out. */
-export function ManualModeBottom({ session, displayUnit, onChange, onCancel, onFinish }: ManualModeBottomProps) {
-  const { t, n } = useLocale();
-  const { board, selected, turned } = session;
-  const state = stateOf(session);
-  const ready = canFinish(board, state);
-  return (
-    <div data-testid="manual-mode-bottom" className="space-y-3 border-t border-studio-border bg-studio-panel px-3 py-3 sm:px-4">
+      {/* Here and not under the panel, a screen away from the button that sent them. */}
       {state.aside.length > 0 && (
         <div data-testid="manual-aside" className="space-y-1.5">
           <p className="text-xs font-bold text-slate-700 dark:text-slate-200">{t('atelier.manual.aside', { count: n(state.aside.length) })}</p>
-          <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
+          {/* One line on a phone, moved sideways: the panel keeps the screen. */}
+          <div className="flex gap-2 overflow-x-auto overscroll-x-contain sm:max-h-24 sm:flex-wrap sm:overflow-y-auto">
             {state.aside.map((piece) => (
               <button
                 key={piece.pieceNumber}
                 type="button"
+                data-manual-piece={piece.pieceNumber}
                 aria-pressed={piece.pieceNumber === selected}
                 onClick={() => onChange(tapPiece(session, piece.pieceNumber))}
-                className={`${BUTTON} ${piece.pieceNumber === selected ? CHOSEN : PLAIN}`}
+                className={`${BUTTON} ${piece.pieceNumber === selected ? CHOSEN : PLAIN} shrink-0 cursor-grab`}
               >
                 <span dir="ltr" className="font-mono tabular-nums">
                   <span className="opacity-70">#{piece.pieceNumber}</span>{' '}
@@ -146,6 +138,23 @@ export function ManualModeBottom({ session, displayUnit, onChange, onCancel, onF
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+interface ManualModeBottomProps extends SessionProps {
+  onCancel: () => void;
+  onFinish: () => void;
+}
+
+/** Under the panel: a new panel, and the two ways out. */
+export function ManualModeBottom({ session, onChange, onCancel, onFinish }: ManualModeBottomProps) {
+  const { t } = useLocale();
+  const { board, selected, turned } = session;
+  const state = stateOf(session);
+  const ready = canFinish(board, state);
+  return (
+    <div data-testid="manual-mode-bottom" className="space-y-3 border-t border-studio-border bg-studio-panel px-3 py-3 sm:px-4">
       <button
         type="button"
         disabled={selected === null || newPanelFor(board, state, selected, turned) === null}
@@ -167,34 +176,28 @@ export function ManualModeBottom({ session, displayUnit, onChange, onCancel, onF
   );
 }
 
-/** Where a click fell, in centimetres on the panel. */
-function pointOnPanel(event: React.MouseEvent<SVGElement>): { x: number; y: number } | null {
-  const svg = event.currentTarget.ownerSVGElement;
-  const matrix = svg?.getScreenCTM();
-  if (!svg || !matrix) return null;
-  const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-  return { x, y };
-}
-
 /**
  * Inside the plan's drawing, over its pieces: the places lit for the piece
  * chosen, then the piece itself. It lies above the places, so a second tap on
  * it lets it go instead of moving it a little; once turned it lets the tap
- * through, since it may be laid where it is.
+ * through, since it may be laid where it is. Over them, while the mouse drags
+ * a piece: the place it would take, and the piece in the hand.
  */
 export function ManualZonesLayer({ session, onChange }: SessionProps) {
   const { selected, turned, sheetIndex } = session;
-  if (selected === null) return null;
-  const zones = placesOf(session).find((place) => place.sheetIndex === sheetIndex)?.zones ?? [];
+  const layer = useRef<SVGGElement>(null);
+  const drag = usePieceDrag(layer, session, onChange);
+  // Not looked for again at each move of the mouse.
+  const zones = useMemo(() => placesOf(session).find((place) => place.sheetIndex === session.sheetIndex)?.zones ?? [], [session]);
   const piece = stateOf(session).plan.placedPieces.find((p) => p.pieceNumber === selected && p.sheetIndex === sheetIndex);
   const put = (event: React.MouseEvent<SVGElement>) => {
-    const point = pointOnPanel(event);
+    const point = onPanel(event.currentTarget.ownerSVGElement, event.clientX, event.clientY);
     if (point) onChange(tapPlan(session, point));
   };
   const frame = piece ? Math.min(2, Math.min(piece.width, piece.height) / 4) : 0;
 
   return (
-    <g data-testid="manual-zones">
+    <g ref={layer} data-testid="manual-zones">
       {zones.map((zone) => (
         <rect
           key={`${zone.x}-${zone.y}-${zone.width}-${zone.height}`}
@@ -208,11 +211,26 @@ export function ManualZonesLayer({ session, onChange }: SessionProps) {
       {piece && (
         <rect
           data-testid="manual-selected"
+          data-manual-piece={piece.pieceNumber}
           x={piece.x + frame / 2} y={piece.y + frame / 2} width={piece.width - frame} height={piece.height - frame}
           fill="#F59E0B" fillOpacity="0.25" stroke="#F59E0B" strokeWidth={frame}
-          className="cursor-pointer"
+          className="cursor-grab"
           pointerEvents={turned ? 'none' : undefined}
-          onClick={() => onChange(tapPiece(session, selected))}
+          onClick={() => onChange(tapPiece(session, piece.pieceNumber))}
+        />
+      )}
+      {drag?.spot && (
+        <rect
+          data-testid="manual-drop"
+          x={drag.spot.x} y={drag.spot.y} width={drag.held.width} height={drag.held.height}
+          fill="#059669" fillOpacity="0.6" stroke="#065F46" strokeWidth="1" pointerEvents="none"
+        />
+      )}
+      {drag && (
+        <rect
+          data-testid="manual-held"
+          x={drag.held.x} y={drag.held.y} width={drag.held.width} height={drag.held.height}
+          fill="#F59E0B" fillOpacity="0.55" stroke="#B45309" strokeWidth="0.8" pointerEvents="none"
         />
       )}
     </g>

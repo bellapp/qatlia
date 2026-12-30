@@ -59,7 +59,7 @@ export function WorkspaceNav({ current, className, children, busy = false }: Wor
   return (
     <nav
       aria-label={t('workspaceNav.aria')}
-      className="sticky top-16 z-30 border-b border-studio-border bg-studio-canvas/85 backdrop-blur-xl"
+      className="sticky top-16 z-30 border-b border-studio-border bg-studio-canvas/95 backdrop-blur-xl"
     >
       <div className={className}>
         <div className="flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain py-1.5">

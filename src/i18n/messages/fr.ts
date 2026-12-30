@@ -547,6 +547,7 @@ export const fr = {
       barAria: 'Modifier le plan à la main',
       pickPiece: 'Touchez une pièce pour la déplacer.',
       pickPlace: 'Touchez une place verte pour poser la pièce.',
+      orDrag: 'Avec la souris, vous pouvez aussi la glisser.',
       pickPanel: 'La pièce tient sur les panneaux marqués d’un point.',
       noPlace: 'Pas d’autre place pour cette pièce. Mettez-la à côté, ou sur un nouveau panneau.',
       noPlaceAside: 'Pas de place pour cette pièce. Déplacez d’autres pièces, ou prenez un nouveau panneau.',
