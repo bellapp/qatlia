@@ -4,7 +4,8 @@ import React, { useMemo, useRef } from 'react';
 import { ArchiveRestore, Check, Hand, Plus, RotateCw, Undo2 } from 'lucide-react';
 import { useLocale } from '@/components/LocaleProvider';
 import { onPanel, usePieceDrag } from '@/components/atelier/usePieceDrag';
-import { canFinish, canSetAside, mayTurnUnit, newPanelFor } from '@/lib/cutting/manual-plan';
+import type { PlacedPiece } from '@/lib/cutting/binpacking';
+import { canFinish, canSetAside, mayTurnUnit, newPanelFor, sizeOf } from '@/lib/cutting/manual-plan';
 import {
   openNewPanel,
   placesOf,
@@ -16,11 +17,14 @@ import {
   undo,
   type ManualSession,
 } from '@/lib/manual-session';
+import { PIECE_COLOR_PALETTE } from '@/lib/pieces/catalog';
 import { formatDisplayValue, type DisplayUnit } from '@/lib/units';
 
 const BUTTON = 'min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 const PLAIN = 'bg-studio-panel border-studio-border text-slate-700 dark:text-slate-200 enabled:hover:border-brand-400/60';
 const CHOSEN = 'bg-brand-400 border-brand-400 text-slate-950';
+/** Chosen, around a piece drawn in its own colour, which can be the same amber. */
+const FRAMED = 'bg-brand-400/15 border-brand-400 ring-2 ring-inset ring-brand-400 text-slate-900 dark:text-slate-100';
 
 interface ManualModeEntryProps {
   /** The plan on screen was changed by hand. */
@@ -60,6 +64,26 @@ interface SessionProps {
   onChange: (next: ManualSession) => void;
 }
 
+/** The longest side of the plan's longest piece, once small. */
+const MINI_LONGEST_PX = 64;
+/** A thinner one would not show. */
+const MINI_THINNEST_PX = 4;
+
+/** A waiting piece as the plan draws it, smaller. `scale` is in pixels per centimetre. */
+function MiniPiece({ piece, turned, scale }: { piece: PlacedPiece; turned: boolean; scale: number }) {
+  const size = sizeOf(piece, turned);
+  const width = Math.max(MINI_THINNEST_PX, size.width * scale);
+  const height = Math.max(MINI_THINNEST_PX, size.height * scale);
+  return (
+    <svg data-testid="manual-mini" aria-hidden="true" width={width} height={height} className="shrink-0 text-slate-700 dark:text-slate-300">
+      <rect
+        x="0.5" y="0.5" width={width - 1} height={height - 1}
+        fill={piece.color || PIECE_COLOR_PALETTE[(piece.pieceNumber - 1) % PIECE_COLOR_PALETTE.length]} fillOpacity="0.8" stroke="currentColor"
+      />
+    </svg>
+  );
+}
+
 /**
  * Over the panel: what to do now, what can be done with the piece chosen, and
  * the pieces waiting. It follows the screen: the bottom of a panel is a screen
@@ -72,6 +96,8 @@ export function ManualModeTop({ session, displayUnit, onChange }: SessionProps &
   const state = stateOf(session);
   const places = placesOf(session);
   const isAside = state.aside.some((p) => p.pieceNumber === selected);
+  // Every piece counts, waiting or not: the small drawings keep their size as pieces come and go.
+  const miniScale = MINI_LONGEST_PX / Math.max(...[...state.plan.placedPieces, ...state.aside].map((p) => Math.max(p.width, p.height)));
   const hint = selected === null
     ? 'atelier.manual.pickPiece'
     : places.some((place) => place.sheetIndex === session.sheetIndex)
@@ -117,8 +143,8 @@ export function ManualModeTop({ session, displayUnit, onChange }: SessionProps &
       {state.aside.length > 0 && (
         <div data-testid="manual-aside" className="space-y-1.5">
           <p className="text-xs font-bold text-slate-700 dark:text-slate-200">{t('atelier.manual.aside', { count: n(state.aside.length) })}</p>
-          {/* One line on a phone, moved sideways: the panel keeps the screen. */}
-          <div className="flex gap-2 overflow-x-auto overscroll-x-contain sm:max-h-24 sm:flex-wrap sm:overflow-y-auto">
+          {/* One line on a phone, moved sideways: the panel keeps the screen. Elsewhere, room for a second line to be seen. */}
+          <div className="flex gap-2 overflow-x-auto overscroll-x-contain sm:max-h-32sm:flex-wrap sm:overflow-y-auto">
             {state.aside.map((piece) => (
               <button
                 key={piece.pieceNumber}
@@ -126,8 +152,9 @@ export function ManualModeTop({ session, displayUnit, onChange }: SessionProps &
                 data-manual-piece={piece.pieceNumber}
                 aria-pressed={piece.pieceNumber === selected}
                 onClick={() => onChange(tapPiece(session, piece.pieceNumber))}
-                className={`${BUTTON} ${piece.pieceNumber === selected ? CHOSEN : PLAIN} shrink-0 cursor-grab`}
+                className={`${BUTTON} ${piece.pieceNumber === selected ? FRAMED : PLAIN} shrink-0 cursor-grab py-1`}
               >
+                <MiniPiece piece={piece} turned={session.turned && piece.pieceNumber === selected} scale={miniScale} />
                 <span dir="ltr" className="font-mono tabular-nums">
                   <span className="opacity-70">#{piece.pieceNumber}</span>{' '}
                   {/* Its size as in the list, whichever way it lay. */}

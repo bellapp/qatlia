@@ -80,6 +80,57 @@ test('the waiting pieces show in the bar that follows the screen, with their siz
   assert.doesNotMatch(bottom(setSelectedAside(tapPiece(s, n))), /data-testid="manual-aside"/, 'in one place only');
 });
 
+/** The small drawings of the waiting pieces, in their order. */
+const minis = (html) => [...html.matchAll(/<svg[^>]*data-testid="manual-mini"[^>]*>[\s\S]*?<\/svg>/g)].map(([svg]) => ({
+  width: Number(svg.match(/ width="([\d.]+)"/)[1]),
+  height: Number(svg.match(/ height="([\d.]+)"/)[1]),
+  color: svg.match(/ fill="([^"]+)"/)[1],
+}));
+const near = (actual, expected, why) => assert.ok(Math.abs(actual - expected) < 0.01, `${why ?? 'near'}: ${actual}, expected ${expected}`);
+
+test('a waiting piece keeps its shape and its colour, smaller', () => {
+  // A row of sizes does not tell the pieces apart at a glance (owner, 2026-12-30).
+  const s = session([piece('a', 230, 120, 1, { color: '#0F766E' }), piece('b', 60, 40, 1, { color: '#1D4ED8' }), piece('c', 100, 50)]);
+  const placed = (id) => stateOf(s).plan.placedPieces.find((p) => p.pieceId === `${id}_0`);
+  const [a, b, c] = ['a', 'b', 'c'].map(placed);
+  const both = setSelectedAside(tapPiece(setSelectedAside(tapPiece(s, b.pieceNumber)), a.pieceNumber));
+  const [miniB, miniA] = minis(top(both));
+  assert.equal(miniA.color, '#0F766E');
+  assert.equal(miniB.color, '#1D4ED8');
+  near(miniA.width / miniA.height, a.width / a.height, 'as it lay on the panel');
+  near(miniB.width / miniB.height, b.width / b.height);
+  near(miniA.width / a.width, miniB.width / b.width, 'one scale: the larger piece looks larger');
+  near(Math.max(miniA.width, miniA.height), 64, 'the longest piece of the plan');
+
+  const [alone] = minis(top(setSelectedAside(tapPiece(s, b.pieceNumber))));
+  near(alone.width, miniB.width, 'the scale does not move as pieces come and go');
+  const [uncoloured] = minis(top(setSelectedAside(tapPiece(s, c.pieceNumber))));
+  const { PIECE_COLOR_PALETTE } = loadTsModule('src/lib/pieces/catalog.ts');
+  assert.equal(uncoloured.color, c.color || PIECE_COLOR_PALETTE[(c.pieceNumber - 1) % PIECE_COLOR_PALETTE.length], 'the colour the plan gives it');
+});
+
+test('« Tourner » turns the small drawing too, of the piece chosen only', () => {
+  const s = setSelectedAside(tapPiece(setSelectedAside(tapPiece(session([piece('a', 100, 50), piece('b', 60, 40), piece('c', 30, 20)]), 1)), 2));
+  const before = minis(top(s));
+  const after = minis(top(turnSelected(tapPiece(s, 2))));
+  assert.deepEqual(after[0], before[0]);
+  assert.deepEqual([after[1].width, after[1].height], [before[1].height, before[1].width]);
+});
+
+test('a very thin piece still shows', () => {
+  const s = session([piece('a', 278, 100), piece('b', 200, 2)]);
+  const thin = stateOf(s).plan.placedPieces.find((p) => p.pieceId === 'b_0').pieceNumber;
+  const [mini] = minis(top(setSelectedAside(tapPiece(s, thin))));
+  assert.ok(Math.min(mini.width, mini.height) >= 4);
+});
+
+test('the waiting piece chosen is framed, not painted: its own colour may be the same amber', () => {
+  const s = setSelectedAside(tapPiece(two(), 1));
+  const chosen = button(top(tapPiece(s, 1)), '#1');
+  assert.match(chosen, /border-brand-400/);
+  assert.doesNotMatch(chosen, /[ "]bg-brand-400[ "]/);
+});
+
 test('« Terminer » waits for every piece of the plan, and says why', () => {
   const s = two();
   assert.equal(isOff(bottom(s), 'Terminer'), false);
