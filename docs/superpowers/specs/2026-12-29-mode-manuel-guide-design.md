@@ -85,7 +85,7 @@ Textes en français, anglais et arabe, en mots simples, comme le reste de l'atel
 ## Livraison
 
 1. **Au doigt et au clic** : tout ce qui précède. Cela marche aussi à la souris.
-2. **Glisser à la souris sur ordinateur**, dans une seconde PR, une fois la première en ligne : les mêmes places s'allument, la pièce se cale au lâcher. Depuis le panneau ou depuis « À côté », sur le panneau affiché ; pour un autre panneau, on passe par le clic. Le plan défile quand la souris approche d'un bord.
+2. **Glisser à la souris sur ordinateur**, dans une seconde PR, une fois la première en ligne : les mêmes places s'allument, la pièce se cale au lâcher. Depuis le panneau ou depuis « À côté » (où chaque pièce garde sa forme et sa couleur, en petit et à une seule échelle : propriétaire, 30/12/2026), sur le panneau affiché ; pour un autre panneau, on passe par le clic. Le plan défile quand la souris approche d'un bord.
 
 ## Hors de cette étape
 
