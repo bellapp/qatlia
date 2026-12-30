@@ -131,6 +131,11 @@ test('the waiting piece chosen is framed, not painted: its own colour may be the
   assert.doesNotMatch(chosen, /[ "]bg-brand-400[ "]/);
 });
 
+test('on a computer the waiting pieces go to a second line, and never fill the screen', () => {
+  const list = top(setSelectedAside(tapPiece(two(), 1))).match(/À côté \(1\)<\/p><div class="([^"]*)"/)[1].split(' ');
+  for (const name of ['sm:flex-wrap', 'sm:max-h-32', 'sm:overflow-y-auto']) assert.ok(list.includes(name), name);
+});
+
 test('« Terminer » waits for every piece of the plan, and says why', () => {
   const s = two();
   assert.equal(isOff(bottom(s), 'Terminer'), false);
@@ -169,6 +174,14 @@ test('the mouse can take the piece chosen, and a waiting one', () => {
   assert.deepEqual(held(render('ManualZonesLayer', { session: s, onChange: nothing })), [1]);
   assert.deepEqual(held(top(setSelectedAside(s))), [1]);
   assert.match(top(two()), /<span class="hidden \[@media\(pointer:fine\)\]:inline">[^<]*souris/, 'said only where there is a mouse');
+});
+
+test('on a phone the finger is spoken of once a piece is chosen: only that one can be dragged', () => {
+  const finger = /<span class="hidden \[@media\(pointer:coarse\)\]:inline">[^<]*doigt/;
+  assert.match(top(tapPiece(two(), 1)), finger);
+  assert.doesNotMatch(top(two()), finger);
+  // A long press must not select the words.
+  assert.match(button(top(tapPiece(setSelectedAside(tapPiece(two(), 1)), 1)), '#1'), /\bselect-none\b/);
 });
 
 test('the three buttons over the panel share one line on a phone', () => {

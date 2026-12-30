@@ -3,8 +3,9 @@ import type { PanelRect } from '@/lib/cutting/saw-cuts';
 import { isOver, type Spot } from '@/lib/cutting/free-zones';
 import { dropPiece, dropSpot, holdPiece, stateOf, type Hold, type ManualSession } from '@/lib/manual-session';
 
-/** Under this many pixels the hand only shook: it is a click. */
+/** Under this many pixels the hand only shook: it is a click, or a tap. A finger is less steady. */
 const DRAG_STARTS_PX = 4;
+const FINGER_DRAG_STARTS_PX = 8;
 /** How near an edge the plan starts to scroll, and by how much at each frame. */
 const SCROLL_EDGE_PX = 40;
 const SCROLL_STEP_PX = 10;
@@ -18,7 +19,7 @@ export function onPanel(svg: SVGSVGElement | null | undefined, clientX: number, 
 }
 
 export interface PieceDrag {
-  /** The piece where the mouse holds it. */
+  /** The piece where the mouse or the finger holds it. */
   held: PanelRect;
   /** The place it takes if let go now. */
   spot: Spot | null;
@@ -28,13 +29,17 @@ interface Grip {
   pieceNumber: number;
   fromX: number;
   fromY: number;
-  /** Where the mouse holds the piece, from its corner; null: by its middle. */
+  /** Where the hand holds the piece, from its corner; null: by its middle. */
   at: { x: number; y: number } | null;
-  /** Set once the mouse has moved enough. */
+  /** Set once the hand has moved enough. */
   hold: Hold | null;
-  /** Where the mouse is now, on the screen. */
+  /** Where the mouse or the finger is now, on the screen. */
   x: number;
   y: number;
+  /** The finger that took the piece; null: the mouse. */
+  finger: number | null;
+  /** The finger moved, and the page was told not to follow it. */
+  kept: boolean;
 }
 
 /** The click that follows a drag would choose or let go of whatever is under the mouse. */
@@ -46,9 +51,10 @@ function skipNextClick() {
 }
 
 /**
- * Dragging a piece with the mouse (« Modifier à la main »). What carries
- * `data-manual-piece` can be taken: a piece of the plan, the one chosen, a
- * waiting one. A finger does not drag: it scrolls the page, and taps.
+ * Dragging a piece (« Modifier à la main »). What carries `data-manual-piece`
+ * can be taken: a piece of the plan, the one chosen, a waiting one. The mouse
+ * takes any of them; a finger takes the one already chosen only, since on all
+ * the others it scrolls the page.
  *
  * `layer` is an element of the plan's drawing.
  */
@@ -70,30 +76,36 @@ export function usePieceDrag(layer: RefObject<SVGGElement>, session: ManualSessi
       setDrag(null);
     };
 
-    const press = (event: MouseEvent) => {
-      if (event.button !== 0 || !(event.target instanceof Element)) return;
+    /** What is under the mouse or the finger, taken there; null: nothing it may take. */
+    const take = (target: Element, clientX: number, clientY: number, finger: number | null): Grip | null => {
       const { session: now } = latest.current;
-      const point = onPanel(drawing(), event.clientX, event.clientY);
-      if (!point) return;
-      // Else the mouse selects the measures written on the pieces it passes over.
-      if (drawing()?.contains(event.target)) event.preventDefault();
+      const point = onPanel(drawing(), clientX, clientY);
+      if (!point) return null;
       const chosen = stateOf(now).plan.placedPieces.find((p) => p.pieceNumber === now.selected && p.sheetIndex === now.sheetIndex);
-      const taken = event.target.closest('[data-manual-piece]')?.getAttribute('data-manual-piece');
+      const taken = target.closest('[data-manual-piece]')?.getAttribute('data-manual-piece');
       // A turned piece lets the click through to the place under it.
-      const pieceNumber = taken ? Number(taken) : chosen && layer.current?.contains(event.target) && isOver(chosen, point) ? chosen.pieceNumber : null;
-      if (pieceNumber === null) return;
-      event.preventDefault();
+      const pieceNumber = taken ? Number(taken) : chosen && layer.current?.contains(target) && isOver(chosen, point) ? chosen.pieceNumber : null;
+      if (pieceNumber === null || (finger !== null && pieceNumber !== now.selected)) return null;
       const piece = stateOf(now).plan.placedPieces.find((p) => p.pieceNumber === pieceNumber && p.sheetIndex === now.sheetIndex);
       const asItLies = piece && isOver(piece, point) && !(now.selected === pieceNumber && now.turned);
-      grip = {
+      return {
         pieceNumber,
-        fromX: event.clientX,
-        fromY: event.clientY,
+        fromX: clientX,
+        fromY: clientY,
         at: asItLies ? { x: point.x - piece.x, y: point.y - piece.y } : null,
         hold: null,
-        x: event.clientX,
-        y: event.clientY,
+        x: clientX,
+        y: clientY,
+        finger,
+        kept: false,
       };
+    };
+
+    const press = (event: MouseEvent) => {
+      if (event.button !== 0 || !(event.target instanceof Element)) return;
+      grip = take(event.target, event.clientX, event.clientY, null);
+      // Else the mouse selects the measures written on the pieces it passes over.
+      if (grip || drawing()?.contains(event.target)) event.preventDefault();
     };
 
     /** The bars that follow the screen lie over the panel: nothing is let go through them. */
@@ -108,7 +120,7 @@ export function usePieceDrag(layer: RefObject<SVGGElement>, session: ManualSessi
       return { held: { ...corner, width, height }, spot: isOverPlan(x, y) ? dropSpot(hold, corner, point) : null };
     };
 
-    /** Near an edge that hides the rest of the panel, the plan comes to the mouse. */
+    /** Near an edge that hides the rest of the panel, the plan comes to the hand. */
     const follow = () => {
       const box = viewport();
       if (!grip?.hold || !box) return;
@@ -128,41 +140,92 @@ export function usePieceDrag(layer: RefObject<SVGGElement>, session: ManualSessi
       frame = requestAnimationFrame(follow);
     };
 
-    const move = (event: MouseEvent) => {
-      if (!grip) return;
-      // Let go outside the window.
-      if ((event.buttons & 1) === 0) { stop(); return; }
-      grip.x = event.clientX;
-      grip.y = event.clientY;
-      if (!grip.hold) {
-        if (Math.hypot(event.clientX - grip.fromX, event.clientY - grip.fromY) < DRAG_STARTS_PX) return;
-        const hold = holdPiece(latest.current.session, grip.pieceNumber);
+    /** The hand moved, with a piece under it. */
+    const carry = (held: Grip, x: number, y: number) => {
+      held.x = x;
+      held.y = y;
+      if (!held.hold) {
+        if (Math.hypot(x - held.fromX, y - held.fromY) < (held.finger === null ? DRAG_STARTS_PX : FINGER_DRAG_STARTS_PX)) return;
+        const hold = holdPiece(latest.current.session, held.pieceNumber);
         if (!hold) { stop(); return; }
-        grip.hold = hold;
+        held.hold = hold;
         if (hold.session !== latest.current.session) latest.current.onChange(hold.session);
         frame = requestAnimationFrame(follow);
       }
-      setDrag(read(grip, grip.hold));
+      setDrag(read(held, held.hold));
+    };
+
+    /** The hand opened. Says whether it was dragging a piece, and not clicking or tapping. */
+    const letGo = (held: Grip, x: number, y: number): boolean => {
+      stop();
+      if (!held.hold) return false;
+      const spot = read({ ...held, x, y }, held.hold)?.spot;
+      if (spot) latest.current.onChange(dropPiece(held.hold, spot));
+      return true;
+    };
+
+    const move = (event: MouseEvent) => {
+      if (!grip || grip.finger !== null) return;
+      // Let go outside the window.
+      if ((event.buttons & 1) === 0) { stop(); return; }
+      carry(grip, event.clientX, event.clientY);
     };
 
     const release = (event: MouseEvent) => {
-      if (!grip || event.button !== 0) return;
-      const held = { ...grip, x: event.clientX, y: event.clientY };
-      stop();
-      if (!held.hold) return;
-      skipNextClick();
-      const spot = read(held, held.hold)?.spot;
-      if (spot) latest.current.onChange(dropPiece(held.hold, spot));
+      if (!grip || grip.finger !== null || event.button !== 0) return;
+      if (letGo(grip, event.clientX, event.clientY)) skipNextClick();
+    };
+
+    /** The finger holding the piece, when this event is about it. */
+    const holding = (event: TouchEvent) => Array.from(event.changedTouches).find((touch) => touch.identifier === grip?.finger);
+
+    const touch = (event: TouchEvent) => {
+      // Two fingers zoom the page: the piece goes back.
+      if (event.touches.length > 1) { stop(); return; }
+      const [finger] = Array.from(event.changedTouches);
+      // The page is not held yet: this may be a tap.
+      if (event.target instanceof Element) grip = take(event.target, finger.clientX, finger.clientY, finger.identifier);
+    };
+
+    const slide = (event: TouchEvent) => {
+      const finger = holding(event);
+      if (!grip || !finger) return;
+      // The page was already scrolling: it goes on.
+      if (!event.cancelable && !grip.hold) { stop(); return; }
+      // From the first move, however small: once the page scrolls, nothing stops it.
+      event.preventDefault();
+      grip.kept = true;
+      carry(grip, finger.clientX, finger.clientY);
+    };
+
+    const lift = (event: TouchEvent) => {
+      const finger = holding(event);
+      if (!grip || !finger) return;
+      const { kept } = grip;
+      const dragged = letGo(grip, finger.clientX, finger.clientY);
+      if (!kept) return;
+      // Browsers do not agree on a tap whose moves were kept from the page: it is made here.
+      event.preventDefault();
+      if (!dragged) finger.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: finger.clientX, clientY: finger.clientY }));
     };
 
     document.addEventListener('mousedown', press);
     document.addEventListener('mousemove', move);
     document.addEventListener('mouseup', release);
+    document.addEventListener('touchstart', touch, { passive: true });
+    // Said in full: on the document, a browser takes them as unable to hold the page.
+    document.addEventListener('touchmove', slide, { passive: false });
+    document.addEventListener('touchend', lift, { passive: false });
+    document.addEventListener('touchcancel', stop);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('mousedown', press);
       document.removeEventListener('mousemove', move);
       document.removeEventListener('mouseup', release);
+      document.removeEventListener('touchstart', touch);
+      document.removeEventListener('touchmove', slide);
+      document.removeEventListener('touchend', lift);
+      document.removeEventListener('touchcancel', stop);
     };
   }, [layer]);
 

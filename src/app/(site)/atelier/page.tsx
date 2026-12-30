@@ -3427,7 +3427,7 @@ const commitPanelName = () => {
                       <svg
                         data-testid="cut-plan-svg"
                         viewBox={`0 0 ${planSheetSize.width} ${planSheetSize.height}`}
-                        className="block w-full"
+                        className={`block w-full ${manual ? 'select-none' : ''}`}
                         style={{
                           aspectRatio: `${planSheetSize.width} / ${planSheetSize.height}`,
                           filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.4))',
