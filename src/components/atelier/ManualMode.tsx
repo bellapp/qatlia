@@ -109,7 +109,11 @@ export function ManualModeTop({ session, displayUnit, onChange }: SessionProps &
   return (
     <div data-testid="manual-mode-top" role="group" aria-label={t('atelier.manual.barAria')} className="sticky top-28 z-20 space-y-2 border-b border-studio-border/60 bg-studio-panel px-3 pb-2.5 pt-3.5 sm:px-4">
       <p role="status" className="text-xs font-bold text-slate-800 dark:text-slate-100">
-        {t(hint)}
+        {/* A finger drags the piece chosen only: said once there is one. On one line, or the panel would go down under it. */}
+        {hint === 'atelier.manual.pickPlace' ? (<>
+          <span className="[@media(pointer:coarse)]:hidden">{t(hint)}</span>
+          <span className="hidden [@media(pointer:coarse)]:inline">{t('atelier.manual.pickPlaceFinger')}</span>
+        </>) : t(hint)}
         {(hint === 'atelier.manual.pickPiece' || hint === 'atelier.manual.pickPlace') && (
           <span className="hidden [@media(pointer:fine)]:inline"> {t('atelier.manual.orDrag')}</span>
         )}
@@ -144,7 +148,7 @@ export function ManualModeTop({ session, displayUnit, onChange }: SessionProps &
         <div data-testid="manual-aside" className="space-y-1.5">
           <p className="text-xs font-bold text-slate-700 dark:text-slate-200">{t('atelier.manual.aside', { count: n(state.aside.length) })}</p>
           {/* One line on a phone, moved sideways: the panel keeps the screen. Elsewhere, room for a second line to be seen. */}
-          <div className="flex gap-2 overflow-x-auto overscroll-x-contain sm:max-h-32sm:flex-wrap sm:overflow-y-auto">
+          <div className="flex gap-2 overflow-x-auto overscroll-x-contain sm:max-h-32 sm:flex-wrap sm:overflow-y-auto">
             {state.aside.map((piece) => (
               <button
                 key={piece.pieceNumber}
@@ -152,7 +156,7 @@ export function ManualModeTop({ session, displayUnit, onChange }: SessionProps &
                 data-manual-piece={piece.pieceNumber}
                 aria-pressed={piece.pieceNumber === selected}
                 onClick={() => onChange(tapPiece(session, piece.pieceNumber))}
-                className={`${BUTTON} ${piece.pieceNumber === selected ? FRAMED : PLAIN} shrink-0 cursor-grab py-1`}
+                className={`${BUTTON} ${piece.pieceNumber === selected ? FRAMED : PLAIN} shrink-0 cursor-grab select-none py-1`}
               >
                 <MiniPiece piece={piece} turned={session.turned && piece.pieceNumber === selected} scale={miniScale} />
                 <span dir="ltr" className="font-mono tabular-nums">
@@ -207,14 +211,14 @@ export function ManualModeBottom({ session, onChange, onCancel, onFinish }: Manu
  * Inside the plan's drawing, over its pieces: the places lit for the piece
  * chosen, then the piece itself. It lies above the places, so a second tap on
  * it lets it go instead of moving it a little; once turned it lets the tap
- * through, since it may be laid where it is. Over them, while the mouse drags
- * a piece: the place it would take, and the piece in the hand.
+ * through, since it may be laid where it is. Over them, while a piece is
+ * dragged: the place it would take, and the piece in the hand.
  */
 export function ManualZonesLayer({ session, onChange }: SessionProps) {
   const { selected, turned, sheetIndex } = session;
   const layer = useRef<SVGGElement>(null);
   const drag = usePieceDrag(layer, session, onChange);
-  // Not looked for again at each move of the mouse.
+  // Not looked for again at each move of the hand.
   const zones = useMemo(() => placesOf(session).find((place) => place.sheetIndex === session.sheetIndex)?.zones ?? [], [session]);
   const piece = stateOf(session).plan.placedPieces.find((p) => p.pieceNumber === selected && p.sheetIndex === sheetIndex);
   const put = (event: React.MouseEvent<SVGElement>) => {

@@ -142,6 +142,10 @@ test('in the mode, the mouse can take each piece of the plan', () => {
   assert.match(page, /className=\{manual \? 'cursor-grab' : locatable\.size > 0 \? 'cursor-pointer' : undefined\}/);
 });
 
+test('in the mode, a finger held on a piece does not select its measures', () => {
+  assert.match(between('data-testid="cut-plan-svg"', '<defs>'), /className=\{`block w-full \$\{manual \? 'select-none' : ''\}`\}/);
+});
+
 test('on a phone, every place can be touched and the buttons stay in reach', () => {
   // The zoom buttons float over the bottom of the panel: it is lifted clear of them.
   assert.match(page, /data-testid="cut-plan-viewport" className=\{`[^`]*p-5 \$\{manual \? 'pb-16' : ''\} flex/);

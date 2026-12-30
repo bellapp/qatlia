@@ -548,6 +548,7 @@ export const fr = {
       pickPiece: 'Touchez une pièce pour la déplacer.',
       pickPlace: 'Touchez une place verte pour poser la pièce.',
       orDrag: 'Avec la souris, vous pouvez aussi la glisser.',
+      pickPlaceFinger: 'Touchez une place verte, ou glissez la pièce.',
       pickPanel: 'La pièce tient sur les panneaux marqués d’un point.',
       noPlace: 'Pas d’autre place pour cette pièce. Mettez-la à côté, ou sur un nouveau panneau.',
       noPlaceAside: 'Pas de place pour cette pièce. Déplacez d’autres pièces, ou prenez un nouveau panneau.',
