@@ -9,6 +9,7 @@ import { WhatsAppFloating } from '@/components/WhatsAppContact';
 import { IphoneInstallHomeCard } from '@/components/IphoneInstall';
 import { AppUpdateBanner } from '@/components/AppUpdateBanner';
 import { ReferralAutoAttach } from '@/components/ReferralAutoAttach';
+import { DeviceReporter } from '@/components/DeviceReporter';
 import { AnalyticsTracker } from '@/components/AnalyticsTracker';
 import { AndroidInstallCard } from '@/components/AndroidInstallCard';
 import { recordBrowserVisit, withoutTracking } from '@/lib/acquisition';
@@ -62,6 +63,8 @@ export function ClientShell({
           <StoreAppGuard>{children}</StoreAppGuard>
           {/* Attaches the account to its parrain while a referral link's code is kept here. */}
           <ReferralAutoAttach />
+          {/* Notes which accounts are opened in this browser, for the back office. */}
+          <DeviceReporter />
           {/* Audience measurement (PostHog): page changes and the signed-in account. */}
           <AnalyticsTracker />
           {/* On an Android phone, the Google Play app, above the WhatsApp button on the home pages. */}

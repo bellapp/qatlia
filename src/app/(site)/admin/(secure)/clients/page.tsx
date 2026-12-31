@@ -3,6 +3,7 @@ import { Search } from 'lucide-react';
 import { requireAdminPage } from '@/lib/admin/auth';
 import { getAdminDb } from '@/lib/admin/db';
 import { listClients, parseClientListParams, type ClientListParams, type ClientSegment, type ClientSort } from '@/lib/admin/clients';
+import { getSharedDevices, sharedDeviceLabel } from '@/lib/admin/devices';
 import { formatDate, formatMad, formatRelativeDays } from '@/lib/admin/format';
 import { Badge, EmptyRow, MigrationBanner, Notice, td, th } from '../ui';
 import { PhoneList } from './PhoneList';
@@ -61,6 +62,9 @@ export default async function ClientsPage({ searchParams }: { searchParams: Reco
   const params = parseClientListParams(searchParams);
   const db = getAdminDb();
   const result = db ? await listClients(db, params) : null;
+  // A failed read, or migration 034 not applied yet, only leaves the badge out.
+  const devices = db && result?.status === 'ok' ? await getSharedDevices(db, result.rows.map((row) => row.userId)) : null;
+  const sharedDevices = devices?.status === 'ok' ? devices.byUser : null;
   const now = new Date();
 
   return (
@@ -164,6 +168,11 @@ export default async function ClientsPage({ searchParams }: { searchParams: Reco
                           {row.pendingOrders > 0 ? (
                             <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/30">
                               {row.pendingOrders} commande{row.pendingOrders > 1 ? 's' : ''} en attente
+                            </Badge>
+                          ) : null}
+                          {sharedDevices?.has(row.userId) ? (
+                            <Badge className="bg-orange-500/15 text-orange-300 border-orange-500/30">
+                              {sharedDeviceLabel(sharedDevices.get(row.userId))}
                             </Badge>
                           ) : null}
                           {row.tags.map((tag) => (

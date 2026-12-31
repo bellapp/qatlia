@@ -24,6 +24,7 @@ import { SortableTable } from '../../SortableTable';
 import { ClientNoteForm, CreditAdjustForm, DeleteAccountForm } from './ClientActions';
 import { DetachReferralButton, RefundPurchaseButton } from './ReferralActions';
 import { getClientReferral, refundedPurchaseKeys } from '@/lib/admin/referrals';
+import { getSharedDevices } from '@/lib/admin/devices';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,7 +45,11 @@ export default async function ClientPage({ params }: { params: { id: string } })
   if (!db) {
     return <Notice tone="error">Base non configurée : NEXT_PUBLIC_SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont requis.</Notice>;
   }
-  const [result, referralResult] = await Promise.all([getClientDetail(db, params.id), getClientReferral(db, params.id)]);
+  const [result, referralResult, devicesResult] = await Promise.all([
+    getClientDetail(db, params.id),
+    getClientReferral(db, params.id),
+    getSharedDevices(db, [params.id]),
+  ]);
   if (result.status === 'not_found') notFound();
   if (result.status === 'error') {
     return <Notice tone="error">Impossible de charger ce client. Réessayez dans un instant.</Notice>;
@@ -53,6 +58,7 @@ export default async function ClientPage({ params }: { params: { id: string } })
   const { client } = result;
   const { identity, summary } = client;
   const referral = referralResult.status === 'ok' ? referralResult.referral : null;
+  const sharedDevices = devicesResult.status === 'ok' ? devicesResult.byUser.get(identity.userId) ?? [] : [];
   const refunded = refundedPurchaseKeys(client.ledger);
   const now = new Date();
   const whatsapp = identity.phone ? whatsappHref(identity.phone) : null;
@@ -164,6 +170,40 @@ export default async function ClientPage({ params }: { params: { id: string } })
             <span className="font-mono text-[11px] text-slate-400 break-all">{identity.userId}</span>
           </Field>
         </dl>
+      </Section>
+
+      <Section
+        title="Autres comptes sur le même appareil"
+        aside={sharedDevices.length > 0 ? `${sharedDevices.length} compte${sharedDevices.length > 1 ? 's' : ''}` : undefined}
+      >
+        {devicesResult.status === 'unavailable' ? (
+          <p className="text-xs text-slate-500">Migration 034 non appliquée : les appareils ne sont pas encore notés.</p>
+        ) : devicesResult.status === 'error' ? (
+          <p className="text-xs text-rose-400">Impossible de lire les appareils de ce client.</p>
+        ) : sharedDevices.length === 0 ? (
+          <p className="text-xs text-slate-500">Aucun autre compte vu sur ses appareils.</p>
+        ) : (
+          <div className="space-y-2">
+            <ul className="divide-y divide-white/5">
+              {sharedDevices.map((account) => (
+                <li key={account.id} className="py-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs">
+                  <span className="min-w-0">
+                    <Link href={`/admin/clients/${account.id}`} className="font-bold text-amber-400 hover:underline break-all">
+                      {account.email ?? account.id}
+                    </Link>
+                    {account.fullName ? <span className="text-slate-400"> · {account.fullName}</span> : null}
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    inscrit le {formatDate(account.signedUpAt)} · vu le {formatDateTime(account.seenAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[11px] text-slate-500">
+              Un indice, pas une preuve : l’ordinateur d’un atelier peut servir à plusieurs personnes.
+            </p>
+          </div>
+        )}
       </Section>
 
       <Section title="Chiffres">
