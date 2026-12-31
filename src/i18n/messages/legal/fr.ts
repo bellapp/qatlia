@@ -145,7 +145,7 @@ export const legalFr = {
           '- Parrainage : le compte qui vous a invité et ceux que vous avez invités. Votre parrain voit votre prénom (ou le nom de votre entreprise, sinon votre e-mail masqué), si vous avez acheté et les crédits que vos achats lui ont donnés ; jamais votre e-mail complet, votre téléphone ni les montants payés.\n' +
           '- Support : les messages que vous nous envoyez par e-mail.\n' +
           '- WhatsApp : votre numéro WhatsApp (ou l’identifiant que WhatsApp nous donne à sa place si vous l’avez masqué derrière un nom d’utilisateur), votre nom de profil, les messages échangés avec notre assistant et notre équipe, les photos de fiches de débit que vous y envoyez et les mesures lues dessus. Quand notre assistant fait le plan d’une photo, il enregistre un projet dans votre compte avec une copie de cette photo. Si vous ouvrez le lien d’une fiche reçu sur WhatsApp puis créez un compte, nous associons ce numéro à votre compte.\n' +
-          '- Données techniques : journaux de connexion (adresse IP, navigateur) tenus par nos prestataires pour la sécurité.',
+          '- Données techniques : journaux de connexion (adresse IP, navigateur) tenus par nos prestataires pour la sécurité. Quand vous êtes connecté, nous notons aussi quels comptes sont ouverts dans un même navigateur, grâce à un identifiant aléatoire, pour repérer les comptes multiples créés afin d’obtenir plusieurs fois les crédits offerts.',
       },
       s3: {
         title: 'Pourquoi nous les utilisons',
@@ -180,6 +180,7 @@ export const legalFr = {
           '- les coordonnées de votre entreprise pour les devis, gardées dans votre navigateur seulement ;\n' +
           '- la provenance de votre première visite (par exemple un lien reçu sur WhatsApp), gardée 30 jours puis enregistrée avec votre compte si vous vous inscrivez ;\n' +
           '- le code de parrainage d’un lien reçu d’un ami, gardé 30 jours au plus, le temps de créer votre compte.\n\n' +
+          'Une fois connecté, un cookie garde aussi un identifiant aléatoire de votre navigateur, 13 mois après votre dernière visite au plus. Il sert seulement à repérer les comptes multiples ouverts sur un même appareil, jamais à la publicité.\n\n' +
           'Pour la mesure d’audience, PostHog garde un identifiant de visite dans l’onglet ouvert seulement (stockage de session, effacé à sa fermeture), sans cookie. Une fois connecté, cet identifiant est relié à votre compte par son identifiant interne, jamais par votre e-mail.\n\n' +
           'Aucun cookie publicitaire. La page de paiement Creem utilise ses propres cookies.',
       },
@@ -189,6 +190,7 @@ export const legalFr = {
           '- Compte, projets et devis : tant que votre compte est ouvert, puis supprimés dans les 30 jours suivant sa fermeture.\n' +
           '- Photos : la version réduite gardée avec un projet enregistré est conservée tant que votre compte est ouvert, puis supprimée avec lui. Une photo analysée sans enregistrer de projet n’est pas conservée.\n' +
           '- Paiements et historique des crédits : pendant la durée imposée par les obligations comptables et fiscales.\n' +
+          '- Identifiant de navigateur : 13 mois après la dernière visite, ou jusqu’à la suppression de votre compte.\n' +
           '- Messages de support : le temps de traiter votre demande et son suivi.\n' +
           '- WhatsApp : le lien d’un plan expire après 24 h. Le projet que notre assistant enregistre pour une fiche (mesures, plan et photo) reste dans votre compte comme vos autres projets, et il est supprimé avec lui. Votre numéro et vos messages sont gardés tant qu’ils servent au support et au suivi, et supprimés sur simple demande.',
       },

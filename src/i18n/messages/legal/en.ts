@@ -135,7 +135,7 @@ export const legalEn: LegalCatalog = {
           '- Referrals: the account that invited you and the accounts you invited. Your referrer sees your first name (or your company name, otherwise your masked email), whether you bought and the credits your purchases gave them; never your full email, your phone or the amounts paid.\n' +
           '- Support: the messages you send us by email.\n' +
           '- WhatsApp: your WhatsApp number (or the identifier WhatsApp gives us instead if you hid it behind a username), your profile name, the messages exchanged with our assistant and our team, the cut-list photos you send there and the measurements read from them. When our assistant makes the plan of a photo, it saves a project in your account with a copy of that photo. If you open a cut-list link received on WhatsApp and then create an account, we link that number to your account.\n' +
-          '- Technical data: connection logs (IP address, browser) kept by our providers for security.',
+          '- Technical data: connection logs (IP address, browser) kept by our providers for security. When you are signed in, we also note which accounts are opened in the same browser, using a random identifier, to spot multiple accounts created to get the free credits several times.',
       },
       s3: {
         title: 'Why we use it',
@@ -170,6 +170,7 @@ export const legalEn: LegalCatalog = {
           '- your company details for quotes, kept in your browser only;\n' +
           '- where your first visit came from (for instance a link received on WhatsApp), kept for 30 days and then saved with your account if you sign up;\n' +
           '- the referral code of a link received from a friend, kept for 30 days at most, while you create your account.\n\n' +
+          'Once you are signed in, a cookie also keeps a random identifier of your browser, for at most 13 months after your last visit. It is used only to spot multiple accounts opened on the same device, never for advertising.\n\n' +
           'For audience measurement, PostHog keeps a visit identifier in the open tab only (session storage, erased when the tab closes), with no cookie. Once you are signed in, that identifier is linked to your account by its internal id, never by your email.\n\n' +
           'No advertising cookies. The Creem payment page uses its own cookies.',
       },
@@ -179,6 +180,7 @@ export const legalEn: LegalCatalog = {
           '- Account, projects and quotes: while your account is open, then deleted within 30 days of its closure.\n' +
           '- Photos: the reduced copy kept with a saved project stays while your account is open, then is deleted with it. A photo analysed without saving a project is not kept.\n' +
           '- Payments and credit history: for the period required by accounting and tax obligations.\n' +
+          '- Browser identifier: 13 months after the last visit, or until your account is deleted.\n' +
           '- Support messages: for as long as it takes to handle your request and its follow-up.\n' +
           '- WhatsApp: the link to a plan expires after 24 h. The project our assistant saves for a cut list (measurements, plan and photo) stays in your account like your other projects, and is deleted with it. Your number and your messages are kept while they serve support and follow-up, and deleted on simple request.',
       },
